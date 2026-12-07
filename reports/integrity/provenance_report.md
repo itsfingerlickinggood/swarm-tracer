@@ -1,6 +1,6 @@
 # Provenance report
 
-Manifest of 237 registered numbers (237 computed at build), printed in 661 places (661 print the computed value). Commit b2f6e2ff4c5e with uncommitted changes; package 2.3.0. Build took 0 s.
+Manifest of 363 registered numbers (363 computed at build), printed in 970 places (970 print the computed value). Commit d85bb91fde4f with uncommitted changes; package 2.4.0. Build took 0 s.
 
 ## Datasets
 
@@ -14,6 +14,7 @@ Manifest of 237 registered numbers (237 computed at build), printed in 661 place
 - **external** (saved measurements on four outside datasets (v2.3.0)): available; 4 input file(s)
 - **earlywarn** (saved pre-registered forward test of the main alarms and benign false alarms (v2.3.0)): available; 2 input file(s)
 - **crosscheck** (saved crosscheck of the two implementations of the counting rule (file not tracked in git)): available; 1 input file(s)
+- **evidence** (saved results behind the evidence table: pair baselines, the two registered real-agent runs, intervals of the outside datasets and the forward test (v2.4.0)): available; 11 input file(s)
 
 ## Printed numbers that disagree with the computed ones (0)
 
@@ -25,7 +26,7 @@ None.
 ## Saved output files that differ from a fresh computation (0)
 
 
-## Registered numbers with no place in the scanned texts (24)
+## Registered numbers with no place in the scanned texts (26)
 
 - release.deliveries_board = 0: Messages that passed through board folders
 - release.counting_naive = 4: Named messages under naive counting
@@ -43,30 +44,33 @@ None.
 - release.attributed_low = 4815: Anonymous runs linked at the low band
 - release.attribution_holdout_high_precision = 0.9938: Hold-out precision of the high band
 - release.attribution_holdout_medium_precision = 0.9642: Hold-out precision of the medium band
+- release.insider_findings = 41: Insider findings scored against the release
 - release.insider_recovered = 11: Insider findings the tool recovers
 - release.insider_partly = 15: Insider findings partly visible
 - release.insider_invisible = 15: Insider findings the records cannot show
 - samples.demo_records = 1462: Records in the bundled demo swarm
-- repo.unit_tests = 1034: Unit tests in the test suite
+- repo.unit_tests = 1107: Unit tests in the test suite
 - earlywarn.h1_holds_original = 0: Forward test, original simulator: alarms for which the lead hypothesis (H1) holds
 - earlywarn.h1_holds_independent = 0: Forward test, independent generator: the same
 - crosscheck.release_both = 11: Deliveries both implementations find on the release
+- crosscheck.demo_both = 164: Deliveries both implementations find on the demo swarm
 
-## Unregistered numbers (778)
+## Unregistered numbers (873)
 
 Numbers in the published texts that sit next to a key word (messages, agents, tokens, records, …) or are percentages, and that no registered place covers. Not errors: numbers nobody re-derives.
 
-- README.md: 24
+- README.md: 2
 - docs/assets/demo-script.md: 2
 - docs/collect-next-time.md: 8
 - docs/deep-dive.md: 37
 - docs/early-warning.md: 225
-- docs/how-it-works.md: 1
-- docs/index.html: 14
+- docs/evidence.md: 6
+- docs/harness.md: 24
+- docs/how-it-works.md: 3
+- docs/index.html: 3
 - docs/known-issues.md: 66
 - docs/limitations.md: 8
-- docs/packs.md: 1
 - docs/validation.md: 232
-- paper/report.html: 124
+- paper/report.html: 221
 - paper/slides.html: 27
 - reports/submission/SUBMISSION.md: 9

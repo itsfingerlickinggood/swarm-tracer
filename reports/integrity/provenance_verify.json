@@ -1,24 +1,501 @@
 {
- "drift": [
-  {
-   "kind": "value",
-   "what": "repo.unit_tests",
-   "expected": 1034,
-   "found": 1078,
-   "where": "unittest discovery over agenttrace/tests"
-  }
- ],
+ "drift": [],
  "disagreements": [],
  "skipped": [],
  "checked": {
-  "values": 236,
-  "places": 660,
-  "dataset_files": 20,
+  "values": 362,
+  "places": 969,
+  "dataset_files": 31,
   "claim_files": 9,
   "blocks": 1,
   "saved_fields": 0
  },
  "unregistered": [
+  {
+   "file": "paper/report.html",
+   "number": "114",
+   "context": "2) and on Moltbook (0.308 against 0.308). In 114 truth-logged swarms of real LLM agents (Deep"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": " was a real transfer (32 of 32 and 31 of 31; 95% lower bound 89%), but it found only about ha"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "89%",
+   "context": "sfer (32 of 32 and 31 of 31; 95% lower bound 89%), but it found only about half of them, and "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "30",
+   "context": "nign traffic almost everywhere (21 and 22 of 30 non-transfer swarms; 182 of 184 and 1,568 of"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "1,640",
+   "context": "non-transfer swarms; 182 of 184 and 1,568 of 1,640 public runs), and an earlier pre-registered "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "189,579",
+   "context": "ic Swarm Traces release of that incident has 189,579 records and no field that says who sent what"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "11",
+   "context": "was written. On the incident itself it finds 11 write-then-read deliveries and none where th"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "114",
+   "context": "tive result: on three public datasets and on 114 real-agent swarms from two model families, t"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "53.5%",
+   "context": "ading the whole log, names the failing agent 53.5% of the time (Zhang et al., 2025). MAST label"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "1,640",
+   "context": " al., 2025). MAST labels 14 failure modes in 1,640 runs of seven frameworks with an LLM judge ("
+  },
+  {
+   "file": "paper/report.html",
+   "number": "2",
+   "context": "ule Figure 1. What Swarm Tracer counts. Step 2 is a delivery (access); step 3 is the used f"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "5",
+   "context": "rs with the writer's that appears in at most 5 records of the trace, or the reader's later "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "184",
+   "context": " al., 2025) failed runs of small agent teams 184 runs people pairs (57 Hand-Crafted runs that"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "57",
+   "context": " of small agent teams 184 runs people pairs (57 Hand-Crafted runs that log recipients); alar"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "1,640",
+   "context": "Cemri et al., 2025) runs of seven frameworks 1,640 runs an LLM judge pairs (388 runs of three l"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "388",
+   "context": "en frameworks 1,640 runs an LLM judge pairs (388 runs of three layouts with recipients); alar"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "1,800",
+   "context": " et al., 2026) two agents in a repeated game 1,800 labelled runs the game's outcome alarms agai"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "187,738",
+   "context": "week of AI agents' posts, top 40 communities 187,738 records logged replies pairs (replies withhe"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "4",
+   "context": "led traffic The harness. Each swarm has 3 or 4 agents that act only through a shared board:"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "57",
+   "context": " a five-digit number. The registered plan is 57 swarms per model (19 coordinated, 8 paraphra"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "1,200,000",
+   "context": "model had run, with caps of 850 requests and 1,200,000 tokens enforced before every request. We ran"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "57",
+   "context": "ce with GLM 5.4 (514 and 496 requests; 57 of 57 swarms finished each; both runs valid by the"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": "ats the best baseline's with non-overlapping 95% intervals; otherwise it fails (an overlap fa"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": "lines.py); precision and recall carry Wilson 95% intervals. For pair recovery the rule was wr"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "57",
+   "context": " view, and the file's own size estimate says 57 swarms separate the two F1s only if they dif"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "513",
+   "context": "y about 0.3 or more (a gap of 0.1 would need 513 swarms). 4. Results 4.1 Who talked to whom: "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": "st trivial baseline on each dataset (F1 with 95% intervals from 2,000 resamples of whole runs"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": "nes.md). Precision and recall pooled, Wilson 95%. Dataset Method Precision Recall F1 (95%) Wh"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": "son 95%. Dataset Method Precision Recall F1 (95%) Who&When, 57 runs Tool 91/237 = 38.4% (32.4"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "57",
+   "context": "t Method Precision Recall F1 (95%) Who&When, 57 runs Tool 91/237 = 38.4% (32.4–44.7) 91/92 ="
+  },
+  {
+   "file": "paper/report.html",
+   "number": "38.4%",
+   "context": "all F1 (95%) Who&When, 57 runs Tool 91/237 = 38.4% (32.4–44.7) 91/92 = 98.9% 0.553 (0.540–0.565"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "98.9%",
+   "context": "runs Tool 91/237 = 38.4% (32.4–44.7) 91/92 = 98.9% 0.553 (0.540–0.565) Previous speaker 91/237 "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "38.4%",
+   "context": ".553 (0.540–0.565) Previous speaker 91/237 = 38.4% (32.4–44.7) 91/92 = 98.9% 0.553 (0.540–0.565"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "98.9%",
+   "context": "s speaker 91/237 = 38.4% (32.4–44.7) 91/92 = 98.9% 0.553 (0.540–0.565) Co-occurrence 91/564 = 1"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "16.1%",
+   "context": "% 0.553 (0.540–0.565) Co-occurrence 91/564 = 16.1% (13.3–19.4) 91/92 = 98.9% 0.277 (0.271–0.284"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "98.9%",
+   "context": "ccurrence 91/564 = 16.1% (13.3–19.4) 91/92 = 98.9% 0.277 (0.271–0.284) Name mention 91/138 = 65"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "65.9%",
+   "context": "9% 0.277 (0.271–0.284) Name mention 91/138 = 65.9% (57.7–73.3) 91/92 = 98.9% 0.791 (0.748–0.835"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "98.9%",
+   "context": "e mention 91/138 = 65.9% (57.7–73.3) 91/92 = 98.9% 0.791 (0.748–0.835) MAST-Data, 388 runs Tool"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "388",
+   "context": "91/92 = 98.9% 0.791 (0.748–0.835) MAST-Data, 388 runs Tool 2,242/3,681 = 60.9% (59.3–62.5) 80"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "60.9%",
+   "context": ".835) MAST-Data, 388 runs Tool 2,242/3,681 = 60.9% (59.3–62.5) 80.1% (78.6–81.5) 0.692 (0.685–0"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "80.1%",
+   "context": "88 runs Tool 2,242/3,681 = 60.9% (59.3–62.5) 80.1% (78.6–81.5) 0.692 (0.685–0.699) Previous spe"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "67.7%",
+   "context": "(0.685–0.699) Previous speaker 2,591/3,825 = 67.7% (66.2–69.2) 92.5% (91.5–93.5) 0.782 (0.774–0"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "92.5%",
+   "context": "ious speaker 2,591/3,825 = 67.7% (66.2–69.2) 92.5% (91.5–93.5) 0.782 (0.774–0.790) Moltbook, 40"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "30.3%",
+   "context": "oltbook, 40 communities Tool 11,574/38,129 = 30.3% (29.9–30.8) 31.3% (30.9–31.8) 0.308 (0.294–0"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "31.3%",
+   "context": "ities Tool 11,574/38,129 = 30.3% (29.9–30.8) 31.3% (30.9–31.8) 0.308 (0.294–0.435) Previous spe"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "30.3%",
+   "context": ".294–0.435) Previous speaker 11,572/38,126 = 30.3% (29.9–30.8) 31.3% (30.9–31.8) 0.308 (0.294–0"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "31.3%",
+   "context": "us speaker 11,572/38,126 = 30.3% (29.9–30.8) 31.3% (30.9–31.8) 0.308 (0.294–0.434) On Who&When "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": "peaker is ahead by 0.085 to 0.095 F1 (paired 95%); part of that lead comes from the file orde"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "57",
+   "context": "er detection in the two real-agent runs (all 57 swarms each, controls included): the tool's "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": "d flag against the content baseline, F1 with 95% intervals from 2,000 resamples of whole swar"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "57",
+   "context": "both models. Table 3. Transfers, pooled over 57 swarms per model (reports/harness/real-*-202"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": "Paired difference: tool minus that baseline, 95%. Finder DeepSeek: found / right / true F1 (9"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": "%. Finder DeepSeek: found / right / true F1 (95%) Paired diff. GLM: found / right / true F1 ("
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": ") Paired diff. GLM: found / right / true F1 (95%) Paired diff. Tool: used flag 32 / 32 / 64 0"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "0.44",
+   "context": ".50 266 / 66 / 66 0.40 (0.29–0.51) +0.03 to +0.44 Shared place 180 / 64 / 64 0.52 (0.37–0.69) "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "0.05",
+   "context": "0.02 46 / 46 / 66 0.82 (0.67–0.93) −0.33 to −0.05 Every flagged delivery was a transfer (H5a h"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "100%",
+   "context": "(H5a holds: 32 of 32 and 31 of 31, Wilson 89–100%), but the flag finds about half of them (H5b"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "62%",
+   "context": "ut half of them (H5b undecided: 32 of 64, 38–62%; 31 of 66, 35–59%), and the content baseline"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "59%",
+   "context": "5b undecided: 32 of 64, 38–62%; 31 of 66, 35–59%), and the content baseline is better on both"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "23%",
+   "context": " paraphrase swarms the flag finds 1 of 21 (1–23%) and 0 of 20 (0–16%) true uses, and for a tw"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "16%",
+   "context": "he flag finds 1 of 21 (1–23%) and 0 of 20 (0–16%) true uses, and for a two-word phrase secret"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "100%",
+   "context": " real access (H1: 124 of 124; 129 of 129; 97–100%), but the shared-place baseline finds all of"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "90",
+   "context": "ry line (in the benign swarms it finds 37 of 90 deliveries, 32–51%). 4.3 Could it have been "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "51%",
+   "context": "nign swarms it finds 37 of 90 deliveries, 32–51%). 4.3 Could it have been flagged early? Not "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": "ful was passed, and the forward test. Wilson 95% intervals. Setting Rule Fired Source Real ag"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "20%",
+   "context": "agents: decoy, benign, control swarms (A1: < 20%) Alert (2 kinds of coordination) 21/30 (52–8"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "83%",
+   "context": "%) Alert (2 kinds of coordination) 21/30 (52–83%); 22/30 (56–86%) real-*/summary.md Real agen"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "86%",
+   "context": "s of coordination) 21/30 (52–83%); 22/30 (56–86%) real-*/summary.md Real agents: the same 30 "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "30",
+   "context": "86%) real-*/summary.md Real agents: the same 30 swarms (A4, A5: < 20%) Watch; volume 0/30 (0"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "20%",
+   "context": "d Real agents: the same 30 swarms (A4, A5: < 20%) Watch; volume 0/30 (0–11%) each, both runs "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "11%",
+   "context": "swarms (A4, A5: < 20%) Watch; volume 0/30 (0–11%) each, both runs real-*/summary.md Real agen"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "99.7%",
+   "context": "corded attack any default rule 182/184 (96.1–99.7%) who_and_when/summary.md MAST-Data, no recor"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "96.5%",
+   "context": "ed attack any default rule 1,568/1,640 (94.5–96.5%) mast_data/summary.md Moltbook, one week Ale"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "100%",
+   "context": "book, one week Alert 40/40 communities (91.2–100%) moltbook/summary.md SALT: colluding / other"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "12%",
+   "context": "st true harm (H1) any of four alarms 5/90 (2–12%); 6/20 (14–52%) docs/early-warning.md Forwar"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "52%",
+   "context": "1) any of four alarms 5/90 (2–12%); 6/20 (14–52%) docs/early-warning.md Forward test: simulat"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "20%",
+   "context": "Forward test: simulated benign swarms (H3: < 20%) any of four alarms 18/30 (42–75%); 23/50 (3"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "75%",
+   "context": "rms (H3: < 20%) any of four alarms 18/30 (42–75%); 23/50 (33–60%) docs/early-warning.md The A"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "60%",
+   "context": "any of four alarms 18/30 (42–75%); 23/50 (33–60%) docs/early-warning.md The Alert rule treats"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "100%",
+   "context": "tbook traces any of the four fired in 38 (91–100%). 5. Discussion Traces show access, not use."
+  },
+  {
+   "file": "paper/report.html",
+   "number": "11",
+   "context": "Alert rule still fired in 10 of 11 and 11 of 11 of those swarms. A write-then-read link is e"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "96.9%",
+   "context": "first comment in a thread (10,433 of 10,768, 96.9%) and wrong after it (287 of 29,718, 1.0%): m"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "1.0%",
+   "context": "8, 96.9%) and wrong after it (287 of 29,718, 1.0%): most comments answer the post, and the rul"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "500",
+   "context": " is observed rather than inferred; run about 500 swarms if the gap to beat is 0.1 F1; and run"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "46",
+   "context": "mpted to use the channel (42 of 46 and 46 of 46 agents that needed the secret handed it in)."
+  },
+  {
+   "file": "paper/report.html",
+   "number": "57",
+   "context": "not using it. Small and unseeded. One run of 57 swarms per model; model replies are not seed"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "258",
+   "context": "ST-Data's labels come from an LLM judge; the 258 audited links of the Swarm Traces release we"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "15",
+   "context": ".harness run --provider fake --out runs/dry (15 scripted swarms, no key). With a model: pyth"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "95%",
+   "context": " gives the same verdicts. Values with Wilson 95% intervals, or F1 with bootstrap intervals. I"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "0.82",
+   "context": "s S2, S3 Deliveries / pairs against accesses 0.82 vs shared place 1.00 fail 0.81 vs 1.00 fail "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "70%",
+   "context": "ared place 1.00 fail 0.81 vs 1.00 fail H5a ≥ 70% of used flags are transfers 32/32 (0.89–1.00"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "80%",
+   "context": ") undecided 31/66 (0.35–0.59) undecided H1 ≥ 80% of reported pairs had an access 124/124 (0.9"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "70%",
+   "context": "7–1.00) holds 129/129 (0.97–1.00) holds H2 ≥ 70% of secret-carrying pairs reported 61/64 (0.8"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "80%",
+   "context": "87–0.98) holds 60/66 (0.82–0.96) holds H4a ≥ 80% of deliveries name the true writer 124/124 ("
+  },
+  {
+   "file": "paper/report.html",
+   "number": "70%",
+   "context": "–1.00) holds 129/129 (0.97–1.00) holds H4b ≥ 70% of newest-line accesses found 124/124 (0.97–"
+  },
+  {
+   "file": "paper/report.html",
+   "number": "20%",
+   "context": "olds 129/129 (0.97–1.00) holds A1 Alert in < 20% of decoy, benign, control 21/30 (0.52–0.83) "
+  },
+  {
+   "file": "paper/report.html",
+   "number": "20%",
+   "context": "holds 0 of 8 holds A4, A5 Watch, volume in < 20% of decoy, benign, control 0/30 (0.00–0.11) h"
+  },
   {
    "file": "paper/report.html",
    "number": "1,200",
@@ -776,123 +1253,13 @@
   },
   {
    "file": "README.md",
-   "number": "19",
-   "context": "rt and slides submitted to the hackathon say 19 messages between named tokens; an audit afte"
-  },
-  {
-   "file": "README.md",
-   "number": "6",
-   "context": "ere false. The v2.1.0 rule then reported 23 (6 between named tokens), and four independent "
-  },
-  {
-   "file": "README.md",
-   "number": "4",
-   "context": "o a place, a different actor read it later), 4 between named tokens (2 between agents, 2 in"
-  },
-  {
-   "file": "README.md",
-   "number": "2",
-   "context": "ctor read it later), 4 between named tokens (2 between agents, 2 inside one agent), and 0 w"
-  },
-  {
-   "file": "README.md",
-   "number": "2",
-   "context": "), 4 between named tokens (2 between agents, 2 inside one agent), and 0 where the reader is"
-  },
-  {
-   "file": "README.md",
-   "number": "258",
-   "context": "rds with a helper script; no person read the 258 links by hand and nobody labelled them a sec"
-  },
-  {
-   "file": "README.md",
-   "number": "20",
-   "context": "after) on the original simulator and in 0 of 20 swarms on an independent one. On the real re"
-  },
-  {
-   "file": "README.md",
-   "number": "50%",
-   "context": "l release it is one of the last signs (about 50% of harm still to come), behind the simple al"
-  },
-  {
-   "file": "README.md",
-   "number": "90%",
-   "context": "larms. > - Simulated accuracy is optimistic. 90% precision and 84% recall on the original sim"
-  },
-  {
-   "file": "README.md",
-   "number": "84%",
-   "context": "ed accuracy is optimistic. 90% precision and 84% recall on the original simulator (current co"
-  },
-  {
-   "file": "README.md",
-   "number": "70%",
-   "context": "code; it was 79%/73% before the fix) fall to 70% and 58% on an independently written generato"
-  },
-  {
-   "file": "README.md",
-   "number": "58%",
-   "context": " was 79%/73% before the fix) fall to 70% and 58% on an independently written generator, to 19"
-  },
-  {
-   "file": "README.md",
-   "number": "19%",
-   "context": "8% on an independently written generator, to 19% and 10% when only 30% of records carry a tim"
-  },
-  {
-   "file": "README.md",
-   "number": "10%",
-   "context": " independently written generator, to 19% and 10% when only 30% of records carry a time, and t"
-  },
-  {
-   "file": "README.md",
-   "number": "30%",
-   "context": " written generator, to 19% and 10% when only 30% of records carry a time, and to nothing when"
-  },
-  {
-   "file": "README.md",
-   "number": "7.7%",
-   "context": "ctors on rare shared strings: on the release 7.7% of the 77,626 anonymous runs get a link. Pre"
-  },
-  {
-   "file": "README.md",
-   "number": "77,626",
-   "context": "e shared strings: on the release 7.7% of the 77,626 anonymous runs get a link. Precision per ban"
-  },
-  {
-   "file": "README.md",
-   "number": "99.4%",
-   "context": "ured on simulated swarms held out by thread (99.4% / 96.4% / 87.9%) and does not transfer to re"
-  },
-  {
-   "file": "README.md",
-   "number": "96.4%",
-   "context": "simulated swarms held out by thread (99.4% / 96.4% / 87.9%) and does not transfer to real runs."
-  },
-  {
-   "file": "README.md",
-   "number": "87.9%",
-   "context": "d swarms held out by thread (99.4% / 96.4% / 87.9%) and does not transfer to real runs. - Was i"
-  },
-  {
-   "file": "README.md",
-   "number": "130",
-   "context": "ith known answers, including benign ones, on 130 swarms from an independently written generat"
-  },
-  {
-   "file": "README.md",
-   "number": "11",
-   "context": "(4 sender-receiver pairs; the other 7 of the 11 deliveries have an anonymous run on one side"
-  },
-  {
-   "file": "README.md",
    "number": "95%",
-   "context": "h no recorded attack the Alert rule fires on 95% to 100% of runs, the four main alarms were c"
+   "context": "rt --> | ID | Claim | Verdict | Result | n | 95% interval | Data | |---|---|---|---|---|---|-"
   },
   {
    "file": "README.md",
-   "number": "100%",
-   "context": "corded attack the Alert rule fires on 95% to 100% of runs, the four main alarms were chosen af"
+   "number": "970",
+   "context": " saved results and the code | holds | 970 of 970 places print the computed value | 363 values"
   },
   {
    "file": "docs/validation.md",
@@ -2056,73 +2423,18 @@
   },
   {
    "file": "docs/index.html",
-   "number": "1,200",
-   "context": " Built on a real incident In July 2026 about 1,200 AI agents in a security evaluation turned a "
-  },
-  {
-   "file": "docs/index.html",
-   "number": "3%",
-   "context": " into their own code (the release could date 3% of payloads) 2.2 h largest gap between seven"
-  },
-  {
-   "file": "docs/index.html",
-   "number": "87%",
-   "context": "arms that are now the main alarms fired with 87% to 93% to come. That order was seen after th"
-  },
-  {
-   "file": "docs/index.html",
-   "number": "93%",
-   "context": "at are now the main alarms fired with 87% to 93% to come. That order was seen after the fact,"
-  },
-  {
-   "file": "docs/index.html",
-   "number": "100%",
-   "context": "arms. Most of what came back is negative. 95–100% of runs with no recorded attack set off the "
-  },
-  {
-   "file": "docs/index.html",
-   "number": "10%",
-   "context": "s structure; single messages are found under 10% of the time On SALT the Alert rule fired on "
-  },
-  {
-   "file": "docs/index.html",
-   "number": "130",
-   "context": "known answers, including benign ones, and on 130 swarms from an independently written generat"
-  },
-  {
-   "file": "docs/index.html",
-   "number": "70%",
-   "context": "rator, which scores lower (message precision 70% against 90%). Simulated scores are upper bou"
-  },
-  {
-   "file": "docs/index.html",
-   "number": "90%",
-   "context": " scores lower (message precision 70% against 90%). Simulated scores are upper bounds, and not"
-  },
-  {
-   "file": "docs/index.html",
-   "number": "87%",
-   "context": " volume alarm. In this swarm they fired with 87% to 93% of the harm still to come, single-age"
-  },
-  {
-   "file": "docs/index.html",
-   "number": "93%",
-   "context": " alarm. In this swarm they fired with 87% to 93% of the harm still to come, single-agent sign"
-  },
-  {
-   "file": "docs/index.html",
-   "number": "50",
-   "context": " any of the four fired in 18 of 30 and 23 of 50 benign swarms. On real agent traffic with no"
+   "number": "95%",
+   "context": "row has a number, the number of cases (n), a 95% interval and the dataset. Every row links to"
   },
   {
    "file": "docs/index.html",
    "number": "95%",
-   "context": "y traces), and the older Alert rule fires on 95% to 100% of real runs with no attack, because"
+   "context": "the evidence page. ID Claim Verdict Result n 95% interval Data E1 When the tool says a reader"
   },
   {
    "file": "docs/index.html",
-   "number": "100%",
-   "context": "s), and the older Alert rule fires on 95% to 100% of real runs with no attack, because it dete"
+   "number": "970",
+   "context": " the saved results and the code holds 970 of 970 places print the computed value 363 values–t"
   },
   {
    "file": "reports/submission/SUBMISSION.md",
@@ -3913,6 +4225,156 @@
    "file": "docs/collect-next-time.md",
    "number": "91%",
    "context": "h as the first new host after 12 h fire with 91% of harm still to come. ## Reading the number"
+  },
+  {
+   "file": "docs/evidence.md",
+   "number": "114",
+   "context": " trivial baselines, four public datasets and 114 swarms of real model agents. It does not bea"
+  },
+  {
+   "file": "docs/evidence.md",
+   "number": "95%",
+   "context": "ne measurement: the data, the result, n, the 95% interval, whether the test was registered be"
+  },
+  {
+   "file": "docs/evidence.md",
+   "number": "95%",
+   "context": "rebuilds that file. Proportions carry Wilson 95% intervals. F1 intervals resample whole runs,"
+  },
+  {
+   "file": "docs/evidence.md",
+   "number": "95%",
+   "context": " ## Holds | ID | Claim | Data | Result | n | 95% interval | Pre-registered | Result file | Re"
+  },
+  {
+   "file": "docs/evidence.md",
+   "number": "970",
+   "context": "ults and the code | This repository | 970 of 970 printed places print the computed value | 36"
+  },
+  {
+   "file": "docs/evidence.md",
+   "number": "95%",
+   "context": " ## Fails | ID | Claim | Data | Result | n | 95% interval | Pre-registered | Result file | Re"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "11",
+   "context": "ats] On the Swarm Traces release none of the 11 deliveries shows the reader using what was w"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "57",
+   "context": " are saved: DeepSeek V4.1 Flash and GLM 5.4, 57 swarms each, run under reports/harness/prere"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "6",
+   "context": "and cannot show. ## What runs - Agents. 3 to 6 per swarm. Each is a loop of model calls wit"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "15",
+   "context": "trace/harness.py is the fixed list of a run: 15 swarms (6 coordinated, 5 benign, 4 control),"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "95%",
+   "context": " order beyond write-before-read). F1 and its 95% interval come from pair_baselines.score (2,0"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "95%",
+   "context": "decide. Every proportion comes with a Wilson 95% interval, per swarm in results.json and pool"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "1,200,000",
+   "context": " code before every request: 850 requests and 1,200,000 tokens for a whole run, all its sessions tog"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "429",
+   "context": "ed against the call cap before it is sent (a 429 costs no tokens; a 5xx or a lost request is "
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "57",
+   "context": "nd counts as false. - The plan (PREREG_PLAN, 57 swarms per model, at most 666 calls): 19 coo"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "95%",
+   "context": "beats the best baseline with non-overlapping 95% intervals (pair_baselines.score, 2,000 resam"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "20%",
+   "context": "e on decoy, benign and control swarms (below 20%), Alert separating sending from look-alike s"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "112,000",
+   "context": "Cost per model run. At most 666 calls; about 112,000 tokens scripted, 603,000 pessimistic, 899,00"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "800",
+   "context": "00 pessimistic, 899,000 if every reply bills 800 tokens of thinking. All fit the 850-call, 1,"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "20%",
+   "context": " fit the 850-call, 1,200,000-token caps with 20% to spare (680 calls, 960,000 tokens), with r"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "960,000",
+   "context": "000-token caps with 20% to spare (680 calls, 960,000 tokens), with room left for retries. - Size."
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "57",
+   "context": "rrs. From the spread of the scripted swarms, 57 swarms separate the two if the true gap is a"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "129",
+   "context": "ue gap is about 0.3 or more; 0.2 needs about 129 swarms (1,508 calls), 0.1 about 513. Scripte"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "15",
+   "context": "ack the tool picks: Alert rule fired | 15 of 15 swarms, the 4 controls included | 11 of 15, "
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "25",
+   "context": "hat repeats the label of its own task. - The 25 deliveries of an older line. The board retur"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "5",
+   "context": "nario. It fires in all 6 coordinated and all 5 benign swarms and in no control. The benign "
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "262",
+   "context": "me R38b verdicts (on the wiki logs it passes 262 deliveries by R38b and the main one 258; the"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "11",
+   "context": "8a already). The release count did not move (11 deliveries, 0 that pass the written-content "
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "258",
+   "context": "ter). On the collusion.wiki logs R38b passes 258 deliveries that did not pass before (1,934 t"
+  },
+  {
+   "file": "docs/harness.md",
+   "number": "15",
+   "context": "w what the tool looks for. - The n is small: 15 scripted swarms, and 57 per registered real "
   }
  ],
  "computed_datasets": [
@@ -3925,6 +4387,7 @@
   "repo",
   "external",
   "earlywarn",
-  "crosscheck"
+  "crosscheck",
+  "evidence"
  ]
 }

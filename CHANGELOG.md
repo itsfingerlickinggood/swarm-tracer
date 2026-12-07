@@ -2,10 +2,22 @@
 
 Newest first. Each entry says what changed and, where a published number moved, what it was before and what it is now. Read the corrections before quoting any number from an earlier version. Current numbers: [docs/evidence.md](docs/evidence.md). Open weak points: [docs/known-issues.md](docs/known-issues.md) and [docs/limitations.md](docs/limitations.md).
 
-## Unreleased
+## v2.4.0 — 8 December 2026
 
+A benchmark and an honest negative result. The tool was set against trivial baselines under rules written before each run, on three public datasets and in 114 swarms of real model agents (two registered runs, 57 swarms each). It does not beat the best trivial baseline anywhere; the README and the front page now lead with that.
+
+- **Pair recovery against trivial baselines** (`agenttrace/pair_baselines.py`, `reports/external/pair_baselines.md`). Previous speaker, every co-occurring pair, and name mention, on Who&When, MAST-Data and Moltbook, with the decision rule written first. The tool loses on Who&When (F1 0.55 against name mention 0.79) and MAST-Data (0.69 against previous speaker 0.78) and ties on Moltbook (0.31 and 0.31). SALT is not scored: every run has two agents, so pair recovery is trivial there.
+- **Real-agent runs, pre-registered** (`reports/harness/prereg_real.json`, committed before the first API call). DeepSeek V4.1 Flash and GLM 5.4, 57 swarms each. Primary question: does the tool's "reader used what was written" flag beat every trivial baseline? No: F1 0.67 and 0.64 against a word-overlap baseline's 0.81 and 0.82 (intervals overlap; the paired difference is below zero). Its flags are right 32 of 32 and 31 of 31 times but find about half the transfers (32 of 64, 31 of 66). It beats the previous-speaker and co-occurrence baselines. Every delivery it reports happened (124 of 124, 129 of 129), but the shared-place baseline finds them all. The Alert rule fired in 21 and 22 of 30 swarms with no hand-over, and on none of the controls.
+- **Evidence table, generated.** `agenttrace/tools/evidence.py` writes `docs/evidence.md` (Holds / Fails / Untested; every measurement with n, 95% interval, data, pre-registration and commit, result file and rebuild command) and the tables in the README, the front page and `docs/harness.md`. `python3 -m agenttrace.tools.evidence --check` fails if a printed number differs from its result file or from the provenance manifest; CI runs it.
+- **Provenance.** A new dataset `evidence` registers the table's values from the saved results; the README and front page were rewritten, so their old places were dropped and the table's places added (every change in `reports/integrity/anchor_changes.md`, under v2.4.0).
+- README cut to one screen (headline, the evidence table, three commands, links); the front page leads with the claim and the table and drops the stat tiles that did not map to a measurement. `docs/limitations.md` and `docs/harness.md` describe the real runs.
 - Documentation cut to five entry points: getting started, how it works, evidence, limitations, reference. The other pages moved to `docs/archive/` or carry an "archived" note. The corrections history moved here from the README.
 - App: on the Who talked to whom tab, counting by estimated agent, the evidence card now says how many deliveries pass inside one agent and are not counted there. The Overview has a small "Start here" strip (who talked to whom, the first delivery in the Inspector, what's missing) that can be hidden.
+
+### Corrections in v2.4.0
+
+- **"Who talks to whom holds by pair" no longer counts as a result that holds.** v2.3.0 listed pair recall (91 of 92 logged pairs on Who&When, 80.1% on MAST-Data) under "What holds". Against trivial baselines it does not: linking each speaker to the agents it names, or to the previous speaker, does as well or better on every dataset. The recall numbers are unchanged; what they show is not.
+- **"No run with a real model was made" is no longer true.** Two registered runs are saved (above). Their agents were told to post at a named place and to look there, so coordination that agents start or hide on their own is still untested.
 
 ## v2.3.0 — 22 November 2026
 

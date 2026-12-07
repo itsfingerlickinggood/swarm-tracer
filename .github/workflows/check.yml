@@ -58,6 +58,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -m agenttrace.tools.provenance verify --texts-only
 
+      # The evidence table (docs/evidence.md, and its copies in README.md, docs/index.html and docs/harness.md) against the
+      # saved result files it is generated from and against the manifest. The pre-registration commits are checked only
+      # where the git history is there; this checkout is shallow, so the step says it skipped them.
+      - name: Evidence table against its result files
+        if: ${{ !cancelled() }}
+        run: python3 -m agenttrace.tools.evidence --check
+
       # Built and installed in fresh virtual environments, then used from a folder outside the checkout, so that
       # the test is of the wheel and not of the source tree. pip fetches setuptools>=64 for the build.
       - name: Build the wheel

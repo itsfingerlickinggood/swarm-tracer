@@ -809,8 +809,26 @@ class ScenarioTests(unittest.TestCase):
 POWER_STUB = {"stub": "power_estimate is tested on its own"}
 
 
+_EARLIER_REAL_RUNS = h.earlier_real_runs
+_SAVED_RUNS = os.path.abspath(os.path.join(h.REPO, "reports", "harness"))
+
+
+def _without_saved_runs(prereg_sha, folders=None, registered=None):
+    """earlier_real_runs as the tests need it: the real runs saved in this repository are left out (the tests make
+    their own), so that a registered run in reports/harness does not turn every refusal test into a rerun refusal."""
+    folders = [f for f in (folders or [_SAVED_RUNS]) if os.path.abspath(f) != _SAVED_RUNS]
+    return _EARLIER_REAL_RUNS(prereg_sha, folders, registered) if folders else []
+
+
+def _isolate_from_saved_runs(test):
+    p = mock.patch.object(h, "earlier_real_runs", _without_saved_runs)
+    p.start()
+    test.addCleanup(p.stop)
+
+
 class PreregFileTests(unittest.TestCase):
     def setUp(self):
+        _isolate_from_saved_runs(self)
         self.dir = tempfile.mkdtemp(prefix="st_harness_prereg_")
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.path = os.path.join(self.dir, "prereg_real.json")
@@ -1114,6 +1132,7 @@ class PreregCliTests(unittest.TestCase):
         shutil.rmtree(cls.dir, ignore_errors=True)
 
     def setUp(self):
+        _isolate_from_saved_runs(self)
         _Stub.seen, _Stub.mode = [], "ok"
 
     def test_the_size_estimate_in_the_file(self):

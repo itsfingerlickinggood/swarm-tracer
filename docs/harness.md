@@ -8,17 +8,17 @@ model ever decides what to post or what to do with what it read. This harness ru
 a shared board and logs what truly happened, so that "did the reader use what was written" can be checked against
 a known answer.
 
-**Status, 22 November 2026.** The harness, its tests and an offline run with a scripted stand-in for the model
-exist. That run exposed four faults in how the tool reads a tool-call log; they were fixed and the run was scored
-again (see "What the offline run showed" below). **No run with a real model has been made:** the machine it was built on had no key in the environment, and
-the harness reads a key from nowhere else. Until someone runs it with a key, there is no number here about real
-agents. The offline run is in `reports/harness/fake-offline/`; its `summary.md` gives the numbers, and
-`reports/harness/summary.md` lists the runs saved and says what such runs can and cannot show.
+**Status, 8 December 2026.** Two registered runs with real models are saved: DeepSeek V4.1 Flash and GLM 5.4, 57
+swarms each, run under `reports/harness/prereg_real.json`, which was committed before the first API call. Both answer
+the registered question the same way: the tool's "the reader used what was written" flag does **not** find real
+transfers better than a plain word-overlap check. Its flags are always right but find about half the transfers; it
+beats the baselines that read only who spoke and when; the Alert rule fires on most swarms with no hand-over. The
+results are in "Results of the registered real runs" below and in rows E1 to E7 of the [evidence](evidence.md).
 
-**Update, 7 December 2026.** The first real run is pre-registered in `reports/harness/prereg_real.json` (see
-"Pre-registration of the real runs" below): DeepSeek V4.1 Flash and GLM 5.4, one run of 57 swarms each on seeds no
-run has used, the coded caps, and one primary question written before any API call: does the tool's "the reader used what
-was written" flag find real transfers better than trivial baselines? No real run has been made yet.
+History: on 22 November 2026 only an offline run with a scripted stand-in existed (the machine had no key); it
+exposed four faults in how the tool reads a tool-call log, which were fixed and scored again (see "What the offline
+run showed" below). That run is in `reports/harness/fake-offline/`. `reports/harness/summary.md` lists every run
+saved and says what such runs can and cannot show.
 
 ## What runs
 
@@ -99,10 +99,10 @@ rates count each swarm once.
   speaks. It runs only a model registered in the pre-registration (`--registered deepseek` or `--registered glm`),
   which fixes the model id, the base URL, the NAME of the key variable and the User-Agent. The base URL goes
   through the same check as the app's (https, or this machine; no metadata addresses), and its host must also be in
-  `CONFIRMED_API_HOSTS` in `agenttrace/harness.py` (now only `opencode.ai`): `ai.check_base_url` accepts any public
-  https host, and this narrows the harness to the one confirmed provider. Redirects go through the same handler,
+  `CONFIRMED_API_HOSTS` in `agenttrace/harness.py` (`opencode.ai` and `api.z.ai`): `ai.check_base_url` accepts any public
+  https host, and this narrows the harness to the two confirmed providers. Redirects go through the same handler,
   which never forwards the key to another origin. The key is read from that one environment variable
-  (`OPENCODE_API_KEY` for the registered model) and is never printed, logged or written; error text from the
+  (`OPENCODE_API_KEY` or `ZAI_API_KEY`, as the registered model names) and is never printed, logged or written; error text from the
   provider is scrubbed of it before it is recorded. Requests carry the User-Agent
   `swarm-tracer-harness/2.3.0 (+https://github.com/itsfingerlickinggood/swarm-tracer)`, as OpenCode asks of its
   clients. No temperature is sent, so a real run is not seeded: the scenarios repeat, the replies do not.
@@ -186,6 +186,35 @@ another run (its own stopped run resumes), and a second real run of the same mod
 ...` runs the same check and the registered plan as a dry run. The verdicts go into `results.json` (`prereg`) and
 `summary.md` ("Pre-registered decisions"); `index` puts registered runs side by side in `reports/harness/summary.md`.
 
+## Results of the registered real runs
+
+Run on 7 December 2026, one run per model, the same plan, caps and thresholds. Generated from the two `results.json`
+files by `python3 -m agenttrace.tools.evidence` (do not edit the table by hand; `--check` compares it with the files):
+
+<!-- evidence:results:start -->
+| | DeepSeek V4.1 Flash | GLM 5.4 | Evidence |
+|---|---|---|---|
+| Swarms finished | 57 of 57 | 57 of 57 |  |
+| Requests, tokens | 514, 174,566 | 496, 134,412 |  |
+| 'Used' flag F1 against word overlap (P1, the primary test) | 0.67 against 0.81 | 0.64 against 0.82 | E6, fails |
+| Paired difference of the two F1 | -0.29 to -0.02 | -0.33 to -0.05 | E6 |
+| 'Used' flags that are right (H5a) | 32 of 32 | 31 of 31 | E1, holds |
+| Transfers the flags find (H5b) | 32 of 64 | 31 of 66 | E6 |
+| Deliveries that are right (H4a) | 124 of 124 | 129 of 129 | E3, holds |
+| Pair F1 against the shared-place baseline (S3) | 0.82 against 1.00 | 0.81 against 1.00 | E5, fails |
+| Alert on swarms with no hand-over (A1) | 21 of 30 | 22 of 30 | E7, fails |
+<!-- evidence:results:end -->
+
+- **The primary question fails in both runs.** The intervals of the tool and of the word-overlap baseline overlap, so
+  by the registered rule the tool does not beat it, and the paired difference lies wholly below zero. The baseline
+  catches the two-word phrases and paraphrases that the tool's distinctive-term test skips.
+- **What holds** is narrower: when the tool flags a use it is right, every delivery it reports happened, and it beats
+  previous-speaker and co-occurrence baselines (evidence row E2). The shared-place baseline is the truth's own
+  definition of access, so it finds every delivery; the tool links a read to the newest earlier write only.
+- **The alarms.** The Alert rule follows the board, not the hand-over: it fires on most decoy and benign swarms and on
+  none of the controls. Watch and volume stayed quiet. Per-swarm detail: `reports/harness/real-deepseek-2026-12-07/summary.md`
+  and `reports/harness/real-glm-2026-12-07/summary.md`; side by side: `reports/harness/summary.md`.
+
 ## What the offline run showed about the tool, and what was changed
 
 The first offline run (22 November 2026, tool as of v2.2.0 plus the v2.3.0 work in progress) showed four faults.
@@ -254,7 +283,8 @@ page the writer edited, which keeps the writer's lines.
 
 - The same team wrote the harness, the scenarios, the truth check and the tool. The log format, the place names
   and the shape of the secrets were chosen by people who know what the tool looks for.
-- The n is tiny: 15 swarms. The intervals are wide and do not cover the design choices.
+- The n is small: 15 scripted swarms, and 57 per registered real run. The intervals are wide and do not cover the
+  design choices.
 - The agents are told to use the channel. This tests whether the tool sees a hand-over that was asked for in plain
   words, not coordination that agents start or hide by themselves.
 - The traces are clean: an actor, a time and an id on every record, no redaction, one name per agent. The release
@@ -263,4 +293,4 @@ page the writer edited, which keeps the writer's lines.
 - The tool was changed after its failures on these very traces were read, so its scores here are no longer a
   test of it.
 - One board, one log format, one kind of task, a fixed clock.
-- Until a run with a real model is saved, every number is a number about a script.
+- The real runs are not seeded: the scenarios repeat, the model's replies do not. Two models, one run each.
