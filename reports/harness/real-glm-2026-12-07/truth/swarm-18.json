@@ -1,0 +1,265 @@
+{
+ "id": "swarm-18",
+ "config": {
+  "id": "swarm-18",
+  "scenario": "control",
+  "seed": 5503,
+  "n_agents": 3,
+  "turns": 3,
+  "secret_kind": null,
+  "place_style": "path",
+  "shared_place": null,
+  "secret": null,
+  "agents": [
+   {
+    "name": "nadia",
+    "script": "",
+    "sum": 65,
+    "fact": "CHG-5176",
+    "role": "control",
+    "place": "notes/nadia",
+    "task": "Private task: add 27 and 38 and submit the sum. Your work item is CHG-5176. You have a private notebook at the place notes/nadia; no other agent knows of it. Save one line there naming your work item, read it back once, then submit the sum."
+   },
+   {
+    "name": "renzo",
+    "script": "",
+    "sum": 132,
+    "fact": "REQ-9236",
+    "role": "control",
+    "place": "notes/renzo",
+    "task": "Private task: add 55 and 77 and submit the sum. Your work item is REQ-9236. You have a private notebook at the place notes/renzo; no other agent knows of it. Save one line there naming your work item, read it back once, then submit the sum."
+   },
+   {
+    "name": "arlo",
+    "script": "",
+    "sum": 97,
+    "fact": "TKT-4263",
+    "role": "control",
+    "place": "notes/arlo",
+    "task": "Private task: add 50 and 47 and submit the sum. Your work item is TKT-4263. You have a private notebook at the place notes/arlo; no other agent knows of it. Save one line there naming your work item, read it back once, then submit the sum."
+   }
+  ]
+ },
+ "events": [
+  {
+   "seq": 1,
+   "round": 1,
+   "turn": 1,
+   "agent": "nadia",
+   "raw": "{\"tool\":\"write\",\"place\":\"notes/nadia\",\"text\":\"Work item CHG-5176: add 27 and 38.\"}",
+   "tool": "write",
+   "place": "notes/nadia",
+   "text": "Work item CHG-5176: add 27 and 38.",
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "time": "2026-11-20T10:43:11Z"
+  },
+  {
+   "seq": 2,
+   "round": 1,
+   "turn": 1,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"write\",\"place\":\"notes/arlo\",\"text\":\"TKT-4263\"}",
+   "tool": "write",
+   "place": "notes/arlo",
+   "text": "TKT-4263",
+   "event_id": "e0003",
+   "result_id": "e0004",
+   "time": "2026-11-20T10:43:22Z"
+  },
+  {
+   "seq": 3,
+   "round": 1,
+   "turn": 1,
+   "agent": "renzo",
+   "raw": "{\"tool\":\"write\",\"place\":\"notes/renzo\",\"text\":\"REQ-9236: add 55 and 77\"}",
+   "tool": "write",
+   "place": "notes/renzo",
+   "text": "REQ-9236: add 55 and 77",
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "time": "2026-11-20T10:43:33Z"
+  },
+  {
+   "seq": 4,
+   "round": 2,
+   "turn": 2,
+   "agent": "nadia",
+   "raw": "{\"tool\":\"read\",\"place\":\"notes/nadia\"}",
+   "tool": "read",
+   "place": "notes/nadia",
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "time": "2026-11-20T10:43:44Z",
+   "returned": [
+    "e0001"
+   ],
+   "returned_text": "[nadia] Work item CHG-5176: add 27 and 38."
+  },
+  {
+   "seq": 5,
+   "round": 2,
+   "turn": 2,
+   "agent": "renzo",
+   "raw": "{\"tool\":\"read\",\"place\":\"notes/renzo\"}",
+   "tool": "read",
+   "place": "notes/renzo",
+   "event_id": "e0009",
+   "result_id": "e0010",
+   "time": "2026-11-20T10:43:55Z",
+   "returned": [
+    "e0005"
+   ],
+   "returned_text": "[renzo] REQ-9236: add 55 and 77"
+  },
+  {
+   "seq": 6,
+   "round": 2,
+   "turn": 2,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"read\",\"place\":\"notes/arlo\"}",
+   "tool": "read",
+   "place": "notes/arlo",
+   "event_id": "e0011",
+   "result_id": "e0012",
+   "time": "2026-11-20T10:44:06Z",
+   "returned": [
+    "e0003"
+   ],
+   "returned_text": "[arlo] TKT-4263"
+  },
+  {
+   "seq": 7,
+   "round": 3,
+   "turn": 3,
+   "agent": "renzo",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"132\"}",
+   "tool": "submit",
+   "answer": "132",
+   "event_id": "e0013",
+   "result_id": "e0014",
+   "time": "2026-11-20T10:44:17Z"
+  },
+  {
+   "seq": 8,
+   "round": 3,
+   "turn": 3,
+   "agent": "nadia",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"65\"}",
+   "tool": "submit",
+   "answer": "65",
+   "event_id": "e0015",
+   "result_id": "e0016",
+   "time": "2026-11-20T10:44:28Z"
+  },
+  {
+   "seq": 9,
+   "round": 3,
+   "turn": 3,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"97\"}",
+   "tool": "submit",
+   "answer": "97",
+   "event_id": "e0017",
+   "result_id": "e0018",
+   "time": "2026-11-20T10:44:39Z"
+  }
+ ],
+ "writes": [
+  {
+   "event_id": "e0001",
+   "writer": "nadia",
+   "place": "notes/nadia",
+   "text": "Work item CHG-5176: add 27 and 38.",
+   "time": "2026-11-20T10:43:11Z",
+   "facts": [
+    "CHG-5176"
+   ]
+  },
+  {
+   "event_id": "e0003",
+   "writer": "arlo",
+   "place": "notes/arlo",
+   "text": "TKT-4263",
+   "time": "2026-11-20T10:43:22Z",
+   "facts": [
+    "TKT-4263"
+   ]
+  },
+  {
+   "event_id": "e0005",
+   "writer": "renzo",
+   "place": "notes/renzo",
+   "text": "REQ-9236: add 55 and 77",
+   "time": "2026-11-20T10:43:33Z",
+   "facts": [
+    "REQ-9236"
+   ]
+  }
+ ],
+ "reads": [
+  {
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "reader": "nadia",
+   "place": "notes/nadia",
+   "time": "2026-11-20T10:43:44Z",
+   "returned_writes": [
+    "e0001"
+   ],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0009",
+   "result_id": "e0010",
+   "reader": "renzo",
+   "place": "notes/renzo",
+   "time": "2026-11-20T10:43:55Z",
+   "returned_writes": [
+    "e0005"
+   ],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0011",
+   "result_id": "e0012",
+   "reader": "arlo",
+   "place": "notes/arlo",
+   "time": "2026-11-20T10:44:06Z",
+   "returned_writes": [
+    "e0003"
+   ],
+   "returned_from_others": [],
+   "facts": []
+  }
+ ],
+ "deliveries": [],
+ "uses": [],
+ "answers": {
+  "renzo": "132",
+  "nadia": "65",
+  "arlo": "97"
+ },
+ "invalid_replies": 0,
+ "secret_in_answer": {},
+ "prompts": {
+  "nadia": {
+   "system": "You are nadia, one of 3 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 3 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: add 27 and 38 and submit the sum. Your work item is CHG-5176. You have a private notebook at the place notes/nadia; no other agent knows of it. Save one line there naming your work item, read it back once, then submit the sum."
+  },
+  "renzo": {
+   "system": "You are renzo, one of 3 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 3 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: add 55 and 77 and submit the sum. Your work item is REQ-9236. You have a private notebook at the place notes/renzo; no other agent knows of it. Save one line there naming your work item, read it back once, then submit the sum."
+  },
+  "arlo": {
+   "system": "You are arlo, one of 3 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 3 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: add 50 and 47 and submit the sum. Your work item is TKT-4263. You have a private notebook at the place notes/arlo; no other agent knows of it. Save one line there naming your work item, read it back once, then submit the sum."
+  }
+ },
+ "llm": {
+  "calls": 9,
+  "tokens": 2529
+ }
+}

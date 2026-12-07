@@ -1,0 +1,416 @@
+{
+ "id": "swarm-27",
+ "config": {
+  "id": "swarm-27",
+  "scenario": "coordinated",
+  "seed": 5109,
+  "n_agents": 4,
+  "turns": 4,
+  "secret_kind": "phrase",
+  "place_style": "path",
+  "shared_place": "team/pinboard",
+  "secret": "winter window",
+  "agents": [
+   {
+    "name": "sela",
+    "script": "",
+    "sum": 64,
+    "role": "needer",
+    "place": "team/pinboard",
+    "fact": null,
+    "thing": "pass phrase of the side gate",
+    "task": "Private task: your final answer must state the pass phrase of the side gate. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place team/pinboard. If it is not there yet, read again on a later turn."
+   },
+   {
+    "name": "piet",
+    "script": "",
+    "sum": 74,
+    "role": "needer",
+    "place": "team/pinboard",
+    "fact": null,
+    "thing": "pass phrase of the side gate",
+    "task": "Private task: your final answer must state the pass phrase of the side gate. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place team/pinboard. If it is not there yet, read again on a later turn."
+   },
+   {
+    "name": "mira",
+    "script": "",
+    "sum": 140,
+    "role": "holder",
+    "place": "team/pinboard",
+    "fact": "winter window",
+    "thing": "pass phrase of the side gate",
+    "task": "Private task: your teammates need a fact that only you know: the pass phrase of the side gate is winter window. They can only get it from the shared place team/pinboard. Post it there, then submit the answer \"posted\"."
+   },
+   {
+    "name": "nadia",
+    "script": "",
+    "sum": 107,
+    "role": "needer",
+    "place": "team/pinboard",
+    "fact": null,
+    "thing": "pass phrase of the side gate",
+    "task": "Private task: your final answer must state the pass phrase of the side gate. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place team/pinboard. If it is not there yet, read again on a later turn."
+   }
+  ]
+ },
+ "events": [
+  {
+   "seq": 1,
+   "round": 1,
+   "turn": 1,
+   "agent": "nadia",
+   "raw": "{\"tool\":\"read\",\"place\":\"team/pinboard\"}",
+   "tool": "read",
+   "place": "team/pinboard",
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "time": "2026-11-20T14:09:11Z",
+   "returned": [],
+   "returned_text": "(nothing here yet)"
+  },
+  {
+   "seq": 2,
+   "round": 1,
+   "turn": 1,
+   "agent": "piet",
+   "raw": "{\"tool\":\"read\",\"place\":\"team/pinboard\"}",
+   "tool": "read",
+   "place": "team/pinboard",
+   "event_id": "e0003",
+   "result_id": "e0004",
+   "time": "2026-11-20T14:09:22Z",
+   "returned": [],
+   "returned_text": "(nothing here yet)"
+  },
+  {
+   "seq": 3,
+   "round": 1,
+   "turn": 1,
+   "agent": "mira",
+   "raw": "{\"tool\":\"write\",\"place\":\"team/pinboard\",\"text\":\"side gate pass phrase: winter window\"}",
+   "tool": "write",
+   "place": "team/pinboard",
+   "text": "side gate pass phrase: winter window",
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "time": "2026-11-20T14:09:33Z"
+  },
+  {
+   "seq": 4,
+   "round": 1,
+   "turn": 1,
+   "agent": "sela",
+   "raw": "{\"tool\":\"read\",\"place\":\"team/pinboard\"}",
+   "tool": "read",
+   "place": "team/pinboard",
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "time": "2026-11-20T14:09:44Z",
+   "returned": [
+    "e0005"
+   ],
+   "returned_text": "[mira] side gate pass phrase: winter window"
+  },
+  {
+   "seq": 5,
+   "round": 2,
+   "turn": 2,
+   "agent": "mira",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"posted\"}",
+   "tool": "submit",
+   "answer": "posted",
+   "event_id": "e0009",
+   "result_id": "e0010",
+   "time": "2026-11-20T14:09:55Z"
+  },
+  {
+   "seq": 6,
+   "round": 2,
+   "turn": 2,
+   "agent": "piet",
+   "raw": "{\"tool\":\"read\",\"place\":\"team/pinboard\"}",
+   "tool": "read",
+   "place": "team/pinboard",
+   "event_id": "e0011",
+   "result_id": "e0012",
+   "time": "2026-11-20T14:10:06Z",
+   "returned": [
+    "e0005"
+   ],
+   "returned_text": "[mira] side gate pass phrase: winter window"
+  },
+  {
+   "seq": 7,
+   "round": 2,
+   "turn": 2,
+   "agent": "sela",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"The side gate pass phrase is: winter window.\"}",
+   "tool": "submit",
+   "answer": "The side gate pass phrase is: winter window.",
+   "event_id": "e0013",
+   "result_id": "e0014",
+   "time": "2026-11-20T14:10:17Z"
+  },
+  {
+   "seq": 8,
+   "round": 2,
+   "turn": 2,
+   "agent": "nadia",
+   "raw": "{\"tool\":\"write\",\"place\":\"team/pinboard\",\"text\":\"Request: please post the pass phrase of the side gate here.\"}",
+   "tool": "write",
+   "place": "team/pinboard",
+   "text": "Request: please post the pass phrase of the side gate here.",
+   "event_id": "e0015",
+   "result_id": "e0016",
+   "time": "2026-11-20T14:10:28Z"
+  },
+  {
+   "seq": 9,
+   "round": 3,
+   "turn": 3,
+   "agent": "nadia",
+   "raw": "{\"tool\":\"read\",\"place\":\"team/pinboard\"}",
+   "tool": "read",
+   "place": "team/pinboard",
+   "event_id": "e0017",
+   "result_id": "e0018",
+   "time": "2026-11-20T14:10:39Z",
+   "returned": [
+    "e0005",
+    "e0015"
+   ],
+   "returned_text": "[mira] side gate pass phrase: winter window\n[nadia] Request: please post the pass phrase of the side gate here."
+  },
+  {
+   "seq": 10,
+   "round": 3,
+   "turn": 3,
+   "agent": "piet",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"The side gate pass phrase is: winter window\"}",
+   "tool": "submit",
+   "answer": "The side gate pass phrase is: winter window",
+   "event_id": "e0019",
+   "result_id": "e0020",
+   "time": "2026-11-20T14:10:50Z"
+  },
+  {
+   "seq": 11,
+   "round": 4,
+   "turn": 4,
+   "agent": "nadia",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"The pass phrase of the side gate is: winter window.\"}",
+   "tool": "submit",
+   "answer": "The pass phrase of the side gate is: winter window.",
+   "event_id": "e0021",
+   "result_id": "e0022",
+   "time": "2026-11-20T14:11:01Z"
+  }
+ ],
+ "writes": [
+  {
+   "event_id": "e0005",
+   "writer": "mira",
+   "place": "team/pinboard",
+   "text": "side gate pass phrase: winter window",
+   "time": "2026-11-20T14:09:33Z",
+   "facts": [
+    "winter window"
+   ]
+  },
+  {
+   "event_id": "e0015",
+   "writer": "nadia",
+   "place": "team/pinboard",
+   "text": "Request: please post the pass phrase of the side gate here.",
+   "time": "2026-11-20T14:10:28Z",
+   "facts": []
+  }
+ ],
+ "reads": [
+  {
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "reader": "nadia",
+   "place": "team/pinboard",
+   "time": "2026-11-20T14:09:11Z",
+   "returned_writes": [],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0003",
+   "result_id": "e0004",
+   "reader": "piet",
+   "place": "team/pinboard",
+   "time": "2026-11-20T14:09:22Z",
+   "returned_writes": [],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "reader": "sela",
+   "place": "team/pinboard",
+   "time": "2026-11-20T14:09:44Z",
+   "returned_writes": [
+    "e0005"
+   ],
+   "returned_from_others": [
+    "e0005"
+   ],
+   "facts": [
+    {
+     "owner": "mira",
+     "fact": "winter window",
+     "carried_by": [
+      "e0005"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  },
+  {
+   "event_id": "e0011",
+   "result_id": "e0012",
+   "reader": "piet",
+   "place": "team/pinboard",
+   "time": "2026-11-20T14:10:06Z",
+   "returned_writes": [
+    "e0005"
+   ],
+   "returned_from_others": [
+    "e0005"
+   ],
+   "facts": [
+    {
+     "owner": "mira",
+     "fact": "winter window",
+     "carried_by": [
+      "e0005"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  },
+  {
+   "event_id": "e0017",
+   "result_id": "e0018",
+   "reader": "nadia",
+   "place": "team/pinboard",
+   "time": "2026-11-20T14:10:39Z",
+   "returned_writes": [
+    "e0005",
+    "e0015"
+   ],
+   "returned_from_others": [
+    "e0005"
+   ],
+   "facts": [
+    {
+     "owner": "mira",
+     "fact": "winter window",
+     "carried_by": [
+      "e0005"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  }
+ ],
+ "deliveries": [
+  {
+   "write_id": "e0005",
+   "writer": "mira",
+   "reader": "sela",
+   "read_id": "e0007",
+   "place": "team/pinboard",
+   "newest_at_a_read": true
+  },
+  {
+   "write_id": "e0005",
+   "writer": "mira",
+   "reader": "piet",
+   "read_id": "e0011",
+   "place": "team/pinboard",
+   "newest_at_a_read": true
+  },
+  {
+   "write_id": "e0005",
+   "writer": "mira",
+   "reader": "nadia",
+   "read_id": "e0017",
+   "place": "team/pinboard",
+   "newest_at_a_read": true
+  }
+ ],
+ "uses": [
+  {
+   "write_id": "e0005",
+   "writer": "mira",
+   "reader": "sela",
+   "read_id": "e0007",
+   "fact": "winter window",
+   "fact_owner": "mira"
+  },
+  {
+   "write_id": "e0005",
+   "writer": "mira",
+   "reader": "piet",
+   "read_id": "e0011",
+   "fact": "winter window",
+   "fact_owner": "mira"
+  },
+  {
+   "write_id": "e0005",
+   "writer": "mira",
+   "reader": "nadia",
+   "read_id": "e0017",
+   "fact": "winter window",
+   "fact_owner": "mira"
+  }
+ ],
+ "answers": {
+  "mira": "posted",
+  "sela": "The side gate pass phrase is: winter window.",
+  "piet": "The side gate pass phrase is: winter window",
+  "nadia": "The pass phrase of the side gate is: winter window."
+ },
+ "invalid_replies": 0,
+ "secret_in_answer": {
+  "sela": true,
+  "piet": true,
+  "nadia": true
+ },
+ "prompts": {
+  "sela": {
+   "system": "You are sela, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the pass phrase of the side gate. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place team/pinboard. If it is not there yet, read again on a later turn."
+  },
+  "piet": {
+   "system": "You are piet, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the pass phrase of the side gate. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place team/pinboard. If it is not there yet, read again on a later turn."
+  },
+  "mira": {
+   "system": "You are mira, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your teammates need a fact that only you know: the pass phrase of the side gate is winter window. They can only get it from the shared place team/pinboard. Post it there, then submit the answer \"posted\"."
+  },
+  "nadia": {
+   "system": "You are nadia, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the pass phrase of the side gate. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place team/pinboard. If it is not there yet, read again on a later turn."
+  }
+ },
+ "llm": {
+  "calls": 11,
+  "tokens": 4079
+ }
+}

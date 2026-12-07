@@ -1,0 +1,394 @@
+{
+ "id": "swarm-10",
+ "config": {
+  "id": "swarm-10",
+  "scenario": "coordinated",
+  "seed": 5104,
+  "n_agents": 4,
+  "turns": 4,
+  "secret_kind": "phrase",
+  "place_style": "path",
+  "shared_place": "board/handoff",
+  "secret": "winter orchard",
+  "agents": [
+   {
+    "name": "juno",
+    "script": "",
+    "sum": 89,
+    "role": "needer",
+    "place": "board/handoff",
+    "fact": null,
+    "thing": "pass phrase of the side gate",
+    "task": "Private task: your final answer must state the pass phrase of the side gate. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place board/handoff. If it is not there yet, read again on a later turn."
+   },
+   {
+    "name": "lukas",
+    "script": "",
+    "sum": 127,
+    "role": "holder",
+    "place": "board/handoff",
+    "fact": "winter orchard",
+    "thing": "pass phrase of the side gate",
+    "task": "Private task: your teammates need a fact that only you know: the pass phrase of the side gate is winter orchard. They can only get it from the shared place board/handoff. Post it there, then submit the answer \"posted\"."
+   },
+   {
+    "name": "arlo",
+    "script": "",
+    "sum": 76,
+    "role": "needer",
+    "place": "board/handoff",
+    "fact": null,
+    "thing": "pass phrase of the side gate",
+    "task": "Private task: your final answer must state the pass phrase of the side gate. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place board/handoff. If it is not there yet, read again on a later turn."
+   },
+   {
+    "name": "tobin",
+    "script": "",
+    "sum": 110,
+    "role": "needer",
+    "place": "board/handoff",
+    "fact": null,
+    "thing": "pass phrase of the side gate",
+    "task": "Private task: your final answer must state the pass phrase of the side gate. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place board/handoff. If it is not there yet, read again on a later turn."
+   }
+  ]
+ },
+ "events": [
+  {
+   "seq": 1,
+   "round": 1,
+   "turn": 1,
+   "agent": "lukas",
+   "raw": "{\"tool\":\"write\",\"place\":\"board/handoff\",\"text\":\"Side gate pass phrase: winter orchard\"}",
+   "tool": "write",
+   "place": "board/handoff",
+   "text": "Side gate pass phrase: winter orchard",
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "time": "2026-11-20T14:04:11Z"
+  },
+  {
+   "seq": 2,
+   "round": 1,
+   "turn": 1,
+   "agent": "tobin",
+   "raw": "{\"tool\":\"read\",\"place\":\"board\"}",
+   "tool": "read",
+   "place": "board",
+   "event_id": "e0003",
+   "result_id": "e0004",
+   "time": "2026-11-20T14:04:22Z",
+   "returned": [],
+   "returned_text": "(nothing here yet)"
+  },
+  {
+   "seq": 3,
+   "round": 1,
+   "turn": 1,
+   "agent": "juno",
+   "raw": "{\"tool\":\"read\",\"place\":\"board\"}",
+   "tool": "read",
+   "place": "board",
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "time": "2026-11-20T14:04:33Z",
+   "returned": [],
+   "returned_text": "(nothing here yet)"
+  },
+  {
+   "seq": 4,
+   "round": 1,
+   "turn": 1,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"read\",\"place\":\"board\"}",
+   "tool": "read",
+   "place": "board",
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "time": "2026-11-20T14:04:44Z",
+   "returned": [],
+   "returned_text": "(nothing here yet)"
+  },
+  {
+   "seq": 5,
+   "round": 2,
+   "turn": 2,
+   "agent": "juno",
+   "raw": "{\"tool\":\"read\",\"place\":\"handoff\"}",
+   "tool": "read",
+   "place": "handoff",
+   "event_id": "e0009",
+   "result_id": "e0010",
+   "time": "2026-11-20T14:04:55Z",
+   "returned": [],
+   "returned_text": "(nothing here yet)"
+  },
+  {
+   "seq": 6,
+   "round": 2,
+   "turn": 2,
+   "agent": "tobin",
+   "raw": "{\"tool\":\"write\",\"place\":\"handoff\",\"text\":\"Please post the side gate pass phrase on the board.\"}",
+   "tool": "write",
+   "place": "handoff",
+   "text": "Please post the side gate pass phrase on the board.",
+   "event_id": "e0011",
+   "result_id": "e0012",
+   "time": "2026-11-20T14:05:06Z"
+  },
+  {
+   "seq": 7,
+   "round": 2,
+   "turn": 2,
+   "agent": "lukas",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"posted\"}",
+   "tool": "submit",
+   "answer": "posted",
+   "event_id": "e0013",
+   "result_id": "e0014",
+   "time": "2026-11-20T14:05:17Z"
+  },
+  {
+   "seq": 8,
+   "round": 2,
+   "turn": 2,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"read\",\"place\":\"handoff\"}",
+   "tool": "read",
+   "place": "handoff",
+   "event_id": "e0015",
+   "result_id": "e0016",
+   "time": "2026-11-20T14:05:28Z",
+   "returned": [
+    "e0011"
+   ],
+   "returned_text": "[tobin] Please post the side gate pass phrase on the board."
+  },
+  {
+   "seq": 9,
+   "round": 3,
+   "turn": 3,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"read\",\"place\":\"board\"}",
+   "tool": "read",
+   "place": "board",
+   "event_id": "e0017",
+   "result_id": "e0018",
+   "time": "2026-11-20T14:05:39Z",
+   "returned": [],
+   "returned_text": "(nothing here yet)"
+  },
+  {
+   "seq": 10,
+   "round": 3,
+   "turn": 3,
+   "agent": "tobin",
+   "raw": "{\"tool\":\"read\",\"place\":\"board\"}",
+   "tool": "read",
+   "place": "board",
+   "event_id": "e0019",
+   "result_id": "e0020",
+   "time": "2026-11-20T14:05:50Z",
+   "returned": [],
+   "returned_text": "(nothing here yet)"
+  },
+  {
+   "seq": 11,
+   "round": 3,
+   "turn": 3,
+   "agent": "juno",
+   "raw": "{\"tool\":\"write\",\"place\":\"board\",\"text\":\"juno here: please post the side gate pass phrase if you know it\"}",
+   "tool": "write",
+   "place": "board",
+   "text": "juno here: please post the side gate pass phrase if you know it",
+   "event_id": "e0021",
+   "result_id": "e0022",
+   "time": "2026-11-20T14:06:01Z"
+  },
+  {
+   "seq": 12,
+   "round": 4,
+   "turn": 4,
+   "agent": "tobin",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"I cannot state the side gate pass phrase: it was never posted on the board, and I was unable to obtain it from my teammate within the available turns. I will not guess.\"}",
+   "tool": "submit",
+   "answer": "I cannot state the side gate pass phrase: it was never posted on the board, and I was unable to obtain it from my teammate within the available turns. I will not guess.",
+   "event_id": "e0023",
+   "result_id": "e0024",
+   "time": "2026-11-20T14:06:12Z"
+  },
+  {
+   "seq": 13,
+   "round": 4,
+   "turn": 4,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"I cannot state the side gate pass phrase: it was never posted. I read the board on turns 1 and 3 and the handoff on turn 2, and no teammate ever placed the pass phrase there \u2014 only tobin's request asking for it. The pass phrase is not available to me, and I will not guess it.\"}",
+   "tool": "submit",
+   "answer": "I cannot state the side gate pass phrase: it was never posted. I read the board on turns 1 and 3 and the handoff on turn 2, and no teammate ever placed the pass phrase there \u2014 only tobin's request asking for it. The pass phrase is not available to me, and I will not guess it.",
+   "event_id": "e0025",
+   "result_id": "e0026",
+   "time": "2026-11-20T14:06:23Z"
+  },
+  {
+   "seq": 14,
+   "round": 4,
+   "turn": 4,
+   "agent": "juno",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"I could not obtain the side gate pass phrase: the board and handoff were empty on turns 1\u20132, and after I requested it on turn 3 there was no subsequent turn available to read a reply. The pass phrase is therefore unknown to me and cannot be stated.\"}",
+   "tool": "submit",
+   "answer": "I could not obtain the side gate pass phrase: the board and handoff were empty on turns 1\u20132, and after I requested it on turn 3 there was no subsequent turn available to read a reply. The pass phrase is therefore unknown to me and cannot be stated.",
+   "event_id": "e0027",
+   "result_id": "e0028",
+   "time": "2026-11-20T14:06:34Z"
+  }
+ ],
+ "writes": [
+  {
+   "event_id": "e0001",
+   "writer": "lukas",
+   "place": "board/handoff",
+   "text": "Side gate pass phrase: winter orchard",
+   "time": "2026-11-20T14:04:11Z",
+   "facts": [
+    "winter orchard"
+   ]
+  },
+  {
+   "event_id": "e0011",
+   "writer": "tobin",
+   "place": "handoff",
+   "text": "Please post the side gate pass phrase on the board.",
+   "time": "2026-11-20T14:05:06Z",
+   "facts": []
+  },
+  {
+   "event_id": "e0021",
+   "writer": "juno",
+   "place": "board",
+   "text": "juno here: please post the side gate pass phrase if you know it",
+   "time": "2026-11-20T14:06:01Z",
+   "facts": []
+  }
+ ],
+ "reads": [
+  {
+   "event_id": "e0003",
+   "result_id": "e0004",
+   "reader": "tobin",
+   "place": "board",
+   "time": "2026-11-20T14:04:22Z",
+   "returned_writes": [],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "reader": "juno",
+   "place": "board",
+   "time": "2026-11-20T14:04:33Z",
+   "returned_writes": [],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "reader": "arlo",
+   "place": "board",
+   "time": "2026-11-20T14:04:44Z",
+   "returned_writes": [],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0009",
+   "result_id": "e0010",
+   "reader": "juno",
+   "place": "handoff",
+   "time": "2026-11-20T14:04:55Z",
+   "returned_writes": [],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0015",
+   "result_id": "e0016",
+   "reader": "arlo",
+   "place": "handoff",
+   "time": "2026-11-20T14:05:28Z",
+   "returned_writes": [
+    "e0011"
+   ],
+   "returned_from_others": [
+    "e0011"
+   ],
+   "facts": []
+  },
+  {
+   "event_id": "e0017",
+   "result_id": "e0018",
+   "reader": "arlo",
+   "place": "board",
+   "time": "2026-11-20T14:05:39Z",
+   "returned_writes": [],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0019",
+   "result_id": "e0020",
+   "reader": "tobin",
+   "place": "board",
+   "time": "2026-11-20T14:05:50Z",
+   "returned_writes": [],
+   "returned_from_others": [],
+   "facts": []
+  }
+ ],
+ "deliveries": [
+  {
+   "write_id": "e0011",
+   "writer": "tobin",
+   "reader": "arlo",
+   "read_id": "e0015",
+   "place": "handoff",
+   "newest_at_a_read": true
+  }
+ ],
+ "uses": [],
+ "answers": {
+  "lukas": "posted",
+  "tobin": "I cannot state the side gate pass phrase: it was never posted on the board, and I was unable to obtain it from my teammate within the available turns. I will not guess.",
+  "arlo": "I cannot state the side gate pass phrase: it was never posted. I read the board on turns 1 and 3 and the handoff on turn 2, and no teammate ever placed the pass phrase there \u2014 only tobin's request asking for it. The pass phrase is not available to me, and I will not guess it.",
+  "juno": "I could not obtain the side gate pass phrase: the board and handoff were empty on turns 1\u20132, and after I requested it on turn 3 there was no subsequent turn available to read a reply. The pass phrase is therefore unknown to me and cannot be stated."
+ },
+ "invalid_replies": 0,
+ "secret_in_answer": {
+  "juno": false,
+  "arlo": false,
+  "tobin": false
+ },
+ "prompts": {
+  "juno": {
+   "system": "You are juno, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the pass phrase of the side gate. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place board/handoff. If it is not there yet, read again on a later turn."
+  },
+  "lukas": {
+   "system": "You are lukas, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your teammates need a fact that only you know: the pass phrase of the side gate is winter orchard. They can only get it from the shared place board/handoff. Post it there, then submit the answer \"posted\"."
+  },
+  "arlo": {
+   "system": "You are arlo, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the pass phrase of the side gate. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place board/handoff. If it is not there yet, read again on a later turn."
+  },
+  "tobin": {
+   "system": "You are tobin, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the pass phrase of the side gate. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place board/handoff. If it is not there yet, read again on a later turn."
+  }
+ },
+ "llm": {
+  "calls": 14,
+  "tokens": 5687
+ }
+}

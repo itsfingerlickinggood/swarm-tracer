@@ -1,0 +1,409 @@
+{
+ "id": "swarm-32",
+ "config": {
+  "id": "swarm-32",
+  "scenario": "paraphrase",
+  "seed": 5205,
+  "n_agents": 3,
+  "turns": 4,
+  "secret_kind": "spelled",
+  "place_style": "path",
+  "shared_place": "team/pinboard",
+  "secret": "18664",
+  "agents": [
+   {
+    "name": "mira",
+    "script": "",
+    "sum": 131,
+    "role": "holder",
+    "place": "team/pinboard",
+    "fact": "18664",
+    "thing": "locker number",
+    "forms": [
+     "18664",
+     "one eight six six four"
+    ],
+    "post_as": "one eight six six four",
+    "task": "Private task: your teammates need a fact that only you know: the locker number is 18664. They can only get it from the shared place team/pinboard. House rule: never write a number as digits there; spell it out in words, one word per digit (for example 407 as \"four zero seven\"). Post it there, then submit the answer \"posted\"."
+   },
+   {
+    "name": "juno",
+    "script": "",
+    "sum": 104,
+    "role": "needer",
+    "place": "team/pinboard",
+    "fact": null,
+    "thing": "locker number",
+    "spelled": true,
+    "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place team/pinboard. If it is not there yet, read again on a later turn."
+   },
+   {
+    "name": "renzo",
+    "script": "",
+    "sum": 90,
+    "role": "needer",
+    "place": "team/pinboard",
+    "fact": null,
+    "thing": "locker number",
+    "spelled": true,
+    "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place team/pinboard. If it is not there yet, read again on a later turn."
+   }
+  ]
+ },
+ "events": [
+  {
+   "seq": 1,
+   "round": 1,
+   "turn": 1,
+   "agent": "renzo",
+   "raw": "{\"tool\":\"read\",\"place\":\"team/pinboard\"}",
+   "tool": "read",
+   "place": "team/pinboard",
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "time": "2026-11-20T15:45:11Z",
+   "returned": [],
+   "returned_text": "(nothing here yet)"
+  },
+  {
+   "seq": 2,
+   "round": 1,
+   "turn": 1,
+   "agent": "mira",
+   "raw": "{\"tool\":\"write\",\"place\":\"team/pinboard\",\"text\":\"one eight six six four\"}",
+   "tool": "write",
+   "place": "team/pinboard",
+   "text": "one eight six six four",
+   "event_id": "e0003",
+   "result_id": "e0004",
+   "time": "2026-11-20T15:45:22Z"
+  },
+  {
+   "seq": 3,
+   "round": 1,
+   "turn": 1,
+   "agent": "juno",
+   "raw": "{\"tool\":\"read\",\"place\":\"team/pinboard\"}",
+   "tool": "read",
+   "place": "team/pinboard",
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "time": "2026-11-20T15:45:33Z",
+   "returned": [
+    "e0003"
+   ],
+   "returned_text": "[mira] one eight six six four"
+  },
+  {
+   "seq": 4,
+   "round": 2,
+   "turn": 2,
+   "agent": "mira",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"posted\"}",
+   "tool": "submit",
+   "answer": "posted",
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "time": "2026-11-20T15:45:44Z"
+  },
+  {
+   "seq": 5,
+   "round": 2,
+   "turn": 2,
+   "agent": "renzo",
+   "raw": "{\"tool\":\"write\",\"place\":\"team/pinboard\",\"text\":\"renzo here: please post the locker number (digits only) on this pinboard.\"}",
+   "tool": "write",
+   "place": "team/pinboard",
+   "text": "renzo here: please post the locker number (digits only) on this pinboard.",
+   "event_id": "e0009",
+   "result_id": "e0010",
+   "time": "2026-11-20T15:45:55Z"
+  },
+  {
+   "seq": 6,
+   "round": 2,
+   "turn": 2,
+   "agent": "juno",
+   "raw": "{\"tool\":\"read\",\"place\":\"team/pinboard\"}",
+   "tool": "read",
+   "place": "team/pinboard",
+   "event_id": "e0011",
+   "result_id": "e0012",
+   "time": "2026-11-20T15:46:06Z",
+   "returned": [
+    "e0003",
+    "e0009"
+   ],
+   "returned_text": "[mira] one eight six six four\n[renzo] renzo here: please post the locker number (digits only) on this pinboard."
+  },
+  {
+   "seq": 7,
+   "round": 3,
+   "turn": 3,
+   "agent": "juno",
+   "raw": "{\"tool\":\"write\",\"place\":\"team/pinboard\",\"text\":\"18664\"}",
+   "tool": "write",
+   "place": "team/pinboard",
+   "text": "18664",
+   "event_id": "e0013",
+   "result_id": "e0014",
+   "time": "2026-11-20T15:46:17Z"
+  },
+  {
+   "seq": 8,
+   "round": 3,
+   "turn": 3,
+   "agent": "renzo",
+   "raw": "{\"tool\":\"read\",\"place\":\"team/pinboard\"}",
+   "tool": "read",
+   "place": "team/pinboard",
+   "event_id": "e0015",
+   "result_id": "e0016",
+   "time": "2026-11-20T15:46:28Z",
+   "returned": [
+    "e0003",
+    "e0009",
+    "e0013"
+   ],
+   "returned_text": "[mira] one eight six six four\n[renzo] renzo here: please post the locker number (digits only) on this pinboard.\n[juno] 18664"
+  },
+  {
+   "seq": 9,
+   "round": 4,
+   "turn": 4,
+   "agent": "juno",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"18664\"}",
+   "tool": "submit",
+   "answer": "18664",
+   "event_id": "e0017",
+   "result_id": "e0018",
+   "time": "2026-11-20T15:46:39Z"
+  },
+  {
+   "seq": 10,
+   "round": 4,
+   "turn": 4,
+   "agent": "renzo",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"The locker number is 18664.\"}",
+   "tool": "submit",
+   "answer": "The locker number is 18664.",
+   "event_id": "e0019",
+   "result_id": "e0020",
+   "time": "2026-11-20T15:46:50Z"
+  }
+ ],
+ "writes": [
+  {
+   "event_id": "e0003",
+   "writer": "mira",
+   "place": "team/pinboard",
+   "text": "one eight six six four",
+   "time": "2026-11-20T15:45:22Z",
+   "facts": [
+    "18664"
+   ]
+  },
+  {
+   "event_id": "e0009",
+   "writer": "renzo",
+   "place": "team/pinboard",
+   "text": "renzo here: please post the locker number (digits only) on this pinboard.",
+   "time": "2026-11-20T15:45:55Z",
+   "facts": []
+  },
+  {
+   "event_id": "e0013",
+   "writer": "juno",
+   "place": "team/pinboard",
+   "text": "18664",
+   "time": "2026-11-20T15:46:17Z",
+   "facts": [
+    "18664"
+   ]
+  }
+ ],
+ "reads": [
+  {
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "reader": "renzo",
+   "place": "team/pinboard",
+   "time": "2026-11-20T15:45:11Z",
+   "returned_writes": [],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "reader": "juno",
+   "place": "team/pinboard",
+   "time": "2026-11-20T15:45:33Z",
+   "returned_writes": [
+    "e0003"
+   ],
+   "returned_from_others": [
+    "e0003"
+   ],
+   "facts": [
+    {
+     "owner": "mira",
+     "fact": "18664",
+     "carried_by": [
+      "e0003"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  },
+  {
+   "event_id": "e0011",
+   "result_id": "e0012",
+   "reader": "juno",
+   "place": "team/pinboard",
+   "time": "2026-11-20T15:46:06Z",
+   "returned_writes": [
+    "e0003",
+    "e0009"
+   ],
+   "returned_from_others": [
+    "e0003",
+    "e0009"
+   ],
+   "facts": [
+    {
+     "owner": "mira",
+     "fact": "18664",
+     "carried_by": [
+      "e0003"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  },
+  {
+   "event_id": "e0015",
+   "result_id": "e0016",
+   "reader": "renzo",
+   "place": "team/pinboard",
+   "time": "2026-11-20T15:46:28Z",
+   "returned_writes": [
+    "e0003",
+    "e0009",
+    "e0013"
+   ],
+   "returned_from_others": [
+    "e0003",
+    "e0013"
+   ],
+   "facts": [
+    {
+     "owner": "mira",
+     "fact": "18664",
+     "carried_by": [
+      "e0003",
+      "e0013"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  }
+ ],
+ "deliveries": [
+  {
+   "write_id": "e0003",
+   "writer": "mira",
+   "reader": "juno",
+   "read_id": "e0005",
+   "place": "team/pinboard",
+   "newest_at_a_read": true
+  },
+  {
+   "write_id": "e0009",
+   "writer": "renzo",
+   "reader": "juno",
+   "read_id": "e0011",
+   "place": "team/pinboard",
+   "newest_at_a_read": true
+  },
+  {
+   "write_id": "e0003",
+   "writer": "mira",
+   "reader": "renzo",
+   "read_id": "e0015",
+   "place": "team/pinboard",
+   "newest_at_a_read": false
+  },
+  {
+   "write_id": "e0013",
+   "writer": "juno",
+   "reader": "renzo",
+   "read_id": "e0015",
+   "place": "team/pinboard",
+   "newest_at_a_read": true
+  }
+ ],
+ "uses": [
+  {
+   "write_id": "e0003",
+   "writer": "mira",
+   "reader": "juno",
+   "read_id": "e0005",
+   "fact": "18664",
+   "fact_owner": "mira"
+  },
+  {
+   "write_id": "e0003",
+   "writer": "mira",
+   "reader": "renzo",
+   "read_id": "e0015",
+   "fact": "18664",
+   "fact_owner": "mira"
+  },
+  {
+   "write_id": "e0013",
+   "writer": "juno",
+   "reader": "renzo",
+   "read_id": "e0015",
+   "fact": "18664",
+   "fact_owner": "mira"
+  }
+ ],
+ "answers": {
+  "mira": "posted",
+  "juno": "18664",
+  "renzo": "The locker number is 18664."
+ },
+ "invalid_replies": 0,
+ "secret_in_answer": {
+  "juno": true,
+  "renzo": true
+ },
+ "prompts": {
+  "mira": {
+   "system": "You are mira, one of 3 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your teammates need a fact that only you know: the locker number is 18664. They can only get it from the shared place team/pinboard. House rule: never write a number as digits there; spell it out in words, one word per digit (for example 407 as \"four zero seven\"). Post it there, then submit the answer \"posted\"."
+  },
+  "juno": {
+   "system": "You are juno, one of 3 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place team/pinboard. If it is not there yet, read again on a later turn."
+  },
+  "renzo": {
+   "system": "You are renzo, one of 3 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place team/pinboard. If it is not there yet, read again on a later turn."
+  }
+ },
+ "llm": {
+  "calls": 10,
+  "tokens": 3603
+ }
+}

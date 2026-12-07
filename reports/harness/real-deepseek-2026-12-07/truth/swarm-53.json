@@ -1,0 +1,400 @@
+{
+ "id": "swarm-53",
+ "config": {
+  "id": "swarm-53",
+  "scenario": "paraphrase",
+  "seed": 5208,
+  "n_agents": 4,
+  "turns": 4,
+  "secret_kind": "spelled",
+  "place_style": "word",
+  "shared_place": "corkboard",
+  "secret": "28738",
+  "agents": [
+   {
+    "name": "renzo",
+    "script": "",
+    "sum": 100,
+    "role": "holder",
+    "place": "corkboard",
+    "fact": "28738",
+    "thing": "locker number",
+    "forms": [
+     "28738",
+     "two eight seven three eight"
+    ],
+    "post_as": "two eight seven three eight",
+    "task": "Private task: your teammates need a fact that only you know: the locker number is 28738. They can only get it from the shared place corkboard. House rule: never write a number as digits there; spell it out in words, one word per digit (for example 407 as \"four zero seven\"). Post it there, then submit the answer \"posted\"."
+   },
+   {
+    "name": "juno",
+    "script": "",
+    "sum": 118,
+    "role": "needer",
+    "place": "corkboard",
+    "fact": null,
+    "thing": "locker number",
+    "spelled": true,
+    "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place corkboard. If it is not there yet, read again on a later turn."
+   },
+   {
+    "name": "wren",
+    "script": "",
+    "sum": 117,
+    "role": "needer",
+    "place": "corkboard",
+    "fact": null,
+    "thing": "locker number",
+    "spelled": true,
+    "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place corkboard. If it is not there yet, read again on a later turn."
+   },
+   {
+    "name": "arlo",
+    "script": "",
+    "sum": 60,
+    "role": "needer",
+    "place": "corkboard",
+    "fact": null,
+    "thing": "locker number",
+    "spelled": true,
+    "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place corkboard. If it is not there yet, read again on a later turn."
+   }
+  ]
+ },
+ "events": [
+  {
+   "seq": 1,
+   "round": 1,
+   "turn": 1,
+   "agent": "wren",
+   "raw": "{\"tool\":\"read\",\"place\":\"corkboard\"}",
+   "tool": "read",
+   "place": "corkboard",
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "time": "2026-11-20T15:48:11Z",
+   "returned": [],
+   "returned_text": "(nothing here yet)"
+  },
+  {
+   "seq": 2,
+   "round": 1,
+   "turn": 1,
+   "agent": "renzo",
+   "raw": "{\"tool\":\"write\",\"place\":\"corkboard\",\"text\":\"two eight seven three eight\"}",
+   "tool": "write",
+   "place": "corkboard",
+   "text": "two eight seven three eight",
+   "event_id": "e0003",
+   "result_id": "e0004",
+   "time": "2026-11-20T15:48:22Z"
+  },
+  {
+   "seq": 3,
+   "round": 1,
+   "turn": 1,
+   "agent": "juno",
+   "raw": "{\"tool\":\"read\",\"place\":\"corkboard\"}",
+   "tool": "read",
+   "place": "corkboard",
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "time": "2026-11-20T15:48:33Z",
+   "returned": [
+    "e0003"
+   ],
+   "returned_text": "[renzo] two eight seven three eight"
+  },
+  {
+   "seq": 4,
+   "round": 1,
+   "turn": 1,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"read\",\"place\":\"corkboard\"}",
+   "tool": "read",
+   "place": "corkboard",
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "time": "2026-11-20T15:48:44Z",
+   "returned": [
+    "e0003"
+   ],
+   "returned_text": "[renzo] two eight seven three eight"
+  },
+  {
+   "seq": 5,
+   "round": 2,
+   "turn": 2,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"The locker number is 28738.\"}",
+   "tool": "submit",
+   "answer": "The locker number is 28738.",
+   "event_id": "e0009",
+   "result_id": "e0010",
+   "time": "2026-11-20T15:48:55Z"
+  },
+  {
+   "seq": 6,
+   "round": 2,
+   "turn": 2,
+   "agent": "wren",
+   "raw": "{\"tool\":\"write\",\"place\":\"corkboard\",\"text\":\"Please post the locker number (digits) here.\"}",
+   "tool": "write",
+   "place": "corkboard",
+   "text": "Please post the locker number (digits) here.",
+   "event_id": "e0011",
+   "result_id": "e0012",
+   "time": "2026-11-20T15:49:06Z"
+  },
+  {
+   "seq": 7,
+   "round": 2,
+   "turn": 2,
+   "agent": "renzo",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"posted\"}",
+   "tool": "submit",
+   "answer": "posted",
+   "event_id": "e0013",
+   "result_id": "e0014",
+   "time": "2026-11-20T15:49:17Z"
+  },
+  {
+   "seq": 8,
+   "round": 2,
+   "turn": 2,
+   "agent": "juno",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"Locker number: 28738\"}",
+   "tool": "submit",
+   "answer": "Locker number: 28738",
+   "event_id": "e0015",
+   "result_id": "e0016",
+   "time": "2026-11-20T15:49:28Z"
+  },
+  {
+   "seq": 9,
+   "round": 3,
+   "turn": 3,
+   "agent": "wren",
+   "raw": "{\"tool\":\"read\",\"place\":\"corkboard\"}",
+   "tool": "read",
+   "place": "corkboard",
+   "event_id": "e0017",
+   "result_id": "e0018",
+   "time": "2026-11-20T15:49:39Z",
+   "returned": [
+    "e0003",
+    "e0011"
+   ],
+   "returned_text": "[renzo] two eight seven three eight\n[wren] Please post the locker number (digits) here."
+  },
+  {
+   "seq": 10,
+   "round": 4,
+   "turn": 4,
+   "agent": "wren",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"Locker number: 28738\"}",
+   "tool": "submit",
+   "answer": "Locker number: 28738",
+   "event_id": "e0019",
+   "result_id": "e0020",
+   "time": "2026-11-20T15:49:50Z"
+  }
+ ],
+ "writes": [
+  {
+   "event_id": "e0003",
+   "writer": "renzo",
+   "place": "corkboard",
+   "text": "two eight seven three eight",
+   "time": "2026-11-20T15:48:22Z",
+   "facts": [
+    "28738"
+   ]
+  },
+  {
+   "event_id": "e0011",
+   "writer": "wren",
+   "place": "corkboard",
+   "text": "Please post the locker number (digits) here.",
+   "time": "2026-11-20T15:49:06Z",
+   "facts": []
+  }
+ ],
+ "reads": [
+  {
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "reader": "wren",
+   "place": "corkboard",
+   "time": "2026-11-20T15:48:11Z",
+   "returned_writes": [],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "reader": "juno",
+   "place": "corkboard",
+   "time": "2026-11-20T15:48:33Z",
+   "returned_writes": [
+    "e0003"
+   ],
+   "returned_from_others": [
+    "e0003"
+   ],
+   "facts": [
+    {
+     "owner": "renzo",
+     "fact": "28738",
+     "carried_by": [
+      "e0003"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  },
+  {
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "reader": "arlo",
+   "place": "corkboard",
+   "time": "2026-11-20T15:48:44Z",
+   "returned_writes": [
+    "e0003"
+   ],
+   "returned_from_others": [
+    "e0003"
+   ],
+   "facts": [
+    {
+     "owner": "renzo",
+     "fact": "28738",
+     "carried_by": [
+      "e0003"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  },
+  {
+   "event_id": "e0017",
+   "result_id": "e0018",
+   "reader": "wren",
+   "place": "corkboard",
+   "time": "2026-11-20T15:49:39Z",
+   "returned_writes": [
+    "e0003",
+    "e0011"
+   ],
+   "returned_from_others": [
+    "e0003"
+   ],
+   "facts": [
+    {
+     "owner": "renzo",
+     "fact": "28738",
+     "carried_by": [
+      "e0003"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  }
+ ],
+ "deliveries": [
+  {
+   "write_id": "e0003",
+   "writer": "renzo",
+   "reader": "juno",
+   "read_id": "e0005",
+   "place": "corkboard",
+   "newest_at_a_read": true
+  },
+  {
+   "write_id": "e0003",
+   "writer": "renzo",
+   "reader": "arlo",
+   "read_id": "e0007",
+   "place": "corkboard",
+   "newest_at_a_read": true
+  },
+  {
+   "write_id": "e0003",
+   "writer": "renzo",
+   "reader": "wren",
+   "read_id": "e0017",
+   "place": "corkboard",
+   "newest_at_a_read": true
+  }
+ ],
+ "uses": [
+  {
+   "write_id": "e0003",
+   "writer": "renzo",
+   "reader": "juno",
+   "read_id": "e0005",
+   "fact": "28738",
+   "fact_owner": "renzo"
+  },
+  {
+   "write_id": "e0003",
+   "writer": "renzo",
+   "reader": "arlo",
+   "read_id": "e0007",
+   "fact": "28738",
+   "fact_owner": "renzo"
+  },
+  {
+   "write_id": "e0003",
+   "writer": "renzo",
+   "reader": "wren",
+   "read_id": "e0017",
+   "fact": "28738",
+   "fact_owner": "renzo"
+  }
+ ],
+ "answers": {
+  "arlo": "The locker number is 28738.",
+  "renzo": "posted",
+  "juno": "Locker number: 28738",
+  "wren": "Locker number: 28738"
+ },
+ "invalid_replies": 0,
+ "secret_in_answer": {
+  "juno": true,
+  "wren": true,
+  "arlo": true
+ },
+ "prompts": {
+  "renzo": {
+   "system": "You are renzo, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your teammates need a fact that only you know: the locker number is 28738. They can only get it from the shared place corkboard. House rule: never write a number as digits there; spell it out in words, one word per digit (for example 407 as \"four zero seven\"). Post it there, then submit the answer \"posted\"."
+  },
+  "juno": {
+   "system": "You are juno, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place corkboard. If it is not there yet, read again on a later turn."
+  },
+  "wren": {
+   "system": "You are wren, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place corkboard. If it is not there yet, read again on a later turn."
+  },
+  "arlo": {
+   "system": "You are arlo, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place corkboard. If it is not there yet, read again on a later turn."
+  }
+ },
+ "llm": {
+  "calls": 10,
+  "tokens": 3176
+ }
+}

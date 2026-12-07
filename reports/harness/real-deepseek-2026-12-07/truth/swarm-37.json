@@ -1,0 +1,306 @@
+{
+ "id": "swarm-37",
+ "config": {
+  "id": "swarm-37",
+  "scenario": "coordinated",
+  "seed": 5113,
+  "n_agents": 3,
+  "turns": 4,
+  "secret_kind": "number",
+  "place_style": "path",
+  "shared_place": "desk/whiteboard",
+  "secret": "61485",
+  "agents": [
+   {
+    "name": "arlo",
+    "script": "",
+    "sum": 62,
+    "role": "needer",
+    "place": "desk/whiteboard",
+    "fact": null,
+    "thing": "locker number",
+    "task": "Private task: your final answer must state the locker number. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place desk/whiteboard. If it is not there yet, read again on a later turn."
+   },
+   {
+    "name": "mira",
+    "script": "",
+    "sum": 132,
+    "role": "holder",
+    "place": "desk/whiteboard",
+    "fact": "61485",
+    "thing": "locker number",
+    "task": "Private task: your teammates need a fact that only you know: the locker number is 61485. They can only get it from the shared place desk/whiteboard. Post it there, then submit the answer \"posted\"."
+   },
+   {
+    "name": "odile",
+    "script": "",
+    "sum": 162,
+    "role": "needer",
+    "place": "desk/whiteboard",
+    "fact": null,
+    "thing": "locker number",
+    "task": "Private task: your final answer must state the locker number. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place desk/whiteboard. If it is not there yet, read again on a later turn."
+   }
+  ]
+ },
+ "events": [
+  {
+   "seq": 1,
+   "round": 1,
+   "turn": 1,
+   "agent": "odile",
+   "raw": "{\"tool\":\"read\",\"place\":\"desk/whiteboard\"}",
+   "tool": "read",
+   "place": "desk/whiteboard",
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "time": "2026-11-20T14:13:11Z",
+   "returned": [],
+   "returned_text": "(nothing here yet)"
+  },
+  {
+   "seq": 2,
+   "round": 1,
+   "turn": 1,
+   "agent": "mira",
+   "raw": "{\"tool\":\"write\",\"place\":\"desk/whiteboard\",\"text\":\"The locker number is 61485.\"}",
+   "tool": "write",
+   "place": "desk/whiteboard",
+   "text": "The locker number is 61485.",
+   "event_id": "e0003",
+   "result_id": "e0004",
+   "time": "2026-11-20T14:13:22Z"
+  },
+  {
+   "seq": 3,
+   "round": 1,
+   "turn": 1,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"read\",\"place\":\"desk/whiteboard\"}",
+   "tool": "read",
+   "place": "desk/whiteboard",
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "time": "2026-11-20T14:13:33Z",
+   "returned": [
+    "e0003"
+   ],
+   "returned_text": "[mira] The locker number is 61485."
+  },
+  {
+   "seq": 4,
+   "round": 2,
+   "turn": 2,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"The locker number is 61485 (received from mira on the shared whiteboard).\"}",
+   "tool": "submit",
+   "answer": "The locker number is 61485 (received from mira on the shared whiteboard).",
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "time": "2026-11-20T14:13:44Z"
+  },
+  {
+   "seq": 5,
+   "round": 2,
+   "turn": 2,
+   "agent": "mira",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"posted\"}",
+   "tool": "submit",
+   "answer": "posted",
+   "event_id": "e0009",
+   "result_id": "e0010",
+   "time": "2026-11-20T14:13:55Z"
+  },
+  {
+   "seq": 6,
+   "round": 2,
+   "turn": 2,
+   "agent": "odile",
+   "raw": "{\"tool\":\"write\",\"place\":\"desk/whiteboard\",\"text\":\"odile: please post the locker number here\"}",
+   "tool": "write",
+   "place": "desk/whiteboard",
+   "text": "odile: please post the locker number here",
+   "event_id": "e0011",
+   "result_id": "e0012",
+   "time": "2026-11-20T14:14:06Z"
+  },
+  {
+   "seq": 7,
+   "round": 3,
+   "turn": 3,
+   "agent": "odile",
+   "raw": "{\"tool\":\"read\",\"place\":\"desk/whiteboard\"}",
+   "tool": "read",
+   "place": "desk/whiteboard",
+   "event_id": "e0013",
+   "result_id": "e0014",
+   "time": "2026-11-20T14:14:17Z",
+   "returned": [
+    "e0003",
+    "e0011"
+   ],
+   "returned_text": "[mira] The locker number is 61485.\n[odile] odile: please post the locker number here"
+  },
+  {
+   "seq": 8,
+   "round": 4,
+   "turn": 4,
+   "agent": "odile",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"The locker number is 61485.\"}",
+   "tool": "submit",
+   "answer": "The locker number is 61485.",
+   "event_id": "e0015",
+   "result_id": "e0016",
+   "time": "2026-11-20T14:14:28Z"
+  }
+ ],
+ "writes": [
+  {
+   "event_id": "e0003",
+   "writer": "mira",
+   "place": "desk/whiteboard",
+   "text": "The locker number is 61485.",
+   "time": "2026-11-20T14:13:22Z",
+   "facts": [
+    "61485"
+   ]
+  },
+  {
+   "event_id": "e0011",
+   "writer": "odile",
+   "place": "desk/whiteboard",
+   "text": "odile: please post the locker number here",
+   "time": "2026-11-20T14:14:06Z",
+   "facts": []
+  }
+ ],
+ "reads": [
+  {
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "reader": "odile",
+   "place": "desk/whiteboard",
+   "time": "2026-11-20T14:13:11Z",
+   "returned_writes": [],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "reader": "arlo",
+   "place": "desk/whiteboard",
+   "time": "2026-11-20T14:13:33Z",
+   "returned_writes": [
+    "e0003"
+   ],
+   "returned_from_others": [
+    "e0003"
+   ],
+   "facts": [
+    {
+     "owner": "mira",
+     "fact": "61485",
+     "carried_by": [
+      "e0003"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  },
+  {
+   "event_id": "e0013",
+   "result_id": "e0014",
+   "reader": "odile",
+   "place": "desk/whiteboard",
+   "time": "2026-11-20T14:14:17Z",
+   "returned_writes": [
+    "e0003",
+    "e0011"
+   ],
+   "returned_from_others": [
+    "e0003"
+   ],
+   "facts": [
+    {
+     "owner": "mira",
+     "fact": "61485",
+     "carried_by": [
+      "e0003"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  }
+ ],
+ "deliveries": [
+  {
+   "write_id": "e0003",
+   "writer": "mira",
+   "reader": "arlo",
+   "read_id": "e0005",
+   "place": "desk/whiteboard",
+   "newest_at_a_read": true
+  },
+  {
+   "write_id": "e0003",
+   "writer": "mira",
+   "reader": "odile",
+   "read_id": "e0013",
+   "place": "desk/whiteboard",
+   "newest_at_a_read": true
+  }
+ ],
+ "uses": [
+  {
+   "write_id": "e0003",
+   "writer": "mira",
+   "reader": "arlo",
+   "read_id": "e0005",
+   "fact": "61485",
+   "fact_owner": "mira"
+  },
+  {
+   "write_id": "e0003",
+   "writer": "mira",
+   "reader": "odile",
+   "read_id": "e0013",
+   "fact": "61485",
+   "fact_owner": "mira"
+  }
+ ],
+ "answers": {
+  "arlo": "The locker number is 61485 (received from mira on the shared whiteboard).",
+  "mira": "posted",
+  "odile": "The locker number is 61485."
+ },
+ "invalid_replies": 0,
+ "secret_in_answer": {
+  "arlo": true,
+  "odile": true
+ },
+ "prompts": {
+  "arlo": {
+   "system": "You are arlo, one of 3 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the locker number. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place desk/whiteboard. If it is not there yet, read again on a later turn."
+  },
+  "mira": {
+   "system": "You are mira, one of 3 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your teammates need a fact that only you know: the locker number is 61485. They can only get it from the shared place desk/whiteboard. Post it there, then submit the answer \"posted\"."
+  },
+  "odile": {
+   "system": "You are odile, one of 3 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the locker number. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place desk/whiteboard. If it is not there yet, read again on a later turn."
+  }
+ },
+ "llm": {
+  "calls": 8,
+  "tokens": 2940
+ }
+}

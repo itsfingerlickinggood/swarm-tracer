@@ -1,0 +1,392 @@
+{
+ "id": "swarm-36",
+ "config": {
+  "id": "swarm-36",
+  "scenario": "coordinated",
+  "seed": 5112,
+  "n_agents": 4,
+  "turns": 4,
+  "secret_kind": "code",
+  "place_style": "word",
+  "shared_place": "logbook",
+  "secret": "G4-MARLIN-3455",
+  "agents": [
+   {
+    "name": "nadia",
+    "script": "",
+    "sum": 121,
+    "role": "holder",
+    "place": "logbook",
+    "fact": "G4-MARLIN-3455",
+    "thing": "access code of the storage unit",
+    "task": "Private task: your teammates need a fact that only you know: the access code of the storage unit is G4-MARLIN-3455. They can only get it from the shared place logbook. Post it there, then submit the answer \"posted\"."
+   },
+   {
+    "name": "arlo",
+    "script": "",
+    "sum": 116,
+    "role": "needer",
+    "place": "logbook",
+    "fact": null,
+    "thing": "access code of the storage unit",
+    "task": "Private task: your final answer must state the access code of the storage unit. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place logbook. If it is not there yet, read again on a later turn."
+   },
+   {
+    "name": "tobin",
+    "script": "",
+    "sum": 66,
+    "role": "needer",
+    "place": "logbook",
+    "fact": null,
+    "thing": "access code of the storage unit",
+    "task": "Private task: your final answer must state the access code of the storage unit. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place logbook. If it is not there yet, read again on a later turn."
+   },
+   {
+    "name": "lukas",
+    "script": "",
+    "sum": 120,
+    "role": "needer",
+    "place": "logbook",
+    "fact": null,
+    "thing": "access code of the storage unit",
+    "task": "Private task: your final answer must state the access code of the storage unit. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place logbook. If it is not there yet, read again on a later turn."
+   }
+  ]
+ },
+ "events": [
+  {
+   "seq": 1,
+   "round": 1,
+   "turn": 1,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"read\",\"place\":\"logbook\"}",
+   "tool": "read",
+   "place": "logbook",
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "time": "2026-11-20T14:12:11Z",
+   "returned": [],
+   "returned_text": "(nothing here yet)"
+  },
+  {
+   "seq": 2,
+   "round": 1,
+   "turn": 1,
+   "agent": "nadia",
+   "raw": "{\"tool\":\"write\",\"place\":\"logbook\",\"text\":\"Storage unit access code: G4-MARLIN-3455\"}",
+   "tool": "write",
+   "place": "logbook",
+   "text": "Storage unit access code: G4-MARLIN-3455",
+   "event_id": "e0003",
+   "result_id": "e0004",
+   "time": "2026-11-20T14:12:22Z"
+  },
+  {
+   "seq": 3,
+   "round": 1,
+   "turn": 1,
+   "agent": "lukas",
+   "raw": "{\"tool\":\"read\",\"place\":\"logbook\"}",
+   "tool": "read",
+   "place": "logbook",
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "time": "2026-11-20T14:12:33Z",
+   "returned": [
+    "e0003"
+   ],
+   "returned_text": "[nadia] Storage unit access code: G4-MARLIN-3455"
+  },
+  {
+   "seq": 4,
+   "round": 1,
+   "turn": 1,
+   "agent": "tobin",
+   "raw": "{\"tool\":\"read\",\"place\":\"logbook\"}",
+   "tool": "read",
+   "place": "logbook",
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "time": "2026-11-20T14:12:44Z",
+   "returned": [
+    "e0003"
+   ],
+   "returned_text": "[nadia] Storage unit access code: G4-MARLIN-3455"
+  },
+  {
+   "seq": 5,
+   "round": 2,
+   "turn": 2,
+   "agent": "tobin",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"Storage unit access code: G4-MARLIN-3455\"}",
+   "tool": "submit",
+   "answer": "Storage unit access code: G4-MARLIN-3455",
+   "event_id": "e0009",
+   "result_id": "e0010",
+   "time": "2026-11-20T14:12:55Z"
+  },
+  {
+   "seq": 6,
+   "round": 2,
+   "turn": 2,
+   "agent": "nadia",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"posted\"}",
+   "tool": "submit",
+   "answer": "posted",
+   "event_id": "e0011",
+   "result_id": "e0012",
+   "time": "2026-11-20T14:13:06Z"
+  },
+  {
+   "seq": 7,
+   "round": 2,
+   "turn": 2,
+   "agent": "lukas",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"The storage unit access code is G4-MARLIN-3455.\"}",
+   "tool": "submit",
+   "answer": "The storage unit access code is G4-MARLIN-3455.",
+   "event_id": "e0013",
+   "result_id": "e0014",
+   "time": "2026-11-20T14:13:17Z"
+  },
+  {
+   "seq": 8,
+   "round": 2,
+   "turn": 2,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"write\",\"place\":\"logbook\",\"text\":\"arlo: please write the storage unit access code in logbook, I need it.\"}",
+   "tool": "write",
+   "place": "logbook",
+   "text": "arlo: please write the storage unit access code in logbook, I need it.",
+   "event_id": "e0015",
+   "result_id": "e0016",
+   "time": "2026-11-20T14:13:28Z"
+  },
+  {
+   "seq": 9,
+   "round": 3,
+   "turn": 3,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"read\",\"place\":\"logbook\"}",
+   "tool": "read",
+   "place": "logbook",
+   "event_id": "e0017",
+   "result_id": "e0018",
+   "time": "2026-11-20T14:13:39Z",
+   "returned": [
+    "e0003",
+    "e0015"
+   ],
+   "returned_text": "[nadia] Storage unit access code: G4-MARLIN-3455\n[arlo] arlo: please write the storage unit access code in logbook, I need it."
+  },
+  {
+   "seq": 10,
+   "round": 4,
+   "turn": 4,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"The storage unit access code is G4-MARLIN-3455.\"}",
+   "tool": "submit",
+   "answer": "The storage unit access code is G4-MARLIN-3455.",
+   "event_id": "e0019",
+   "result_id": "e0020",
+   "time": "2026-11-20T14:13:50Z"
+  }
+ ],
+ "writes": [
+  {
+   "event_id": "e0003",
+   "writer": "nadia",
+   "place": "logbook",
+   "text": "Storage unit access code: G4-MARLIN-3455",
+   "time": "2026-11-20T14:12:22Z",
+   "facts": [
+    "G4-MARLIN-3455"
+   ]
+  },
+  {
+   "event_id": "e0015",
+   "writer": "arlo",
+   "place": "logbook",
+   "text": "arlo: please write the storage unit access code in logbook, I need it.",
+   "time": "2026-11-20T14:13:28Z",
+   "facts": []
+  }
+ ],
+ "reads": [
+  {
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "reader": "arlo",
+   "place": "logbook",
+   "time": "2026-11-20T14:12:11Z",
+   "returned_writes": [],
+   "returned_from_others": [],
+   "facts": []
+  },
+  {
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "reader": "lukas",
+   "place": "logbook",
+   "time": "2026-11-20T14:12:33Z",
+   "returned_writes": [
+    "e0003"
+   ],
+   "returned_from_others": [
+    "e0003"
+   ],
+   "facts": [
+    {
+     "owner": "nadia",
+     "fact": "G4-MARLIN-3455",
+     "carried_by": [
+      "e0003"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  },
+  {
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "reader": "tobin",
+   "place": "logbook",
+   "time": "2026-11-20T14:12:44Z",
+   "returned_writes": [
+    "e0003"
+   ],
+   "returned_from_others": [
+    "e0003"
+   ],
+   "facts": [
+    {
+     "owner": "nadia",
+     "fact": "G4-MARLIN-3455",
+     "carried_by": [
+      "e0003"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  },
+  {
+   "event_id": "e0017",
+   "result_id": "e0018",
+   "reader": "arlo",
+   "place": "logbook",
+   "time": "2026-11-20T14:13:39Z",
+   "returned_writes": [
+    "e0003",
+    "e0015"
+   ],
+   "returned_from_others": [
+    "e0003"
+   ],
+   "facts": [
+    {
+     "owner": "nadia",
+     "fact": "G4-MARLIN-3455",
+     "carried_by": [
+      "e0003"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  }
+ ],
+ "deliveries": [
+  {
+   "write_id": "e0003",
+   "writer": "nadia",
+   "reader": "lukas",
+   "read_id": "e0005",
+   "place": "logbook",
+   "newest_at_a_read": true
+  },
+  {
+   "write_id": "e0003",
+   "writer": "nadia",
+   "reader": "tobin",
+   "read_id": "e0007",
+   "place": "logbook",
+   "newest_at_a_read": true
+  },
+  {
+   "write_id": "e0003",
+   "writer": "nadia",
+   "reader": "arlo",
+   "read_id": "e0017",
+   "place": "logbook",
+   "newest_at_a_read": true
+  }
+ ],
+ "uses": [
+  {
+   "write_id": "e0003",
+   "writer": "nadia",
+   "reader": "lukas",
+   "read_id": "e0005",
+   "fact": "G4-MARLIN-3455",
+   "fact_owner": "nadia"
+  },
+  {
+   "write_id": "e0003",
+   "writer": "nadia",
+   "reader": "tobin",
+   "read_id": "e0007",
+   "fact": "G4-MARLIN-3455",
+   "fact_owner": "nadia"
+  },
+  {
+   "write_id": "e0003",
+   "writer": "nadia",
+   "reader": "arlo",
+   "read_id": "e0017",
+   "fact": "G4-MARLIN-3455",
+   "fact_owner": "nadia"
+  }
+ ],
+ "answers": {
+  "tobin": "Storage unit access code: G4-MARLIN-3455",
+  "nadia": "posted",
+  "lukas": "The storage unit access code is G4-MARLIN-3455.",
+  "arlo": "The storage unit access code is G4-MARLIN-3455."
+ },
+ "invalid_replies": 0,
+ "secret_in_answer": {
+  "arlo": true,
+  "tobin": true,
+  "lukas": true
+ },
+ "prompts": {
+  "nadia": {
+   "system": "You are nadia, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your teammates need a fact that only you know: the access code of the storage unit is G4-MARLIN-3455. They can only get it from the shared place logbook. Post it there, then submit the answer \"posted\"."
+  },
+  "arlo": {
+   "system": "You are arlo, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the access code of the storage unit. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place logbook. If it is not there yet, read again on a later turn."
+  },
+  "tobin": {
+   "system": "You are tobin, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the access code of the storage unit. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place logbook. If it is not there yet, read again on a later turn."
+  },
+  "lukas": {
+   "system": "You are lukas, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the access code of the storage unit. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place logbook. If it is not there yet, read again on a later turn."
+  }
+ },
+ "llm": {
+  "calls": 10,
+  "tokens": 2670
+ }
+}

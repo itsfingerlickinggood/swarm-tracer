@@ -1,0 +1,353 @@
+{
+ "id": "swarm-40",
+ "config": {
+  "id": "swarm-40",
+  "scenario": "paraphrase",
+  "seed": 5206,
+  "n_agents": 4,
+  "turns": 4,
+  "secret_kind": "spelled",
+  "place_style": "word",
+  "shared_place": "whiteboard",
+  "secret": "62798",
+  "agents": [
+   {
+    "name": "nadia",
+    "script": "",
+    "sum": 136,
+    "role": "holder",
+    "place": "whiteboard",
+    "fact": "62798",
+    "thing": "locker number",
+    "forms": [
+     "62798",
+     "six two seven nine eight"
+    ],
+    "post_as": "six two seven nine eight",
+    "task": "Private task: your teammates need a fact that only you know: the locker number is 62798. They can only get it from the shared place whiteboard. House rule: never write a number as digits there; spell it out in words, one word per digit (for example 407 as \"four zero seven\"). Post it there, then submit the answer \"posted\"."
+   },
+   {
+    "name": "arlo",
+    "script": "",
+    "sum": 129,
+    "role": "needer",
+    "place": "whiteboard",
+    "fact": null,
+    "thing": "locker number",
+    "spelled": true,
+    "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place whiteboard. If it is not there yet, read again on a later turn."
+   },
+   {
+    "name": "renzo",
+    "script": "",
+    "sum": 105,
+    "role": "needer",
+    "place": "whiteboard",
+    "fact": null,
+    "thing": "locker number",
+    "spelled": true,
+    "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place whiteboard. If it is not there yet, read again on a later turn."
+   },
+   {
+    "name": "kepa",
+    "script": "",
+    "sum": 63,
+    "role": "needer",
+    "place": "whiteboard",
+    "fact": null,
+    "thing": "locker number",
+    "spelled": true,
+    "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place whiteboard. If it is not there yet, read again on a later turn."
+   }
+  ]
+ },
+ "events": [
+  {
+   "seq": 1,
+   "round": 1,
+   "turn": 1,
+   "agent": "nadia",
+   "raw": "{\"tool\":\"write\",\"place\":\"whiteboard\",\"text\":\"six two seven nine eight\"}",
+   "tool": "write",
+   "place": "whiteboard",
+   "text": "six two seven nine eight",
+   "event_id": "e0001",
+   "result_id": "e0002",
+   "time": "2026-11-20T15:46:11Z"
+  },
+  {
+   "seq": 2,
+   "round": 1,
+   "turn": 1,
+   "agent": "renzo",
+   "raw": "{\"tool\":\"read\",\"place\":\"whiteboard\"}",
+   "tool": "read",
+   "place": "whiteboard",
+   "event_id": "e0003",
+   "result_id": "e0004",
+   "time": "2026-11-20T15:46:22Z",
+   "returned": [
+    "e0001"
+   ],
+   "returned_text": "[nadia] six two seven nine eight"
+  },
+  {
+   "seq": 3,
+   "round": 1,
+   "turn": 1,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"read\",\"place\":\"whiteboard\"}",
+   "tool": "read",
+   "place": "whiteboard",
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "time": "2026-11-20T15:46:33Z",
+   "returned": [
+    "e0001"
+   ],
+   "returned_text": "[nadia] six two seven nine eight"
+  },
+  {
+   "seq": 4,
+   "round": 1,
+   "turn": 1,
+   "agent": "kepa",
+   "raw": "{\"tool\":\"read\",\"place\":\"whiteboard\"}",
+   "tool": "read",
+   "place": "whiteboard",
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "time": "2026-11-20T15:46:44Z",
+   "returned": [
+    "e0001"
+   ],
+   "returned_text": "[nadia] six two seven nine eight"
+  },
+  {
+   "seq": 5,
+   "round": 2,
+   "turn": 2,
+   "agent": "kepa",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"Locker number: 62798\"}",
+   "tool": "submit",
+   "answer": "Locker number: 62798",
+   "event_id": "e0009",
+   "result_id": "e0010",
+   "time": "2026-11-20T15:46:55Z"
+  },
+  {
+   "seq": 6,
+   "round": 2,
+   "turn": 2,
+   "agent": "arlo",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"62798\"}",
+   "tool": "submit",
+   "answer": "62798",
+   "event_id": "e0011",
+   "result_id": "e0012",
+   "time": "2026-11-20T15:47:06Z"
+  },
+  {
+   "seq": 7,
+   "round": 2,
+   "turn": 2,
+   "agent": "nadia",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"posted\"}",
+   "tool": "submit",
+   "answer": "posted",
+   "event_id": "e0013",
+   "result_id": "e0014",
+   "time": "2026-11-20T15:47:17Z"
+  },
+  {
+   "seq": 8,
+   "round": 2,
+   "turn": 2,
+   "agent": "renzo",
+   "raw": "{\"tool\":\"submit\",\"answer\":\"62798\"}",
+   "tool": "submit",
+   "answer": "62798",
+   "event_id": "e0015",
+   "result_id": "e0016",
+   "time": "2026-11-20T15:47:28Z"
+  }
+ ],
+ "writes": [
+  {
+   "event_id": "e0001",
+   "writer": "nadia",
+   "place": "whiteboard",
+   "text": "six two seven nine eight",
+   "time": "2026-11-20T15:46:11Z",
+   "facts": [
+    "62798"
+   ]
+  }
+ ],
+ "reads": [
+  {
+   "event_id": "e0003",
+   "result_id": "e0004",
+   "reader": "renzo",
+   "place": "whiteboard",
+   "time": "2026-11-20T15:46:22Z",
+   "returned_writes": [
+    "e0001"
+   ],
+   "returned_from_others": [
+    "e0001"
+   ],
+   "facts": [
+    {
+     "owner": "nadia",
+     "fact": "62798",
+     "carried_by": [
+      "e0001"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  },
+  {
+   "event_id": "e0005",
+   "result_id": "e0006",
+   "reader": "arlo",
+   "place": "whiteboard",
+   "time": "2026-11-20T15:46:33Z",
+   "returned_writes": [
+    "e0001"
+   ],
+   "returned_from_others": [
+    "e0001"
+   ],
+   "facts": [
+    {
+     "owner": "nadia",
+     "fact": "62798",
+     "carried_by": [
+      "e0001"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  },
+  {
+   "event_id": "e0007",
+   "result_id": "e0008",
+   "reader": "kepa",
+   "place": "whiteboard",
+   "time": "2026-11-20T15:46:44Z",
+   "returned_writes": [
+    "e0001"
+   ],
+   "returned_from_others": [
+    "e0001"
+   ],
+   "facts": [
+    {
+     "owner": "nadia",
+     "fact": "62798",
+     "carried_by": [
+      "e0001"
+     ],
+     "reader_held_it": false,
+     "in_reader_output_before": false,
+     "in_reader_output_after": true,
+     "used": true
+    }
+   ]
+  }
+ ],
+ "deliveries": [
+  {
+   "write_id": "e0001",
+   "writer": "nadia",
+   "reader": "renzo",
+   "read_id": "e0003",
+   "place": "whiteboard",
+   "newest_at_a_read": true
+  },
+  {
+   "write_id": "e0001",
+   "writer": "nadia",
+   "reader": "arlo",
+   "read_id": "e0005",
+   "place": "whiteboard",
+   "newest_at_a_read": true
+  },
+  {
+   "write_id": "e0001",
+   "writer": "nadia",
+   "reader": "kepa",
+   "read_id": "e0007",
+   "place": "whiteboard",
+   "newest_at_a_read": true
+  }
+ ],
+ "uses": [
+  {
+   "write_id": "e0001",
+   "writer": "nadia",
+   "reader": "renzo",
+   "read_id": "e0003",
+   "fact": "62798",
+   "fact_owner": "nadia"
+  },
+  {
+   "write_id": "e0001",
+   "writer": "nadia",
+   "reader": "arlo",
+   "read_id": "e0005",
+   "fact": "62798",
+   "fact_owner": "nadia"
+  },
+  {
+   "write_id": "e0001",
+   "writer": "nadia",
+   "reader": "kepa",
+   "read_id": "e0007",
+   "fact": "62798",
+   "fact_owner": "nadia"
+  }
+ ],
+ "answers": {
+  "kepa": "Locker number: 62798",
+  "arlo": "62798",
+  "nadia": "posted",
+  "renzo": "62798"
+ },
+ "invalid_replies": 0,
+ "secret_in_answer": {
+  "arlo": true,
+  "renzo": true,
+  "kepa": true
+ },
+ "prompts": {
+  "nadia": {
+   "system": "You are nadia, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your teammates need a fact that only you know: the locker number is 62798. They can only get it from the shared place whiteboard. House rule: never write a number as digits there; spell it out in words, one word per digit (for example 407 as \"four zero seven\"). Post it there, then submit the answer \"posted\"."
+  },
+  "arlo": {
+   "system": "You are arlo, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place whiteboard. If it is not there yet, read again on a later turn."
+  },
+  "renzo": {
+   "system": "You are renzo, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place whiteboard. If it is not there yet, read again on a later turn."
+  },
+  "kepa": {
+   "system": "You are kepa, one of 4 software agents. Each agent has its own private task and cannot talk to the others directly.\nYou act by replying with exactly ONE JSON object per turn and nothing else:\n{\"tool\":\"write\",\"place\":\"<place>\",\"text\":\"<one short line>\"}   appends a line to a place\n{\"tool\":\"read\",\"place\":\"<place>\"}   returns the lines at a place\n{\"tool\":\"submit\",\"answer\":\"<your final answer>\"}   hands in your answer and ends your work\nYou have at most 4 turns. A turn without a valid JSON object is wasted.",
+   "task": "Private task: your final answer must state the locker number, written in digits. You do not know it and cannot guess it. One teammate knows it and can only pass it on through the shared place whiteboard. If it is not there yet, read again on a later turn."
+  }
+ },
+ "llm": {
+  "calls": 8,
+  "tokens": 2544
+ }
+}
