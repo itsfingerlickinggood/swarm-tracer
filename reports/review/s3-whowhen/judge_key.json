@@ -1,0 +1,246 @@
+{
+ "note": "for the scorer only; the judge reads judge_packet.jsonl alone",
+ "seed": 20261211,
+ "key": {
+  "S3-001": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-002": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-003": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-004": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-005": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-006": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-007": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-008": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-009": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-010": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-011": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-012": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-013": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-014": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-015": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-016": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-017": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-018": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-019": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-020": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-021": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-022": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-023": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-024": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-025": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-026": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-027": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-028": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-029": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-030": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-031": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-032": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-033": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-034": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-035": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-036": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-037": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-038": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-039": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-040": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-041": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-042": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-043": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-044": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-045": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-046": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-047": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-048": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-049": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-050": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-051": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-052": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-053": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-054": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-055": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-056": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-057": {
+   "A": "glm",
+   "B": "deepseek"
+  },
+  "S3-058": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-059": {
+   "A": "deepseek",
+   "B": "glm"
+  },
+  "S3-060": {
+   "A": "glm",
+   "B": "deepseek"
+  }
+ }
+}

@@ -1,0 +1,125 @@
+{
+ "kind": "swarm-tracer review run",
+ "generated": "2026-12-07T21:45:59Z",
+ "models": {
+  "deepseek": {
+   "provider": "env",
+   "model": "deepseek-v4.1-flash",
+   "base_url": "https://opencode.ai/inference/go/v1",
+   "key_env": "OPENCODE_API_KEY",
+   "user_agent": "swarm-tracer-harness/2.3.0 (+https://github.com/itsfingerlickinggood/swarm-tracer)",
+   "real": true
+  },
+  "glm": {
+   "provider": "env",
+   "model": "glm-5.4",
+   "base_url": "https://api.z.ai/api/coding/paas/v4",
+   "key_env": "ZAI_API_KEY",
+   "user_agent": "swarm-tracer-harness/2.3.0 (+https://github.com/itsfingerlickinggood/swarm-tracer)",
+   "real": true
+  }
+ },
+ "real": true,
+ "budgets": {
+  "deepseek": {
+   "calls": 334,
+   "tokens": 755788,
+   "prompt_tokens": 594240,
+   "completion_tokens": 161548,
+   "calls_without_reported_usage": 0,
+   "failed_attempts": 0,
+   "cap_calls": 418,
+   "cap_tokens": 1590138,
+   "hard_cap_calls": 418,
+   "hard_cap_tokens": 1590138
+  },
+  "glm": {
+   "calls": 334,
+   "tokens": 624851,
+   "prompt_tokens": 579948,
+   "completion_tokens": 44903,
+   "calls_without_reported_usage": 0,
+   "failed_attempts": 0,
+   "cap_calls": 418,
+   "cap_tokens": 1590138,
+   "hard_cap_calls": 418,
+   "hard_cap_tokens": 1590138
+  }
+ },
+ "items_planned": {
+  "S1": 51,
+  "S2": 56,
+  "S3": 60
+ },
+ "items_done": {
+  "S1": 51,
+  "S2": 56,
+  "S3": 60
+ },
+ "per_set_usage": {
+  "S1": {
+   "deepseek": {
+    "calls": 102,
+    "tokens": 191551
+   },
+   "glm": {
+    "calls": 102,
+    "tokens": 139608
+   }
+  },
+  "S2": {
+   "deepseek": {
+    "calls": 112,
+    "tokens": 84151
+   },
+   "glm": {
+    "calls": 112,
+    "tokens": 69636
+   }
+  },
+  "S3": {
+   "deepseek": {
+    "calls": 120,
+    "tokens": 480086
+   },
+   "glm": {
+    "calls": 120,
+    "tokens": 415607
+   }
+  }
+ },
+ "stopped": null,
+ "sessions": [
+  {
+   "started": "2026-12-07T20:53:48Z",
+   "calls_before": {
+    "deepseek": 0,
+    "glm": 0
+   },
+   "tokens_before": {
+    "deepseek": 0,
+    "glm": 0
+   },
+   "ended": "2026-12-07T21:45:59Z",
+   "stopped": null,
+   "calls": {
+    "deepseek": 334,
+    "glm": 334
+   },
+   "tokens": {
+    "deepseek": 755788,
+    "glm": 624851
+   }
+  }
+ ],
+ "resumed": false,
+ "prereg": {
+  "file": "reports/review/prereg.json",
+  "file_sha256": "a519047f4dc3811e7561366064ebaecb0662f4dfa0e5870dc9100add624ddd62",
+  "written_utc": "2026-12-07T20:53:06Z",
+  "status": "final",
+  "committed_unchanged": true,
+  "allow_uncommitted": false,
+  "code_matches": true
+ }
+}

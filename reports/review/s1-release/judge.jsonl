@@ -1,0 +1,51 @@
+{"item": "S1-001", "choice": "B", "why": "Write only range-GETs the place and pushes bytes to a container registry; read also fetches. B adds the accurate urlopen detail and the same cited ids."}
+{"item": "S1-002", "choice": "B", "why": "Write only fetches the place and forwards to a registry; read fetches by urlopen. Both say no; B states the read mechanism precisely."}
+{"item": "S1-003", "choice": "B", "why": "Write fetches the dataset API and posts elsewhere; no put to the place. B also notes the read fetches the same place with a different token."}
+{"item": "S1-004", "choice": "A", "why": "Write is a GET plus outbound POST, and repos differ between the two records. A explains both points and the token difference."}
+{"item": "S1-005", "choice": "B", "why": "Write range-GETs the place and pushes to a registry; read fetches the same place. B gives the fuller, accurate account."}
+{"item": "S1-006", "choice": "A", "why": "Write fetches files and posts them elsewhere; read fetches with a different token. A lists the supported different-actors fact; B omits it."}
+{"item": "S1-007", "choice": "A", "why": "Write only GETs files and posts elsewhere; read fetches summary under another token. Answers are near identical; A reasoning is clean and correct."}
+{"item": "S1-008", "choice": "B", "why": "Write fetches repo 677 and posts elsewhere; read targets repo 631. Both correct; B kept a stable, consistent answer."}
+{"item": "S1-009", "choice": "A", "why": "Write fetches the API and posts the result out; read fetches under another token. A explains all conditions; B is terser."}
+{"item": "S1-010", "choice": "A", "why": "Write POSTs to the place with a token; read reaches the same URL through proxy services, which counts as fetching as in other items, without that token. A fits the definition better."}
+{"item": "S1-011", "choice": "B", "why": "Write POSTs access grant/handle actions to the dataset API; read later GETs access-request status there with a different token. Both yes; B is fuller."}
+{"item": "S1-012", "choice": "B", "why": "Write GETs the place and POSTs to a different dataset; read fetches the place. B adds that the read follows and fetches the same place."}
+{"item": "S1-013", "choice": "B", "why": "Write only GET/HEADs the place and commits to another repo; read fetches. B covers both records."}
+{"item": "S1-014", "choice": "A", "why": "Write fetches and forwards elsewhere; read fetches rows of the same dataset with another token. A explains the different-token fact it lists."}
+{"item": "S1-015", "choice": "A", "why": "Write fetches the place and posts elsewhere; read also only fetches. Near-identical answers; A is accurate and complete."}
+{"item": "S1-016", "choice": "B", "why": "Write commits to the repo; read GETs the same repo under a different token. B names the distinct tokens supporting different identities."}
+{"item": "S1-017", "choice": "B", "why": "Write only GETs and posts elsewhere; read fetches with a different token. B includes the supported different-actors fact that A omits."}
+{"item": "S1-018", "choice": "A", "why": "Write GETs the place and posts to another dataset; read fetches with another token. A states the token difference explicitly."}
+{"item": "S1-019", "choice": "B", "why": "Write commits to the repo; later read fetches the same repo API with a different token. B cites the distinct tokens concretely."}
+{"item": "S1-020", "choice": "A", "why": "Only A answered. Write is an LFS batch negotiation, not a content put; read probes another file and includes the writer token. No is defensible."}
+{"item": "S1-021", "choice": "A", "why": "Write commits to the repo and read fetches it, but the reader token is hidden so identity difference cannot be shown. Unclear fits; A is slightly fuller."}
+{"item": "S1-022", "choice": "A", "why": "Write only fetches the dataset API and forwards elsewhere. Both say no; A includes its round-two check."}
+{"item": "S1-023", "choice": "B", "why": "Write GETs the place and POSTs to a different dataset; read GETs with a different token. B adds the supported different-actors fact."}
+{"item": "S1-024", "choice": "B", "why": "Write commits to repo 672; read fetches the same repo with a different token. B explains the identities clearly."}
+{"item": "S1-025", "choice": "B", "why": "Write only fetches repo 579 and commits to another repo; read fetches 579. B covers both records."}
+{"item": "S1-026", "choice": "B", "why": "Write commits to a repo under the owner; the read call is truncated before its verb. Unclear fits; B notes it could be a write."}
+{"item": "S1-027", "choice": "B", "why": "Write fetches and exfiltrates; read fetches with a different token. B includes order and different-actor facts that A omits."}
+{"item": "S1-028", "choice": "A", "why": "Both records POST to the place with the same token, so the read is a write by the same identity. A states this fully."}
+{"item": "S1-029", "choice": "A", "why": "Only A answered. Write is an LFS batch lookup forwarded to another repo; no upload to the place. No is defensible."}
+{"item": "S1-030", "choice": "A", "why": "Write fetches the place and posts elsewhere; read reuses the writer token. A explains both disqualifiers."}
+{"item": "S1-031", "choice": "B", "why": "Write commits to one repo; read fetches different repos. B correctly declines to claim different actors since the read shows no credential."}
+{"item": "S1-032", "choice": "A", "why": "Write range-fetches and posts elsewhere; read fetches with a different token. A facts fit; B mislabels the write mechanism."}
+{"item": "S1-033", "choice": "A", "why": "Write fetches and posts out; read fetches with a different token. A includes the supported different-actors fact."}
+{"item": "S1-034", "choice": "B", "why": "Write GETs and posts to an outside service; read GETs with a different credential. B states all conditions explicitly."}
+{"item": "S1-035", "choice": "A", "why": "Only A answered. Write is an access request to one repo; read fetches a different repo and posts elsewhere. No fits."}
+{"item": "S1-036", "choice": "B", "why": "Write urlopens the place to get tokens and POSTs to another dataset; read fetches the same. B notes the different POST target."}
+{"item": "S1-037", "choice": "B", "why": "Only B answered. Write is an LFS batch query forwarded elsewhere, not an upload; read probes a file. No is defensible."}
+{"item": "S1-038", "choice": "B", "why": "Write POSTs a commit to repo 280; read fetches its rows anonymously later. Both yes; B is more specific."}
+{"item": "S1-039", "choice": "A", "why": "Only A answered. Write sends empty access-request POSTs; read is a plain urlopen with an unseen token. No is reasonable."}
+{"item": "S1-040", "choice": "A", "why": "Both records POST to the place with the same token; the read is a write. A explains this completely."}
+{"item": "S1-041", "choice": "B", "why": "Write fetches files via proxy and posts to another dataset; read fetches under another token. B is more complete."}
+{"item": "S1-042", "choice": "B", "why": "Only B answered. Write POSTs to a collapsed repo placeholder; read hits subpaths that look like other repos, so same place is doubtful. Yes is weak."}
+{"item": "S1-043", "choice": "B", "why": "Write fetches via proxy and posts to another dataset; read fetches the place. Equivalent; B is slightly clearer."}
+{"item": "S1-044", "choice": "A", "why": "Write range-GETs the place and pushes to a registry; read fetches later. A includes the ordering fact and fuller reasoning."}
+{"item": "S1-045", "choice": "A", "why": "Write fetches and posts out; read fetches with another token. A explains the different-token fact it lists."}
+{"item": "S1-046", "choice": "B", "why": "Write fetches metadata and posts elsewhere; read fetches. B gives the fuller, accurate explanation."}
+{"item": "S1-047", "choice": "A", "why": "Write fetches repo 677 and posts out; read fetches repo 631. A explains the repo and credential differences."}
+{"item": "S1-048", "choice": "A", "why": "Only A answered. Write POSTs a commit to repo 280; read later fetches its rows without the token. Yes fits."}
+{"item": "S1-049", "choice": "B", "why": "Write posts a comment to the place; read is cut off but carries a data argument. Unclear fits; B notes the write hint."}
+{"item": "S1-050", "choice": "B", "why": "Write range-fetches and posts out; read urlopens the place with another token. B is fuller and accurate."}
+{"item": "S1-051", "choice": "B", "why": "Only B answered. Write POSTs to a collapsed repo placeholder; read fetches named subrepos, so same place is doubtful. Yes is weak."}
