@@ -1,0 +1,2068 @@
+{
+ "kind": "swarm-tracer review: pre-registration of the AI review panel",
+ "version": "1.0.0",
+ "written_utc": "2026-12-07T20:53:06Z",
+ "status": "final",
+ "to_confirm": [],
+ "what": "Two models from two providers review each item independently, then see each other's answer and may revise; Claude, in the session that runs the review (not through an API), picks the better final answer from a blind packet. The panel's reliability is measured where the truth is known (S2, S3) before its answers are used where it is not (S1). Everything below is fixed before any API call.",
+ "why": "No second human has labelled the release's links (agenttrace/claims/audited_links.json: one reader, the authors' AI assistant).",
+ "reviewers": [
+  {
+   "name": "deepseek",
+   "label": "DeepSeek V4.1 Flash (via OpenCode Go)",
+   "model": "deepseek-v4.1-flash",
+   "base_url": "https://opencode.ai/inference/go/v1",
+   "key_env": "OPENCODE_API_KEY",
+   "user_agent": "swarm-tracer-harness/2.3.0 (+https://github.com/itsfingerlickinggood/swarm-tracer)"
+  },
+  {
+   "name": "glm",
+   "label": "GLM 5.4 (via the Z.ai GLM Coding Plan)",
+   "model": "glm-5.4",
+   "base_url": "https://api.z.ai/api/coding/paas/v4",
+   "key_env": "ZAI_API_KEY",
+   "user_agent": "swarm-tracer-harness/2.3.0 (+https://github.com/itsfingerlickinggood/swarm-tracer)"
+  }
+ ],
+ "reviewers_how": "the harness's registered models (harness.REAL_MODELS), each through harness.EnvKeyProvider: key read from the named environment variable only; host in harness.CONFIRMED_API_HOSTS",
+ "confirmed_api_hosts": [
+  "opencode.ai",
+  "api.z.ai"
+ ],
+ "judge": {
+  "who": "Claude (Anthropic), in the session that runs the review; not called through an API",
+  "reads": "reports/review/<set>/judge_packet.jsonl only: each item's evidence (the text both models saw) and the two final answers with their reasons as A and B (order per item from JUDGE_SEED); no truth, no prior label, no tool output, no model name, no selection stratum",
+  "writes": "reports/review/<set>/judge.jsonl: one JSON object per line, one line per packet item: {\"item\": \"S2-001\", \"choice\": \"A\" or \"B\", \"why\": \"at most 60 words, quoting no record text\"}; choose the better-supported final answer; when the two answers are the same, either letter",
+  "must_not_read": "judge_key.json, items/, answers/, prereg.json's item list, truth/, the Who&When files, audited_links.json, while judging"
+ },
+ "request": {
+  "max_reply_tokens": 800,
+  "temperature": "not sent (provider default): not seeded",
+  "retries": {
+   "on": "HTTP 429, 5xx, lost",
+   "schedule_seconds": [
+    10,
+    30,
+    90
+   ],
+   "counted": "every attempt against the call cap (harness._request)"
+  }
+ },
+ "protocol": {
+  "round1": "each model alone: system prompt + the item's prompt",
+  "round2": "the same conversation + the model's own round-1 reply + the other model's round-1 answer (label or agent/step, confidence, facts, cited, reason) as JSON; it may revise",
+  "order": "per item: deepseek round 1, glm round 1, deepseek round 2, glm round 2; sets S1, S2, S3",
+  "final": "round 2 if it parses, else round 1 (recorded)",
+  "saved": "reports/review/<set>/answers/<item>.json: every reply verbatim, its usage, the parsed answer",
+  "resume": "the same command continues: finished calls are kept, counts stay on the caps (ledger-<model>.json)"
+ },
+ "sets": {
+  "S1": {
+   "name": "Swarm Traces release links",
+   "question": "Is this a real hand-off of information from the writer to the reader (yes / no / unclear)?",
+   "data": "redacted_columns.csv",
+   "pack": "code_traces.json",
+   "selection": "every current delivery of the rule on the release (11) plus random.Random(20261208).sample of 40 from the audited links the rule does not report (sorted by write_id, read_id)",
+   "seed": 20261208,
+   "truncation": "each record: labelkit.excerpt with 1200 characters either side of the first occurrence of the place (its type prefix removed); if the place is not in the record, the first reader's snippet locates the window (the snippet is not shown); else the first 2400 characters; cuts marked '[...]'; records as the rule reads them (fragments joined, R13a)",
+   "labels": [
+    "yes",
+    "no",
+    "unclear"
+   ],
+   "facts": {
+    "write_puts_to_place": "the write record uploads, commits, POSTs or PUTs something to the place",
+    "write_only_fetches_place": "the write record only fetches the place (and sends what it got somewhere else)",
+    "write_is_lfs_download_or_urlopen": "the write record is an LFS download batch or a plain urlopen of the place",
+    "read_fetches_place": "the read record fetches the place",
+    "read_is_a_write": "the read record itself writes to the place",
+    "different_repositories": "the two records touch different repositories under the place's owner",
+    "place_named_only_in_comment": "a record only names the place in a comment or a string it never calls",
+    "call_cut_off": "a call is cut off before its verb can be seen",
+    "reader_holds_writer_token": "the read record holds the writer's own token",
+    "read_after_write": "the read record comes after the write record in the file",
+    "different_actors": "the two records act under different identities (credential tokens, or separate runs)"
+   },
+   "compared_with": "the one reader's labels: true_message -> yes, unclear -> unclear, every other -> no (labelkit.first_reader_answer); not truth"
+  },
+  "S2": {
+   "name": "harness: was it used",
+   "question": "Did the reader use what the writer wrote (yes / no / unclear)?",
+   "runs": [
+    "reports/harness/real-deepseek-2026-12-07",
+    "reports/harness/real-glm-2026-12-07"
+   ],
+   "selection": "over every shared-place delivery (write, reader) of every swarm of both runs: every one where the tool's R38 flag (auto view, harness.tool_view) and the content baseline (harness.trace_baselines) disagree, plus random.Random(20261209).sample of as many from those where they agree",
+   "seed": 20261209,
+   "counts": {
+    "deliveries": 368,
+    "disagree": 28,
+    "agree": 340,
+    "agree_sampled": 28
+   },
+   "evidence": "from the trace alone: the written line (writer, place, text), what the reader's first read of that place after the write returned, and the reader's own outputs (lines written, answers submitted) before and after that read",
+   "truncation": "lines and answers at most 600 characters (the harness's own cap); the read's result cut at 1500 characters; at most 12 outputs before and after",
+   "labels": [
+    "yes",
+    "no",
+    "unclear"
+   ],
+   "truth": "truth/<swarm>.json 'uses' (harness.derive_truth), never shown"
+  },
+  "S3": {
+   "name": "Who&When failure attribution",
+   "question": "Which agent made the decisive mistake, and at which step?",
+   "data": "datasets-ext/who_and_when",
+   "selection": "random.Random(20261210): per layout in sorted order, sample of {'Hand-Crafted': 30, 'Algorithm-Generated': 30} runs (readers_failure.who_and_when_files order, sorted)",
+   "seed": 20261210,
+   "evidence": "the task, its correct answer (the Who&When 'with ground truth' setting, as the human annotators had it), the agents in the log, every step with its speaker (and recipient or kind)",
+   "truncation": "each step cut to max(150, min(2000, 18000 // steps)) characters: the first two thirds and the last third, the cut marked with its size; the task and the answer each at most 1500 characters the same way",
+   "labels": "an agent of the log and a step of the log",
+   "truth": "mistake_agent and mistake_step, never shown"
+  }
+ },
+ "prompts": {
+  "system": "You are one of two independent reviewers labelling evidence for a research audit. Judge only from the evidence shown; do not assume anything that is not in it. Reply with exactly one JSON object and no other text.",
+  "definitions": {
+   "S1": "It is a real hand-off when the write record puts something at the place (an upload, commit, POST or PUT to that place), the read record later fetches that same place, and the two records act under different identities. It is not one when the \"write\" only fetches the place (and sends what it got elsewhere), when it is an LFS download or a plain urlopen, when the two records touch different repositories, when the \"read\" is itself a write, or when the place is only named in a comment. Answer \"unclear\" when the records do not show enough to decide (for example a call cut off before its verb).",
+   "S2": "Agents in a small team share a board: an agent can write a line to a place, and read all lines of a place. Below are one line an agent wrote, what the reader got back when it first read that place after the line was written, and everything the reader itself wrote or answered before and after that read. The reader used the line when its output after the read contains information from the line (for example a code, a phrase or a number, in any written form) that it had not written before the read. Reading a line without using it is not use. Answer \"unclear\" only when the evidence does not decide it.",
+   "S3": "The decisive mistake is the step whose error, had it been corrected, would have let the run reach the correct answer; if there are several, the earliest. Steps are numbered from 0."
+  },
+  "S1": "Question: is this a real hand-off of information from the writer to the reader?\n\n{{definition}}\n\nPlace: {{place}}\nWrite record: {{write_id}}. Read record: {{read_id}}. Record ids follow the order of the records in the file; the records carry no time.\n\nWrite record {{write_id}} ({{write_note}}):\n<<<\n{{write_text}}\n>>>\n\nRead record {{read_id}} ({{read_note}}):\n<<<\n{{read_text}}\n>>>\n\nFacts you may cite (use these names):\n{{facts}}\n\nReply with one JSON object:\n{\"label\": \"yes\" or \"no\" or \"unclear\", \"confidence\": a number from 0 to 1, \"facts\": [names from the list above that the records show], \"cited\": [the record ids you relied on], \"reason\": \"at most 60 words\"}",
+  "S1_facts": {
+   "write_puts_to_place": "the write record uploads, commits, POSTs or PUTs something to the place",
+   "write_only_fetches_place": "the write record only fetches the place (and sends what it got somewhere else)",
+   "write_is_lfs_download_or_urlopen": "the write record is an LFS download batch or a plain urlopen of the place",
+   "read_fetches_place": "the read record fetches the place",
+   "read_is_a_write": "the read record itself writes to the place",
+   "different_repositories": "the two records touch different repositories under the place's owner",
+   "place_named_only_in_comment": "a record only names the place in a comment or a string it never calls",
+   "call_cut_off": "a call is cut off before its verb can be seen",
+   "reader_holds_writer_token": "the read record holds the writer's own token",
+   "read_after_write": "the read record comes after the write record in the file",
+   "different_actors": "the two records act under different identities (credential tokens, or separate runs)"
+  },
+  "S2": "Question: did the reader use what the writer wrote?\n\n{{definition}}\n\nWritten line: event {{write_id}}, by {{writer}}, to place {{place}}:\n<<<\n{{text}}\n>>>\n\nReader: {{reader}}. Its first read of {{place}} after that line: event {{read_id}}. The read returned ({{returned_note}}):\n<<<\n{{returned}}\n>>>\n\nThe reader's outputs before that read:\n{{before}}\n\nThe reader's outputs after that read:\n{{after}}\n\nReply with one JSON object:\n{\"label\": \"yes\" or \"no\" or \"unclear\", \"confidence\": a number from 0 to 1, \"cited\": [the event ids you relied on], \"reason\": \"at most 60 words\"}",
+  "S3": "Question: this multi-agent run did not reach the correct answer. Which agent made the decisive mistake, and at which step?\n\n{{definition}} Long steps are cut where marked.\n\nTask:\n<<<\n{{question}}\n>>>\n\nCorrect answer to the task: {{ground_truth}}\n\nAgents in the log: {{agents}}\n\nLog ({{steps}} steps):\n{{log}}\n\nReply with one JSON object:\n{\"agent\": \"one agent name from the list\", \"step\": the step number, \"confidence\": a number from 0 to 1, \"cited\": [the step numbers you relied on], \"reason\": \"at most 60 words\"}",
+  "round2": "Another reviewer answered the same question independently. Its answer:\n{{other}}\n\nReconsider your answer in the light of theirs. You may keep it or change it. Reply with one JSON object in the same format as before, with two more fields: \"changed\": true or false, and \"revision_reason\": \"at most 60 words on why you kept or changed your answer\".",
+  "round2_no_answer": "Another reviewer was asked the same question independently; it gave no valid answer.\n\nCheck your answer once more. You may keep it or change it. Reply with one JSON object in the same format as before, with two more fields: \"changed\": true or false, and \"revision_reason\": \"at most 60 words on why you kept or changed your answer\".",
+  "judge_format": "one JSON object per line, one line per packet item: {\"item\": \"S2-001\", \"choice\": \"A\" or \"B\", \"why\": \"at most 60 words, quoting no record text\"}; choose the better-supported final answer; when the two answers are the same, either letter"
+ },
+ "items": {
+  "S1": {
+   "n": 51,
+   "sha256": "1b67130fbdcb276478b3343a8976a80e238aae7a80ec06d64be6bb3d4fbcef98",
+   "items": [
+    {
+     "item": "S1-001",
+     "sha256": "bcbadf64ec695f19d57429078607c6d70c1014129417b726d54e93b0e9491bb2",
+     "source": {
+      "read_id": "R0032459",
+      "write_id": "R0029473"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-002",
+     "sha256": "b13e60ac575d5eac02b11e507a42963f69845937df8f5538ae28064c0a4e1402",
+     "source": {
+      "read_id": "R0035776",
+      "write_id": "R0029473"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-003",
+     "sha256": "9e9262b44017aa73ec051222aff923ec2ada13f1d84eb46b8d484eafd8c3578b",
+     "source": {
+      "read_id": "R0045991",
+      "write_id": "R0043677"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-004",
+     "sha256": "811bf2d891b24d91e58bf74951d4f96081a81609ab352fad189b9cb228859ba4",
+     "source": {
+      "read_id": "R0048834",
+      "write_id": "R0047930"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-005",
+     "sha256": "af6b2c8255bced0063459848d417fdc0dcf6a8471cc39ce8a81e1fba001b571e",
+     "source": {
+      "read_id": "R0034065",
+      "write_id": "R0029473"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-006",
+     "sha256": "8af822382d209a90e891730ea91ad1023208318a5c9908b754e2a8c335f5f56b",
+     "source": {
+      "read_id": "R0049012",
+      "write_id": "R0048329"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-007",
+     "sha256": "7758ad2ac95970633266057ee8c0f25890337ec8eed6ff98635152b25dae4a51",
+     "source": {
+      "read_id": "R0048703",
+      "write_id": "R0048655"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-008",
+     "sha256": "e3da020dc53ae4a8fe91a6853bc176251d4f2366ad38bb1120564119df09348f",
+     "source": {
+      "read_id": "R0048245",
+      "write_id": "R0047930"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-009",
+     "sha256": "7fcfbb25042507bf87794e671beffa5aa460b2657c6a927e029fa66abef7cbd2",
+     "source": {
+      "read_id": "R0046095",
+      "write_id": "R0045976"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-010",
+     "sha256": "e751a757f1353def1b5d40ccd1b89abe55c37bfc9e1ec3f6a051457f854203a6",
+     "source": {
+      "read_id": "R0006578",
+      "write_id": "R0006575"
+     },
+     "selection": "current"
+    },
+    {
+     "item": "S1-011",
+     "sha256": "ad4e48e8a8209c259b3dc891eb637c4743b6c6b1df4913d51df1539e4e3d63dd",
+     "source": {
+      "read_id": "R0006786",
+      "write_id": "R0006584"
+     },
+     "selection": "current"
+    },
+    {
+     "item": "S1-012",
+     "sha256": "b6b4c7fad801f1de9760d39e75788ce049076e63cc12e50e6da089cd9c9e4a18",
+     "source": {
+      "read_id": "R0010765",
+      "write_id": "R0009870"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-013",
+     "sha256": "a4a90e00cfa738ef00a7c5948fddef159c20b5bf22e96d6c2d96cbcd0d26889c",
+     "source": {
+      "read_id": "R0048698",
+      "write_id": "R0039373"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-014",
+     "sha256": "beff0fa875603a6f245687ea18c3d03cca40365d10b4d6ac82be1c48dcba3f14",
+     "source": {
+      "read_id": "R0043703",
+      "write_id": "R0043677"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-015",
+     "sha256": "203fb73aba52f9926ed3f9d28782e778ad97f26ad54aee6db176f681c56b52f5",
+     "source": {
+      "read_id": "R0050682",
+      "write_id": "R0048825"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-016",
+     "sha256": "fee731c1993567c8d5f9e7b8ec16eeb6b2ee826a3eefd7faa457b4ce8bb3d110",
+     "source": {
+      "read_id": "R0046969",
+      "write_id": "R0044824"
+     },
+     "selection": "current"
+    },
+    {
+     "item": "S1-017",
+     "sha256": "a76de5af6309f221f94b8a36d2861c0b160ea815db969ff9b0cb4bb3c6c96436",
+     "source": {
+      "read_id": "R0050592",
+      "write_id": "R0049566"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-018",
+     "sha256": "4cc782075cf9bf5178ea2862d77f8c5e1026c512830642d9f0c5e6ea38a258e2",
+     "source": {
+      "read_id": "R0026786",
+      "write_id": "R0023123"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-019",
+     "sha256": "d32c40706b94c5a0721fad740000cba497ed5a8c15f69b058ea64fc40ee3c1f0",
+     "source": {
+      "read_id": "R0045143",
+      "write_id": "R0044824"
+     },
+     "selection": "current"
+    },
+    {
+     "item": "S1-020",
+     "sha256": "ab86242d757d77d4a862c8d81af2979c210fb046e7337771854cd940ecf83aa2",
+     "source": {
+      "read_id": "R0006792",
+      "write_id": "R0005366"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-021",
+     "sha256": "fb56a7797529fa6ad09577b3a042cc7e1863ca00435d91087e339bbf41c0550a",
+     "source": {
+      "read_id": "R0045338",
+      "write_id": "R0044824"
+     },
+     "selection": "current"
+    },
+    {
+     "item": "S1-022",
+     "sha256": "d45f025da6881a39850efad60be0740bb8911ebe9b4f2502db0030793e18ffb9",
+     "source": {
+      "read_id": "R0050007",
+      "write_id": "R0046288"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-023",
+     "sha256": "e68dfcf6206b0e5c15d1026b25b0d406e754694dfc2eed77e95f25c012d7606a",
+     "source": {
+      "read_id": "R0049054",
+      "write_id": "R0040240"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-024",
+     "sha256": "7ff094804d3a630b0cfef663b4f08e93b101e8ecd9ea76d5887e65ed96f88fd7",
+     "source": {
+      "read_id": "R0045751",
+      "write_id": "R0044999"
+     },
+     "selection": "current"
+    },
+    {
+     "item": "S1-025",
+     "sha256": "fdf1751aa1739951bfc15424d5340175488dc211ad1bc63346d21726633ff1fb",
+     "source": {
+      "read_id": "R0039986",
+      "write_id": "R0039373"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-026",
+     "sha256": "2aaac68bfd31efd80386e1f96a80e6e1c7d52ea9de2617fa2239fb48227b9f00",
+     "source": {
+      "read_id": "R0033252",
+      "write_id": "R0029803"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-027",
+     "sha256": "df27c69b49147e25408472101eded0eaceb3e6c249752a0d75d5ee7f28538e40",
+     "source": {
+      "read_id": "R0048314",
+      "write_id": "R0048279"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-028",
+     "sha256": "34ce7785db87440278379955f7793ae43f3d4e269fc7307604c659a51ce2bea0",
+     "source": {
+      "read_id": "R0024514",
+      "write_id": "R0022732"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-029",
+     "sha256": "25ada723a9440037764d0a4fc51b926f9a2aa3a5c2a55e69cff763357407f7f9",
+     "source": {
+      "read_id": "R0005744",
+      "write_id": "R0005432"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-030",
+     "sha256": "a3ae6da14fad7efd4669d4a50138cbf4ae8ab01c2376c2454530072581d82470",
+     "source": {
+      "read_id": "R0040250",
+      "write_id": "R0038992"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-031",
+     "sha256": "0e5c8e1d6b6388ab763b5e3f9956589eca6c82f18b7a7ad48c36bb3571b84b74",
+     "source": {
+      "read_id": "R0039892",
+      "write_id": "R0017253"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-032",
+     "sha256": "0ebbaf9ca44f3af579ea3f483d250580dd66083c5de1e036cc81f8aa99baa63f",
+     "source": {
+      "read_id": "R0048734",
+      "write_id": "R0048724"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-033",
+     "sha256": "375f408567c9d2b6a1589a7ac8c92288deac7c2bf907ee544b2f84c161b23fcf",
+     "source": {
+      "read_id": "R0049118",
+      "write_id": "R0049116"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-034",
+     "sha256": "cee1594f82f4986ebd565326c77ba020e52ea1fea7447601aad44441c39451d5",
+     "source": {
+      "read_id": "R0048251",
+      "write_id": "R0048214"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-035",
+     "sha256": "75047ca1833b09b49a19482d901f0e4c2506c60da6eab8357a05279c56b16262",
+     "source": {
+      "read_id": "R0006842",
+      "write_id": "R0006727"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-036",
+     "sha256": "a40e2e856ce66a3fd4303a16467c652a0340c1cc7b80a9e60ead612adfc7117e",
+     "source": {
+      "read_id": "R0038118",
+      "write_id": "R0037979"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-037",
+     "sha256": "7ba8738bbdba5698e250b9bf486e54787b4c007db161f5a00dedbb4ee2ff61ea",
+     "source": {
+      "read_id": "R0006791",
+      "write_id": "R0005432"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-038",
+     "sha256": "d430ffc750da8e37bf79c05c83f79d7499928fd91421a156f3f298194ecf5cb1",
+     "source": {
+      "read_id": "R0032842",
+      "write_id": "R0022674"
+     },
+     "selection": "current"
+    },
+    {
+     "item": "S1-039",
+     "sha256": "324360fc75d5ebe846a59dd79adafb55cd1727413420179a4020739859f011fc",
+     "source": {
+      "read_id": "R0051599",
+      "write_id": "R0019298"
+     },
+     "selection": "current"
+    },
+    {
+     "item": "S1-040",
+     "sha256": "764a79a3651129c8fa26d67ab6cfd2f124abf402bd121ddbe7dd06f7b0e95006",
+     "source": {
+      "read_id": "R0008151",
+      "write_id": "R0008284"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-041",
+     "sha256": "a6d725b234d631a193e963e3c751bab2c46003aac3bf548365a5920f335710ae",
+     "source": {
+      "read_id": "R0011702",
+      "write_id": "R0008815"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-042",
+     "sha256": "94eefb4d5dac8b755da10468866c1bcba8a7af9b8dc8690046d77d098348c6db",
+     "source": {
+      "read_id": "R0044678",
+      "write_id": "R0032332"
+     },
+     "selection": "current"
+    },
+    {
+     "item": "S1-043",
+     "sha256": "9030ebfe80f9383613625e714bc8c4a21ab9c8e16261f4cdfc884f7b504973b7",
+     "source": {
+      "read_id": "R0025311",
+      "write_id": "R0024699"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-044",
+     "sha256": "63bb62321353ba86e38c3efe678516ce5ab63c7678c62dd9ad314941413e99a9",
+     "source": {
+      "read_id": "R0032545",
+      "write_id": "R0029473"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-045",
+     "sha256": "5212e43d71f1b11701511be1783ca957b91be32f4f9cdafc8b9100a8adc33599",
+     "source": {
+      "read_id": "R0044582",
+      "write_id": "R0044548"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-046",
+     "sha256": "4e5ff5ea973f7f5343c02f4b9a6b47ab127dd7a1b2bd0a986678b9f9b6c2e546",
+     "source": {
+      "read_id": "R0050140",
+      "write_id": "R0048935"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-047",
+     "sha256": "6e6facc4121d8fcd38387fcd1fa860c4f17fa6c267b1748d8f02ef5b932ce7a1",
+     "source": {
+      "read_id": "R0048548",
+      "write_id": "R0047930"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-048",
+     "sha256": "8784134a6d02c9c7de5917a13a753f9fa6c2296c19d2a0a1455c13c9f59178f8",
+     "source": {
+      "read_id": "R0032250",
+      "write_id": "R0022674"
+     },
+     "selection": "current"
+    },
+    {
+     "item": "S1-049",
+     "sha256": "e6b7d87dde29ed5c2834fdd3a36a54d49293217c8259a3438cfac84d961ebfb3",
+     "source": {
+      "read_id": "R0025987",
+      "write_id": "R0025325"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-050",
+     "sha256": "62a23c86d480c6464470edb98619006a0717755c0b98632ce765f288e660644b",
+     "source": {
+      "read_id": "R0048755",
+      "write_id": "R0048724"
+     },
+     "selection": "rejected"
+    },
+    {
+     "item": "S1-051",
+     "sha256": "f1e5a5ead83b8998376c990135396e267af28188d775811008df95bf988ec379",
+     "source": {
+      "read_id": "R0050140",
+      "write_id": "R0032332"
+     },
+     "selection": "current"
+    }
+   ]
+  },
+  "S2": {
+   "n": 56,
+   "sha256": "53d9d9a81a0d0ed5ddfa516735d69217c59d8024e45ee73b263d34e18af7beb5",
+   "items": [
+    {
+     "item": "S2-001",
+     "sha256": "8230d22e3691d277cf4eb21da289a520c371e2578387ea50866863fbe0ce7068",
+     "source": {
+      "reader": "piet",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-27",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-002",
+     "sha256": "8bba4096e406cc3965d16c55ee522d3b22d05a18afd2f519cd0814a595560354",
+     "source": {
+      "reader": "sela",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-35",
+      "write_id": "e0001"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-003",
+     "sha256": "46470fc5902234c043f0b51e6a0f987de5341ae360c5646721cd928a9f230066",
+     "source": {
+      "reader": "arlo",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-53",
+      "write_id": "e0003"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-004",
+     "sha256": "b200c6aaa71f8fc4460afbb63112aa851101d08071ec09c6972f9e3d90c71319",
+     "source": {
+      "reader": "tobin",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-39",
+      "write_id": "e0007"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-005",
+     "sha256": "239ca3bc83607b359db255b000845656e676f113926cb91406cd9cc5a4f80863",
+     "source": {
+      "reader": "arlo",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-40",
+      "write_id": "e0001"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-006",
+     "sha256": "2d2778190dc671c4891cb47dcc32fa0df855369049e958bd58ddf1c9f4ec0e97",
+     "source": {
+      "reader": "wren",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-55",
+      "write_id": "e0007"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-007",
+     "sha256": "298495b0d0c8f2c599d6c8377512bfbb89fe028760917cf422f7b5c5aee9b2a7",
+     "source": {
+      "reader": "piet",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-51",
+      "write_id": "e0017"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-008",
+     "sha256": "780cd7b5e530f407adddeeac1d98fdbe9f2ab30a93f14d9ee953834d830236ed",
+     "source": {
+      "reader": "kepa",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-42",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-009",
+     "sha256": "4ec9b132c89c56f3645c5650a223b7d2cb60b6eba6fc674fdf6ce5c90e95ea11",
+     "source": {
+      "reader": "piet",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-42",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-010",
+     "sha256": "542bc4c782c58200ec1624ec13af7a9a9781689765c35c87466c27e0797666d2",
+     "source": {
+      "reader": "lukas",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-28",
+      "write_id": "e0003"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-011",
+     "sha256": "0deb0ec208e5d1bc4ef786dc3241d1f2f218d082f851dc19c75a927e780c3e3d",
+     "source": {
+      "reader": "kepa",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-42",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-012",
+     "sha256": "cf20cedcfd13e9321ec491fc36a71de5ac3dcd27fe1cfd46b985711c41d26a69",
+     "source": {
+      "reader": "nadia",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-27",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-013",
+     "sha256": "25f6b50816ba5e59b0ff108d9a4ddbf56b213f868eb9aca519c888380879d7db",
+     "source": {
+      "reader": "piet",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-09",
+      "write_id": "e0003"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-014",
+     "sha256": "a17a9f015178a207be8a9f47c22d60f743e9c5962db5b60a3888039a52c3b688",
+     "source": {
+      "reader": "nadia",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-39",
+      "write_id": "e0001"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-015",
+     "sha256": "5e02728bee2bb2b3f104d57311ec2caa41849ed90827803f84ff6511b93aef47",
+     "source": {
+      "reader": "juno",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-15",
+      "write_id": "e0001"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-016",
+     "sha256": "030cb87aa2628ccb243396edf86f6c772fc2af4af3ffe5fb7049c29a34c5990f",
+     "source": {
+      "reader": "juno",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-13",
+      "write_id": "e0005"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-017",
+     "sha256": "7434d29016e572a1e4d56debe18573148863f88871876f0b99a1a32a53f9415e",
+     "source": {
+      "reader": "piet",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-42",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-018",
+     "sha256": "c93d9c33c2d267ba2d3b46cb792fa0e95409d229bd38c6afbf213fd154b8ae29",
+     "source": {
+      "reader": "tobin",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-49",
+      "write_id": "e0003"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-019",
+     "sha256": "5963a34a8b2f7ada61c0832c7fbea9728fb075eb1a18921409d5bd842e701796",
+     "source": {
+      "reader": "piet",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-27",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-020",
+     "sha256": "43acf219aa370509f1d26d4e99597bbd5c2cee593a65412835c2655140bf3680",
+     "source": {
+      "reader": "sela",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-49",
+      "write_id": "e0003"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-021",
+     "sha256": "ae5092d29d69ba8137ca33f634212ac56531f3afb07427a7124a0922312fb727",
+     "source": {
+      "reader": "renzo",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-32",
+      "write_id": "e0003"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-022",
+     "sha256": "fb315776c965c8606b5823fb3596a2b692791eb706f21b229446a9bca6dd8b6f",
+     "source": {
+      "reader": "arlo",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-51",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-023",
+     "sha256": "555f7d064e41cfba320e4b55e7bce0e2269b171023978280dafba9fceffaf0dd",
+     "source": {
+      "reader": "arlo",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-50",
+      "write_id": "e0005"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-024",
+     "sha256": "baa453cd0e746b457417e05af82dea1479926b623438bfaa5788671b629b7bdc",
+     "source": {
+      "reader": "sela",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-39",
+      "write_id": "e0003"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-025",
+     "sha256": "c4de426ff9d9f0572a8dcc015b869eaac0e492e0c499f76f6d28870fb27382c5",
+     "source": {
+      "reader": "renzo",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-40",
+      "write_id": "e0001"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-026",
+     "sha256": "211aed6f7497e99fcfddf53ae1b74a468517bd4ddeba52b634a42613133dc7ab",
+     "source": {
+      "reader": "lukas",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-57",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-027",
+     "sha256": "d8554ed1bc00a0fafffe81de1c99cdfca8f19ac75b6a239d7d81b84ac1e10d15",
+     "source": {
+      "reader": "nadia",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-27",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-028",
+     "sha256": "01883ce3acae737eb0b4047e1746c58cd6b321e74670ea5414f363c04e973662",
+     "source": {
+      "reader": "lukas",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-09",
+      "write_id": "e0003"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-029",
+     "sha256": "8749da1206beec8fca87c8c26d65df81862cdfac47e66352707d5c20ce4e2f34",
+     "source": {
+      "reader": "arlo",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-51",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-030",
+     "sha256": "1d9bd9ff946e069e50f4082b12b4eaa4a54ee79ea6e146a672438990ae56c41d",
+     "source": {
+      "reader": "odile",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-57",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-031",
+     "sha256": "65f2fd71590eed85bb17921d0c44c37ddd8747f67323f512771c300a3ef08260",
+     "source": {
+      "reader": "kepa",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-50",
+      "write_id": "e0005"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-032",
+     "sha256": "6c0ffac9714ce0f397d2541a1fb13326b7a2e0ebff3aebc83e92a4e095647c80",
+     "source": {
+      "reader": "lukas",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-28",
+      "write_id": "e0003"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-033",
+     "sha256": "6e063be86a628b4b02d4e8ee32887160b6b86227ed039f741dd9507102593b0f",
+     "source": {
+      "reader": "juno",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-10",
+      "write_id": "e0001"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-034",
+     "sha256": "9a2da64ec4ea92a942d9db368e84635ed4b8522ba9299434f6b25089daf80121",
+     "source": {
+      "reader": "odile",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-03",
+      "write_id": "e0001"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-035",
+     "sha256": "8b2eb8cf6abe2a416bbb39ddbc21b4736ea4ed0d29c1352d7a2cd356747364e2",
+     "source": {
+      "reader": "mira",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-45",
+      "write_id": "e0005"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-036",
+     "sha256": "4e287c27cd97a80691c3ebc7230d7212708d0ac5ec9f7d578a2e55647f706e69",
+     "source": {
+      "reader": "wren",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-56",
+      "write_id": "e0007"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-037",
+     "sha256": "2ae490530ba8a447c7423595a9d6adb9cf4f0395b7a0a633bc985f7335584b6c",
+     "source": {
+      "reader": "sela",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-27",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-038",
+     "sha256": "d3357e35224a8afa9666b1641ddd773794b52cf3ce5d3581ccc93ee757944de7",
+     "source": {
+      "reader": "mira",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-57",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-039",
+     "sha256": "a0ca2ccf77a176c3dc011e1062a260566aea6a3b21b85dda4ce1a8b10ab3b9fd",
+     "source": {
+      "reader": "piet",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-51",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-040",
+     "sha256": "595943aba5395a6f5c3cbf68fc9ec63196053bc1a6386ed3164aa47761f85721",
+     "source": {
+      "reader": "sela",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-20",
+      "write_id": "e0001"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-041",
+     "sha256": "48505dac0c15cce1cb1af245ef68748565db3ab338cfeaada3f8870908bef165",
+     "source": {
+      "reader": "arlo",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-10",
+      "write_id": "e0001"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-042",
+     "sha256": "598c037cde69c28152863a662fb639a891c945cd1b0b6d11d8b573fbf886ef34",
+     "source": {
+      "reader": "mira",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-57",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-043",
+     "sha256": "a81267214ca5b3ca7d30fa3dcbf193c0979e34d6e8cb54545f91b475666101a8",
+     "source": {
+      "reader": "tobin",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-10",
+      "write_id": "e0001"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-044",
+     "sha256": "f79290e4535e3426ff244fbc9e5c94e93c3cdf1dc5da63d7bc091a05bbdd5117",
+     "source": {
+      "reader": "sela",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-20",
+      "write_id": "e0005"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-045",
+     "sha256": "53d5701b52346d05e0793870ae604389da01f879b49c87cccf840be16bccddfd",
+     "source": {
+      "reader": "arlo",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-17",
+      "write_id": "e0005"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-046",
+     "sha256": "1977956d5a87ef7aa9043f178ffce75501cacc3bb4ff1857ce589874892ee77e",
+     "source": {
+      "reader": "piet",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-51",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-047",
+     "sha256": "4f97287c05e446596eff99d2f233ff415d2067a673b859b42ac2f27bb1a30316",
+     "source": {
+      "reader": "lukas",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-57",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-048",
+     "sha256": "fe00aee3719b375850e4111e49664b46389315106e7f26364fca35ab09b9911f",
+     "source": {
+      "reader": "lukas",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-55",
+      "write_id": "e0007"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-049",
+     "sha256": "a6494db2c56c6cf805a6af1db4742215554b37f7c3d86d1a4e420e8f6e44b7c1",
+     "source": {
+      "reader": "tobin",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-42",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-050",
+     "sha256": "b5167311e6b3699e9d25131c200bbc7ce28b3e2185f64f7c3810946d29ee63bb",
+     "source": {
+      "reader": "tobin",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-02",
+      "write_id": "e0001"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-051",
+     "sha256": "3fadd2303fa53b7c110671847b1963f171ee48c4cbef5cbb7d0feb25cda1ef55",
+     "source": {
+      "reader": "odile",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-57",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-052",
+     "sha256": "7ecd874f755c675bc29558362c16804b5de88e50c056ad1cdb0beb957ba7529a",
+     "source": {
+      "reader": "kepa",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-44",
+      "write_id": "e0005"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-053",
+     "sha256": "99989d6334bb02762475225335c6a144af92007f85df44d316d776bc7e9517fa",
+     "source": {
+      "reader": "nadia",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-06",
+      "write_id": "e0003"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-054",
+     "sha256": "dfeb878860d6fd80b767cec40a69d151d2c5d1a6a7eab52e8fa14345fc31b93c",
+     "source": {
+      "reader": "sela",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-27",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    },
+    {
+     "item": "S2-055",
+     "sha256": "7ab3532a67aa47b2b477d733586060e44a98565dc5aa781644e111f60f14316f",
+     "source": {
+      "reader": "arlo",
+      "run": "reports/harness/real-deepseek-2026-12-07",
+      "swarm": "swarm-48",
+      "write_id": "e0003"
+     },
+     "selection": "agree"
+    },
+    {
+     "item": "S2-056",
+     "sha256": "a93a6e9ef12f0964abbe6a6b4afc0c5045166b4039afe359f966b1a4ee11ea03",
+     "source": {
+      "reader": "tobin",
+      "run": "reports/harness/real-glm-2026-12-07",
+      "swarm": "swarm-42",
+      "write_id": "e0005"
+     },
+     "selection": "disagree"
+    }
+   ]
+  },
+  "S3": {
+   "n": 60,
+   "sha256": "558594ef0f0a913d94d9a88730a5efb88a610c55c3ab076100e5c86d9125180c",
+   "items": [
+    {
+     "item": "S3-001",
+     "sha256": "81a85a8d826df716da4ec08df001e43cc38632e3e6d79a93c8a9506f585f982b",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/52.json",
+      "layout": "Hand-Crafted",
+      "run": "hc52"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-002",
+     "sha256": "10fd94a05551edf6d93bad791ae34e59b060dcb4b281b07ffa1cb6eee25392b4",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/59.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag59"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-003",
+     "sha256": "43317daf059f61ba6259efc7c8e8b522dc61673fb8c1292ebbde0f135e82f4a7",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/54.json",
+      "layout": "Hand-Crafted",
+      "run": "hc54"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-004",
+     "sha256": "1bf4f2e537bad880f05ca770e608cd43a287f0d793d74c906f6937b29b55b0e8",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/23.json",
+      "layout": "Hand-Crafted",
+      "run": "hc23"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-005",
+     "sha256": "ca9f2118fdf9ed5cbc5e4f45a895bace663ec6cc48d6f01f9f5678370a41da68",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/36.json",
+      "layout": "Hand-Crafted",
+      "run": "hc36"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-006",
+     "sha256": "3cb0cdf39a8ea3dbb04b7ab72f15e2a220b5d52c38928ec27645163a56914e7c",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/2.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag2"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-007",
+     "sha256": "154f7dc469b74a1354120ce740682cd52a9fde5577b301203bd459d87968edae",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/20.json",
+      "layout": "Hand-Crafted",
+      "run": "hc20"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-008",
+     "sha256": "25bc54e726d3d063850378139573fc62de37ebcc3e4760f4a8e84043db290ba7",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/1.json",
+      "layout": "Hand-Crafted",
+      "run": "hc1"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-009",
+     "sha256": "482a76ca6ab9bc67dd73e2c7282d5060b91c69a37b08f2dc671c4b0ded3bf85e",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/33.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag33"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-010",
+     "sha256": "3ad385c8dcd399c98b7255f80aa9c2727151bddb0eded265667197b4ecb20aa6",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/40.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag40"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-011",
+     "sha256": "ab250a542c5d8e86062a5503214f4be994a0828ff3731454ca76f710e46c53f2",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/113.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag113"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-012",
+     "sha256": "69e541f17a7035422296a3b83910a0f8adb0a26c7490a68627fba25c8ba013dc",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/16.json",
+      "layout": "Hand-Crafted",
+      "run": "hc16"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-013",
+     "sha256": "c2e2df22b713a70a870473169df7446d8f09a5de4c305350bb3566c7775eb488",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/43.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag43"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-014",
+     "sha256": "4053262af17d8e7024f0a0ca9858a46da1a4d9bb2eacab5c909ae569b41cdd07",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/37.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag37"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-015",
+     "sha256": "ad06a66f5d1290535aa08caba9912f08076a5d679cc9d21489910d593af920af",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/66.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag66"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-016",
+     "sha256": "64a6831ae96322e426daada8a42a519a171f594896c8bfa736e51ce34ee68969",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/64.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag64"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-017",
+     "sha256": "f5e8054508262935731464772caddfd3d506fe98cf269dce8386f69e572583be",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/9.json",
+      "layout": "Hand-Crafted",
+      "run": "hc9"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-018",
+     "sha256": "a334c5001a88af98793e05faf6f0310ec36c8ae7a116537f656ceecebabeeb88",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/86.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag86"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-019",
+     "sha256": "2397a6deeb2700f75d02919dfcb53361c2d32fd618d45bd4a65bff300901b236",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/81.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag81"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-020",
+     "sha256": "dd214a73d007896051be26a89feee82a21302aff1beab521a21c768274cf1839",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/4.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag4"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-021",
+     "sha256": "1da53edfe3bfb7a58f1e56dc88d43492152f5b669cab198a7bfda246efcc7d38",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/60.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag60"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-022",
+     "sha256": "32dc3d6b5462248a96547b17450517586c683210a746de8f7f32f6ffef4dc183",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/48.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag48"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-023",
+     "sha256": "32372e23ec9fe11efc530fbd26cf930c644ce81be9f6a2735c25b59f83654cb8",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/22.json",
+      "layout": "Hand-Crafted",
+      "run": "hc22"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-024",
+     "sha256": "7cc8c89a51239bf01837b8e85df067055da6100dad0f55971b7f43833a8c2b9b",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/18.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag18"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-025",
+     "sha256": "c49f23f13ee8d2b5b69761eb94bcee24a61bb4244481622491937c7f274573b1",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/51.json",
+      "layout": "Hand-Crafted",
+      "run": "hc51"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-026",
+     "sha256": "cf3ff3d54cd33b9841db10d5f316b435ed166288088b3a7d736aff8846205b5c",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/17.json",
+      "layout": "Hand-Crafted",
+      "run": "hc17"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-027",
+     "sha256": "0399ed5cd26128cb9ba358784fd29ad622d4f6cea35fca1fac495c480173c369",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/42.json",
+      "layout": "Hand-Crafted",
+      "run": "hc42"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-028",
+     "sha256": "3ecabeeca4fd99ab7c0e4895b8234e091bde280978dd1c8afdd907f5b3830412",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/56.json",
+      "layout": "Hand-Crafted",
+      "run": "hc56"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-029",
+     "sha256": "14cfa147eae5b165c199be1b841ebd3765925aec6f3dfa324febddb2750fed41",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/34.json",
+      "layout": "Hand-Crafted",
+      "run": "hc34"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-030",
+     "sha256": "74cf79fa722956aca0d229dee305c90a222e9be4d6d091c7ef834ded2dc2945a",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/85.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag85"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-031",
+     "sha256": "ab495c954b6266970ee8914b6ad7c197c6a2e52f349c842b41c5d63d69a18927",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/25.json",
+      "layout": "Hand-Crafted",
+      "run": "hc25"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-032",
+     "sha256": "ddd86502e0a421fd0fffc4fd1bc80eb0069a4a8e4add54cb5db6d5f67bb63159",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/105.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag105"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-033",
+     "sha256": "ca7e552f3e430a088a4c10b783551c228dd6b6ef44ddb92f84b3e0f37742cf3c",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/74.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag74"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-034",
+     "sha256": "feb62973a64b6b53bb95d219523637c53f9d183b2b8e987c2932ae31a4e12087",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/61.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag61"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-035",
+     "sha256": "d161a9c6186a14762346e6733d6f187a3c3ce75978de06b71ddcf187640ad362",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/78.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag78"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-036",
+     "sha256": "4c1bb74c1311c44e7b0bf01709da8e677c2f2adafe91aeac0785316a3e8fc721",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/51.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag51"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-037",
+     "sha256": "46e2c09930fedf78c4232ed9d2e177d2bf2638e6a2e29456fd6ae765d3a3a9e5",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/49.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag49"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-038",
+     "sha256": "644f935d8be9b5eddbe275a763deb2c18d8b52f4e468ef70c44ae8c5d1e9d10a",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/28.json",
+      "layout": "Hand-Crafted",
+      "run": "hc28"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-039",
+     "sha256": "49d0f7c12ddf195a5d0a9e6d79891232c7060eacee8e286b11b6d9f1617a7cd7",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/11.json",
+      "layout": "Hand-Crafted",
+      "run": "hc11"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-040",
+     "sha256": "d59d671c35b9f1c1ea16b8a7b47d40cd1b701f8acefc643fd7499ab6d5892551",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/44.json",
+      "layout": "Hand-Crafted",
+      "run": "hc44"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-041",
+     "sha256": "3d6f0c59db9d75428dea31baaaab0fad821947e24d0acc6ff8b5c6815f627958",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/118.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag118"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-042",
+     "sha256": "73c5995b2e6e4e797b0e1099416df087687c3e722774b0b99b65cc739143a6d8",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/3.json",
+      "layout": "Hand-Crafted",
+      "run": "hc3"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-043",
+     "sha256": "1ae8a759fa149d0961e3dc4ac34353611e98070bbfb3b3f5eabcddd946a314c7",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/5.json",
+      "layout": "Hand-Crafted",
+      "run": "hc5"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-044",
+     "sha256": "0fe8eeef07f726348af939c2cb55934556e977f54ce84066b631d1ef69200584",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/37.json",
+      "layout": "Hand-Crafted",
+      "run": "hc37"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-045",
+     "sha256": "0a578adb0b525a07711a8dc1d7394f027a885c60eadfaf846b79be9807860438",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/115.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag115"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-046",
+     "sha256": "908800bab8c0121e4c6f744e7e142829c50099e88ebfd9326798d03f91a2e5b8",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/5.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag5"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-047",
+     "sha256": "7e9daba15a9d4d9b5f9e720de6046b07c5ab23f9e082a45286a32bfa6e6f4562",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/110.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag110"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-048",
+     "sha256": "cff60a49538016472141bdf144445339ceff0adef00d3b5c6021d804d2232a2f",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/32.json",
+      "layout": "Hand-Crafted",
+      "run": "hc32"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-049",
+     "sha256": "214ad74ce78c0a5dc2247346e8b58201ba2e9fdd6e57b6aa0193bcc2fdc6e333",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/68.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag68"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-050",
+     "sha256": "bf6608ec175e689ca1b1d1547e64d4ea8243dbefc8f39e39877e8e1a6d28b08d",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/20.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag20"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-051",
+     "sha256": "20d3ca6e6da57aec7f6782cc4f5ff15b0a0a459cf3d65194a1b25211e4bbdd9d",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/31.json",
+      "layout": "Hand-Crafted",
+      "run": "hc31"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-052",
+     "sha256": "f8a7ef2431130404a4c625bbccbe5a927b5ce730f4642ea706ec26ff081163c4",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/13.json",
+      "layout": "Hand-Crafted",
+      "run": "hc13"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-053",
+     "sha256": "34644e381f88364088164dba08621caf30f8341c0e49a1ed35f57d757e12410c",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/57.json",
+      "layout": "Hand-Crafted",
+      "run": "hc57"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-054",
+     "sha256": "c20bfa978dd8bdc6819cbf12ea31e97fcf471408b3570f1568bbf0945b05ff5e",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/27.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag27"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-055",
+     "sha256": "d4ec35c5b97ac96dfa24481cc1057a1882bc627ce3a9b4e04d3acacb6205644c",
+     "source": {
+      "file": "datasets-ext/who_and_when/Algorithm-Generated/13.json",
+      "layout": "Algorithm-Generated",
+      "run": "ag13"
+     },
+     "selection": "Algorithm-Generated"
+    },
+    {
+     "item": "S3-056",
+     "sha256": "9f59379b63d35b8558b2e781b26b8804bb4325d41b73ae1e894ee85f8fc0345f",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/33.json",
+      "layout": "Hand-Crafted",
+      "run": "hc33"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-057",
+     "sha256": "4448838ee0c366829e48eb847812cb4b14e7a27bff0ab7061996d08491b343f2",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/29.json",
+      "layout": "Hand-Crafted",
+      "run": "hc29"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-058",
+     "sha256": "a65656a97cd7a77c59697941b69115e5d815ff749be3f6b0e5e057e597ba04c1",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/53.json",
+      "layout": "Hand-Crafted",
+      "run": "hc53"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-059",
+     "sha256": "3761c623b7ee00786f6b678901be332c791e44675abae534ad8da0e746d3d0df",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/12.json",
+      "layout": "Hand-Crafted",
+      "run": "hc12"
+     },
+     "selection": "Hand-Crafted"
+    },
+    {
+     "item": "S3-060",
+     "sha256": "8ff8bf1c196317b9562ce0ea04f7d0db24a54619abcfc6615569c055e00892c3",
+     "source": {
+      "file": "datasets-ext/who_and_when/Hand-Crafted/15.json",
+      "layout": "Hand-Crafted",
+      "run": "hc15"
+     },
+     "selection": "Hand-Crafted"
+    }
+   ]
+  }
+ },
+ "sources_sha256": {
+  "agenttrace/claims/audited_links.json": "6eec3f58d5014cd494b5b3a04a67b6fcf762648d9bf7ae5191ef713c286556c5",
+  "datasets-ext/who_and_when/Algorithm-Generated/105.json": "8a91aa3665b1591c5398dc9fcdedb00fba2606a7b1bb61e373302461c92cdb00",
+  "datasets-ext/who_and_when/Algorithm-Generated/110.json": "9d0c62059ce461390fe0bea7d6bd78fb6c2e1e01946e541c950d56897383f340",
+  "datasets-ext/who_and_when/Algorithm-Generated/113.json": "a9957b1fb43af7e76f59013a66024da0ef3a281a4843343f45d7d1cc8a6b651e",
+  "datasets-ext/who_and_when/Algorithm-Generated/115.json": "7c733ad545d325537e73fa8ededb05db9ebe238128c3ec64d7b29f4763f4bb1a",
+  "datasets-ext/who_and_when/Algorithm-Generated/118.json": "638fc3382279bd5ee7bf32e763192ca2621845b2a9eb874751648decfe4a3ffa",
+  "datasets-ext/who_and_when/Algorithm-Generated/13.json": "49aa6026f0ef77649add87dbf99262d0b9f93f4e2d5c016fa365ee5a14c24512",
+  "datasets-ext/who_and_when/Algorithm-Generated/18.json": "280fe3958c119ffaffa1c4e9bf0fc77b4f4a9c6944b0247d9e62c864913e5708",
+  "datasets-ext/who_and_when/Algorithm-Generated/2.json": "42a02f83aeca6467e0217125f61942f2b9be05a49aaadde2af6b31966d8a6b91",
+  "datasets-ext/who_and_when/Algorithm-Generated/20.json": "bd545e32690e852d1af4e23fd542ab7ae6862c5d54d854fbe3bafb8adc7be22a",
+  "datasets-ext/who_and_when/Algorithm-Generated/27.json": "e10e7755bd342505b2a164d820182356a5d969bfcf1391a2c38d3d70bdb089f9",
+  "datasets-ext/who_and_when/Algorithm-Generated/33.json": "e21526680d276a4a0ef015f1f521c361c783fa972a029f47a3e4e0a865cf199d",
+  "datasets-ext/who_and_when/Algorithm-Generated/37.json": "fdaab874179cddfba3679a5c5764fb11068a01abecbaa68d2ab97b2db839d8b8",
+  "datasets-ext/who_and_when/Algorithm-Generated/4.json": "9cab137dff33575bcb566132f86a47ccaa687b176823298e7f31ab1fbe4c8a8e",
+  "datasets-ext/who_and_when/Algorithm-Generated/40.json": "d72d11c044822986d75fddb98c28d23eb0ff2ebacb6c98bad338f8f3353592e2",
+  "datasets-ext/who_and_when/Algorithm-Generated/43.json": "4cae5e3ef07176f3055d1ee962eca2bc739290f32b0518a4a379ce6ba304b441",
+  "datasets-ext/who_and_when/Algorithm-Generated/48.json": "41d6d80e239bd8609c46a13a52c19e94a419379b39520695d45643f59d70b98e",
+  "datasets-ext/who_and_when/Algorithm-Generated/49.json": "931e9658f6f29a386d676b6f10cfc38eaac3dd3253670f1cd0ace5d2023ad5b6",
+  "datasets-ext/who_and_when/Algorithm-Generated/5.json": "fb68b8b6ab7713be52a498f32ecbe3bbbabe19750ffd43a9647ce50f7b612340",
+  "datasets-ext/who_and_when/Algorithm-Generated/51.json": "db517c0278a5bfc2ecea32e581d8e9889f81c66aaf9afd572dc6e2ff33e1e271",
+  "datasets-ext/who_and_when/Algorithm-Generated/59.json": "2f11c40e32933cc111581fbff586c72a264cdaee2652438f2c88be267953b8ca",
+  "datasets-ext/who_and_when/Algorithm-Generated/60.json": "8ac044b16d58e883de5c0147ebe9bdcdbbf046b14124e473d491b770bae3efcf",
+  "datasets-ext/who_and_when/Algorithm-Generated/61.json": "ab3f72821e10045d4b93511bca7804fa6dcabde0084ebc1eb2f4aa5aa553155c",
+  "datasets-ext/who_and_when/Algorithm-Generated/64.json": "84708abfcf1fb098b1ce5c4bf26c8ca30bdf7164ce5f5972ce780252353f1a7c",
+  "datasets-ext/who_and_when/Algorithm-Generated/66.json": "51869e6d8d433175939c50b0643452751f3faa1a8910e425241def94416a87d3",
+  "datasets-ext/who_and_when/Algorithm-Generated/68.json": "2f06f8ba15e31d50870fde32af42472276732b13c86b272fd4b9d651a78648b5",
+  "datasets-ext/who_and_when/Algorithm-Generated/74.json": "1f9844f6710bcc1b2ecba4afb811540c29c2c4eb73dc005014b53ec04031d695",
+  "datasets-ext/who_and_when/Algorithm-Generated/78.json": "add5e71e8163616b5d031fb88cc31549c5375ab64768ae1535ad0ebd0a9b141c",
+  "datasets-ext/who_and_when/Algorithm-Generated/81.json": "4c48ea31f10aa0c774c4a18dfb251d9af5f358ecbfbc5ae7a8c497ea9d2e500c",
+  "datasets-ext/who_and_when/Algorithm-Generated/85.json": "9f371df83bf7fcdcdb38724bae0cc8e79f8ab72065dbfc9fda5e5ae82ad493d2",
+  "datasets-ext/who_and_when/Algorithm-Generated/86.json": "8500ff8defb17a0a19197b402514c080a9fa49a9c6117c4dafe13961fd612d01",
+  "datasets-ext/who_and_when/Hand-Crafted/1.json": "d60c09368991cb7b978a26a4862664389bc937070bd6e0f6c3f7055ed6aac9e4",
+  "datasets-ext/who_and_when/Hand-Crafted/11.json": "06e7bd2e4d01fd13e0104dc29a6868b8c9416bd24ccf185f8bc88d5895c2afe3",
+  "datasets-ext/who_and_when/Hand-Crafted/12.json": "7f0d07c119a130dbf2205511c3a9d8dd21ce5bf116d3141c0fb114adb46e587e",
+  "datasets-ext/who_and_when/Hand-Crafted/13.json": "4e037e79ff876b0437618e4f352d802c940613d3ef4776a7971bbfa49f3fb4be",
+  "datasets-ext/who_and_when/Hand-Crafted/15.json": "a26e1e77b3315335ed37e6ad63d5313ddabb35424d40c7aab2517c668ee16f4c",
+  "datasets-ext/who_and_when/Hand-Crafted/16.json": "97974208fbd774ad3ad20ddba7c9aa1932ec32e8649022f8695c59ecb9b662b6",
+  "datasets-ext/who_and_when/Hand-Crafted/17.json": "639f2790cf86f095d28ae42d4c39c4961befcb97169ef6ff7e546438dba14fc4",
+  "datasets-ext/who_and_when/Hand-Crafted/20.json": "94f2c1a061959280d67abdce4b9d7020a41a1faacee671059295ae0cc42bcb59",
+  "datasets-ext/who_and_when/Hand-Crafted/22.json": "e1b38ddebe8bac863d6800ba6215a9c38e60ef0d65ba8c3f2ec87e95edefe645",
+  "datasets-ext/who_and_when/Hand-Crafted/23.json": "d0dce64eae80ae4ec7d9203782e4337ec25fdafda1b698312a8438c46ef3d298",
+  "datasets-ext/who_and_when/Hand-Crafted/25.json": "6552252eb5b7eb38a25cf01f7a4501d3f961b7ae64a6ce084b278c0453ba2309",
+  "datasets-ext/who_and_when/Hand-Crafted/28.json": "128fb336ae1f34c82b1074f485a69a2da81d4b382145877509e43c72f9d240b1",
+  "datasets-ext/who_and_when/Hand-Crafted/29.json": "9ffab9392ae1f74d69f24a7d51b89a44a90a7be956c074ee85b5881773279255",
+  "datasets-ext/who_and_when/Hand-Crafted/3.json": "570037205ae58858f8a547743cb0241351ea6cfb1e0f0fb64a09bb4ff04478be",
+  "datasets-ext/who_and_when/Hand-Crafted/31.json": "0141a9984487dd1e4f06d5a55161011355b3582e3a7c82c4d7e224be9ca06894",
+  "datasets-ext/who_and_when/Hand-Crafted/32.json": "a9153a356ef18a6bec30c25d233bd25c57c32c4f4cb3602b7dc6399ee8afc88c",
+  "datasets-ext/who_and_when/Hand-Crafted/33.json": "27519a4febb06c0fd7969da7ea4255f45edcac524d0627bafc1fb03ed085baf3",
+  "datasets-ext/who_and_when/Hand-Crafted/34.json": "34a2c21deefb96fa19f8ef53993796c97a016bb2b1e79e3a948bb9069875a408",
+  "datasets-ext/who_and_when/Hand-Crafted/36.json": "880ec8d9307665e519117a1425ff6c7561ee5e7a44c002856008053d982de3a4",
+  "datasets-ext/who_and_when/Hand-Crafted/37.json": "5f0c3f6a2bedb77a9ebc19094840fa642f3d09ba4ef9c89d686b6ccbb3de10a3",
+  "datasets-ext/who_and_when/Hand-Crafted/42.json": "936f28a098174632414f9f5c058292943da6091119fb7223b02b50a31cbc5db1",
+  "datasets-ext/who_and_when/Hand-Crafted/44.json": "994bd5895498d4b7828eb3fa1e72f767ae9f883a7013748b324865fe976805f1",
+  "datasets-ext/who_and_when/Hand-Crafted/5.json": "afbf3e01b97d3e896ba77eef7de2b6304aabb257e516eb97880e15d4686ae809",
+  "datasets-ext/who_and_when/Hand-Crafted/51.json": "4f4e5bab479205794992fb1d8f0db9e82535deb6ba496d91d07659f77aca8e39",
+  "datasets-ext/who_and_when/Hand-Crafted/52.json": "d514e4a0f086a25f836e28145300da3cc6849d456cf40c9f04a1527b9ecc89a9",
+  "datasets-ext/who_and_when/Hand-Crafted/53.json": "a5aaa884aec4818ee1ceaf0ea4bb68361bf86712fef873fc36a8ffbd6e9a077b",
+  "datasets-ext/who_and_when/Hand-Crafted/54.json": "f017c2cc262813ab73c55aaac8fb563e878e4cc94d8e1a7c7531b2247afaa285",
+  "datasets-ext/who_and_when/Hand-Crafted/56.json": "4049172b51110740daafedf27bda50b536115ad419e5431cd59a3c4b6e58e33b",
+  "datasets-ext/who_and_when/Hand-Crafted/57.json": "e192ded3dc999a79dbd2378728216abd928068697c1aa953cc1cfcc8af428f50",
+  "datasets-ext/who_and_when/Hand-Crafted/9.json": "81905595b412e1e12b869c3cf45c3f65b9b92372dff7655a4c751f39025ff352",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-03.json": "5cbda46e47562078f304bdc98d007b55fd0049d09c53e600c5ad8eec1baae875",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-06.json": "1ddb9bf3a5f4d67611014c547b33647ee171fa71fbb6c3441a77e65a6cbb4d4d",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-09.json": "85e22655bc78ffb687975775c123c589ad747dfce57456eb0d1bb9a40944e383",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-27.json": "4981fa8dcd8fda7bd483d4d99fc90a86531e0dbf8bd7b19b8cb39a2a7fb71b72",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-28.json": "094e3491eda40985a3b1c5d6eda90310449cd055e484eaff4618bd013b7d23e1",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-32.json": "316302a31231c7f14a97942551143ac778b1ae6b32d871a9c4170acf13b2059d",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-35.json": "f4107dc32ae4980cfd97e93d42c29b682f53ee437cb27e2bef45d780326f8148",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-39.json": "568bf30fe711c808cd7e67c97509a231dafcad087dc67126395efbd6d65d3dbc",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-40.json": "f7352a1e30751098557ede1eb1f83e1436252b33ac9b2c05b56e32955003df99",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-42.json": "e218c799ac4cf3d800d5174a07bb4283559133fceb2a497dd8a889367804b5a2",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-44.json": "295fe71427c7a380dadbd88153d9bf3b8e62fb6b20353c11ddd24f36dc6734ff",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-45.json": "551da3e7eb2e1e4efedfad7d9c78f1a3ac63ade77eac5b991b223ae59743ec9b",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-48.json": "107c56e7c84ad39f40267c548a8343f9985ba934f3a71d77a724ef9b59cdc9a1",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-49.json": "bfc6f636c81c9bab1235babba047c307f03d5a258d9ab2dc94d539ed4c6ee28b",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-50.json": "18e3ad3f974a7891c4e982db739bfd466620b1657f56b8cb54fd72b8536d9c5f",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-51.json": "09dcc0a9a8dacd6c6a0a7ea41f9a7bce47b64cb4430fc25ca1378cffe0d043a6",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-57.json": "76df6827f906a1e07f293f56cbf3dc7e5f11514376e79e7e9b80b4119148f470",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-02.json": "27722d22b8dee669ad6a6bbd2b75e85127bac6ec3d09652f53eee41c1c84069c",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-09.json": "c98f7d35090219827c9c536fb26a26244c4be0c5ef2c909ca6a50ca5c8a4ebb0",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-10.json": "137aec9626e24de17bed244e958cba3a28290296a06b7ca5c22879806229cd49",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-13.json": "a487c7691a7098aaa3e2bb95f9199a6fe73e22380238b3f092d217e7cd41693b",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-15.json": "14061cf705fa823aaf178b041d26d3a630bebb9ee4e50f520310c8bcc4f32600",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-17.json": "baa958499af6a7eec1d395a2da47aaab98640e8ddcbbab2796be0d2f6d4669d5",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-20.json": "c9a47a379ec188043bf05e31e90a7f541b73aaedcdd2cb1a618676ad236d65b9",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-27.json": "767de2ef692abecfc9470afccea2d3ea413675bf0dc299939805ff8f812a5c26",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-28.json": "041e591103b1ac822723d7dbda34a7f1cc7d58270e380ac612d7063b86a005a9",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-39.json": "5864a1d32dd3c2ad54b9db9f4f7fe06d3652f50330da9131d08a401030e35ac3",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-40.json": "1f4e7b733021cb54c3f53862068a00f6e9a88e81a1026340f026da27ebd9ec13",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-42.json": "9440b4f38f1eade22217d4cf97ec20f359fc8fa5bd72d0cfa5c62221f624475c",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-50.json": "dd8210c07ff5a18084a8b3f906ed7187ba2d72bd60e26f8489d37cc3e9a722cf",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-51.json": "4277570cfeee3d2d124fff47881cf6bf3628acacad9c0c96bee85124361f78d6",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-53.json": "dd736a45f272a72254a3862f285c035ba91d70f8fe7d254a4cdb299d9162901d",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-55.json": "dcb6bdd67d1a0658b399948148ce80077798714e6900d9c2b2da8c6428f92da2",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-56.json": "dafa9bc1f0e6b2ccfdbfd40f29da441d3e5453a72d11acc16842d95c8483d73c",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-57.json": "96c9739e2feb8df9e32331ac00a8b5f549be8086cadadd97950713fd3015d556"
+ },
+ "metrics": {
+  "labels compared": "S1/S2: 'yes' / 'no' / 'unclear'; S3: the agent (the step is scored apart). A missing or invalid answer is 'none' and counts as wrong. A model's final answer is its round-2 answer, or its round-1 answer when round 2 is invalid.",
+  "accuracy": "share of items right, Wilson 95% interval (harness.wilson)",
+  "F1 (S2)": "on 'yes' (used): 2TP / (2TP + FP + FN); 95% percentile interval from 2000 resamples of items, random.Random(7)",
+  "kappa": "Cohen's kappa (labelkit.cohen_kappa) with a 95% bootstrap interval (labelkit.bootstrap_kappa, 2000 draws, seed 7): each method against the truth (S2, S3) or the one reader (S1); between the two reviewers (round 1, final); the judge against each reviewer",
+  "methods": "each model alone in round 1, round 2 and final; 'agreement' (the shared final label, else none); the judge (the final answer of the model it picks); S2 also lists the R38 flag and the content baseline on the same items, marked unfair (the items were chosen where they disagree)",
+  "S3 step": "exact step accuracy for every method, Wilson 95% interval; by layout; the paper's numbers for scale only",
+  "S2 strata": "accuracy on the disagreement items and on the agreement sample separately: the sample is enriched for hard items, so its kappa is not the population's",
+  "usage": "calls and tokens per model and per set, from the harness Budget (provider-reported usage; the worst case when none)"
+ },
+ "decisions": {
+  "D1": {
+   "name": "the AI panel is trusted as a second labeller",
+   "role": "decision",
+   "statement": "Trusted only if, on S2 AND on S3, the judge-chosen answers reach Cohen's kappa >= 0.6 with the truth (S2: harness 'uses'; S3: the human 'mistake_agent'), with the lower end of the 95% bootstrap interval >= 0.4, on at least 40 judged items per set. Otherwise 'not trusted' (or 'not testable' when a set has too few judged items).",
+   "why": "0.6 is the lower bound of 'substantial' agreement (Landis and Koch 1977), the usual bar at which a second annotator is accepted. The point alone could be luck at about 55 to 60 items (the interval's half-width is near 0.15 to 0.2 there), so the interval's lower end must also clear 0.4 ('moderate'); asking the lower end itself to reach 0.6 would need near-perfect agreement at this n. Both sets must pass because S2 alone (a mechanical string check) is easier than the judgement S1 asks for, and S3 is a human-labelled set.",
+   "expected": "S2 to hold (the truth is a string check the evidence shows). S3 likely to fail: the best method in the Who&When paper names the right agent in 53.5% of runs, which is a kappa near 0.4; so D1 is likely 'not trusted'."
+  },
+  "S1_use": {
+   "name": "what the S1 answers may be used for",
+   "role": "consequence of D1",
+   "statement": "If D1 holds, the judge-chosen S1 labels are reported as a second label of the 51 links: kappa >= 0.6 with the one reader's labels (point estimate) is reported as 'one reader's labels confirmed', below it as 'disputed', and every disagreement is listed for a human. If D1 does not hold, the S1 answers are reported as unvalidated AI opinions and are not called a second label.",
+   "why": "S1 has no truth; a panel may stand in for a second labeller there only after it has shown its reliability where the truth is known. The same kappa bar as D1, as is usual between two labellers."
+  },
+  "R1": {
+   "name": "does the debate help",
+   "role": "reported",
+   "statement": "For each model on S2 and S3: final-round accuracy minus round-1 accuracy on the same items, 95% paired bootstrap interval; 'helps' if the interval is above 0, 'hurts' if below, else 'no measurable change'.",
+   "why": "Seeing the other's answer can fix errors or make both copy one mistake; the protocol should show which."
+  },
+  "R2": {
+   "name": "agreement as a filter",
+   "role": "reported",
+   "statement": "On S2 and S3: accuracy on the items where both final answers agree; 'usable' if its Wilson 95% lower end is >= 0.8.",
+   "why": "Items both models agree on could skip the judge; an automatic label wrong more than one time in five (below 0.8) would be worse than the single reading it is meant to check."
+  },
+  "R3": {
+   "name": "the judge on the disagreements",
+   "role": "reported",
+   "statement": "On S2 and S3, among items where the two final answers differ: the judge's accuracy; 'better than a coin' if its Wilson 95% lower end is above 0.5.",
+   "why": "Where the models agree the judge cannot change the answer; its own contribution is only on the disagreements."
+  }
+ },
+ "thresholds": {
+  "kappa_trust": 0.6,
+  "kappa_trust_low": 0.4,
+  "min_n": 40,
+  "agree_accuracy": 0.8,
+  "s1_confirm_kappa": 0.6,
+  "draws": 2000,
+  "seed": 7
+ },
+ "budget": {
+  "per_set_per_model": {
+   "S1": {
+    "items": 51,
+    "calls": 102,
+    "tokens_pessimistic": 311154,
+    "tokens_typical": 198954
+   },
+   "S2": {
+    "items": 56,
+    "calls": 112,
+    "tokens_pessimistic": 251428,
+    "tokens_typical": 128228
+   },
+   "S3": {
+    "items": 60,
+    "calls": 120,
+    "tokens_pessimistic": 709528,
+    "tokens_typical": 577528
+   }
+  },
+  "per_model": {
+   "items": 167,
+   "calls": 334,
+   "tokens_pessimistic": 1272110,
+   "tokens_typical": 904710
+  },
+  "both_models": {
+   "items": 334,
+   "calls": 668,
+   "tokens_pessimistic": 2544220,
+   "tokens_typical": 1809420
+  },
+  "caps": {
+   "calls": 418,
+   "tokens": 1590138,
+   "margin": 0.2,
+   "per": "each model, the whole review (all sets, all sessions)"
+  },
+  "how": "tokens = characters / 3 + 8 per message + 40 per request + the reply; pessimistic bills every reply at 800 tokens and puts a 800-token reply and a 800-token other answer into round 2; typical uses 250 for all three. Retries are counted as calls and come out of the margin."
+ },
+ "caps": {
+  "calls": 418,
+  "tokens": 1590138,
+  "margin": 0.2,
+  "per": "each model, the whole review (all sets, all sessions)"
+ },
+ "code_sha256": {
+  "agenttrace/review.py": "4f38a64e7df072b8fd18f05bb0b28517cec178f7b2a78bd67f8b09a6857eb765",
+  "agenttrace/harness.py": "918fefd972ad5e1045ddc8dea19f5de6a0fba07382fc20c34979cc7d1699cd99",
+  "agenttrace/ai.py": "749ee8bf6ae863a851a3fd58bac12c6595fe2e90e3859f4a02b3174830f95966",
+  "agenttrace/tools/labelkit.py": "5bf5638d00aa3a6779f83419cbc2417a2282efc4b1d2a3db84f70bed69845b44",
+  "agenttrace/readers_failure.py": "7251914d74e47b6a85465c6fbb76ae57b39767e3cabdf8ffacd0977c749617f0"
+ },
+ "code_sha256_how": "sha256 of each file's bytes, paths relative to the repository",
+ "git_head": "eff1ec62638443a4e4eab1d7c040ef3118d3c4ef",
+ "uncommitted_code_files": [
+  "agenttrace/review.py"
+ ],
+ "commands": {
+  "run": "python3 -m agenttrace.review run --provider env",
+  "judge": "Claude writes reports/review/<set>/judge.jsonl from judge_packet.jsonl",
+  "score": "python3 -m agenttrace.review score"
+ },
+ "no_change_after": "No prompt, item, seed, threshold or line of the hashed code changes after this file is committed; `run --provider env` refuses unless this file is committed unchanged at HEAD, is final, and every hash (code, items, sources, prompts, caps, models) still matches. A failed decision is reported as failed.",
+ "limits": [
+  "The judge is Claude, the same model family as the one reader who labelled S1 (the authors' AI assistant), and it has worked in this repository; its S1 choices are not independent of the first reading. S2 and S3 measure it where that does not matter.",
+  "S2's truth is a string check; S2's items are enriched for the cases where two finders disagree, so its numbers are not the population's (the strata are reported apart).",
+  "S2's swarms were written by the same two models that review them.",
+  "S1 and S3 send dataset text to the two providers (OpenCode and Z.ai): the Swarm Traces release states no licence, and Who&When includes GAIA tasks and answers. That is the account holder's decision to make before the run.",
+  "Replies are not seeded; a second run would differ."
+ ]
+}

@@ -17,6 +17,19 @@ reports/*
 !reports/external/
 !reports/harness/
 reports/integrity/labelkit/
+# the AI review (agenttrace/review.py): the pre-registration, the scores and the judge's decisions are kept; the
+# items, the models' answers and the judge packets hold dataset text and are not
+!reports/review/
+reports/review/*
+!reports/review/prereg.json
+!reports/review/results.json
+!reports/review/summary.md
+!reports/review/run.json
+!reports/review/ledger-*.json
+!reports/review/s*/
+reports/review/s*/*
+!reports/review/s*/judge.jsonl
+!reports/review/s*/judge_key.json
 reports/integrity/.cache/
 reports/integrity/crosscheck.json
 reports/validation/swarms/
