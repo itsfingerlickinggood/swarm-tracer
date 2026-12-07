@@ -1,6 +1,8 @@
 # User guide
 
-[Home](./) · [Getting started](getting-started.md) · [How it works](how-it-works.md) · [AI investigator](ai-investigator.md)
+> **Archived:** may describe an earlier version; see [docs/evidence.md](../evidence.md) for current numbers.
+
+[Home](../) · [Getting started](../getting-started.md) · [How it works](../how-it-works.md) · [AI investigator](ai-investigator.md)
 
 The app has three panes. The left pane has one tab per question. The right top is the **Inspector**: whatever you click is explained there. The right bottom is the **AI investigator**.
 

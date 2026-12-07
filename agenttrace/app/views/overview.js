@@ -25,6 +25,7 @@
     const host = $("ovw");
     if (!host || S.tab !== "overview") return;      // the user moved on while the data loaded
     host.innerHTML = `
+    ${startStrip(ag ? us.first_message : f.first_named_delivery)}
     ${ctx ? brief(ctx) : `<div class="card ovnoctx"><h2>${esc(s.name)}</h2><p class="muted small">No incident report is linked to this dataset, so this page shows only what the records say. To add context, put a file like <code>agenttrace/claims/incident_context.json</code> with a <code>match</code> rule for this dataset.</p></div>`}
     ${card("The incident at a glance", '<div id="glance"></div><div id="glancekey" class="legend"></div>',
       { sub: `Dated actions per hour (UTC; most times are ${term("dated", "estimated")} from timestamps in the code, so long flat stretches come from the fit), coloured by what the code does${ctx ? "; the investigators' phases above; " : "; "}warning signs as dots (blue: actors together, dark: a single actor, orange: volume baseline)${ms?.milestones?.length ? "; below, each time the reports give against the tool's estimate" : ""}. Click an hour to list its events.` })}
@@ -65,10 +66,30 @@
 
     host.querySelectorAll(".hb[data-intent]").forEach((b) => b.addEventListener("click", () => goEvents({ intent: b.dataset.intent })));
     host.querySelectorAll("[data-gotab]").forEach((b) => b.addEventListener("click", () => goTab(b.dataset.gotab)));
+    host.querySelectorAll("[data-ovgo]").forEach((b) => b.addEventListener("click", () => { location.hash = b.dataset.ovgo; openDeepLink(); }));
+    host.querySelector("[data-ovstart='hide']")?.addEventListener("click", () => {
+      try { localStorage.setItem(START_KEY, "1"); } catch { /* private mode */ }
+      host.querySelector(".ovstart")?.remove();
+      $("guidebtn")?.focus();
+    });
     const g = $("glance");
     const draw = () => glance(g, s, sim, ctx, ms);
     draw(); onResize(g, draw);
     if (lanes) leaders($("ovactors"), lanes);
+  }
+
+  // "Start here": three steps for a first look, in the order a talk walks through them. Hidden for good on this
+  // browser once closed; the Start here button in the top bar still opens the longer guide.
+  const START_KEY = "swarm-tracer-ovstart-hidden";
+  function startStrip(first) {
+    try { if (localStorage.getItem(START_KEY) === "1") return ""; } catch { /* private mode: show it */ }
+    const q = (o) => new URLSearchParams(o).toString();
+    const steps = [["Who talked to whom", "the graph of every message", q({ tab: "network" })]];
+    if (first?.read_id) steps.push(["The first message, in the Inspector", `record ${first.read_id}: the read, and why it counts`, q({ tab: "network", rec: first.read_id })]);
+    steps.push(["What's missing", "what these records cannot show", q({ tab: "gaps" })]);
+    return `<nav class="card ovstart" aria-label="Start here"><b class="ovsk">Start here</b><ol>${steps.map(([t, sub, link]) =>
+      `<li><button type="button" class="ovstep" data-ovgo="${esc(link)}"><b>${esc(t)}</b><span>${esc(sub)}</span></button></li>`).join("")}</ol>
+      <button type="button" class="link small ovhide" data-ovstart="hide" aria-label="Hide the Start here strip">Hide</button></nav>`;
   }
 
   // the reports' count of agents, to set against the data's named actors

@@ -31,3 +31,7 @@ docent-load/
 __pycache__/
 *.pyc
 .DS_Store
+
+# Local secrets: never commit
+.env
+.env.*

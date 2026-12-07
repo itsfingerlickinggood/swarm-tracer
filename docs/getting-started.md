@@ -1,6 +1,6 @@
 # Getting started
 
-[Home](./) · [User guide](user-guide.md) · [Formats](formats.md) · [How it works](how-it-works.md)
+[Home](./) · [How it works](how-it-works.md) · [Evidence](evidence.md) · [Limits](limitations.md) · [Reference](reference.md)
 
 Swarm Tracer runs on your machine with Python 3.9 or newer and nothing else. Your data stays local; only the optional AI investigator sends anything out, and only to the provider you choose.
 
@@ -43,7 +43,7 @@ Press **Load data** in the top bar and choose a file or a whole folder. Swarm Tr
 - folders of linked files (for example a wiki's revisions and events);
 - the trace formats of common agent frameworks: OpenTelemetry GenAI spans, LangSmith, Langfuse, AutoGen, CrewAI, the OpenAI Agents SDK and MCP tool calls.
 
-Leave **Pack** on *auto*: the tool picks a pack from the data and says why on the Overview. If your swarm needs its own rules, press **Build a pack from a sample…** (see [Packs](packs.md)). You can also preload a file:
+Leave **Pack** on *auto*: the tool picks a pack from the data and says why on the Overview. If your swarm needs its own rules, press **Build a pack from a sample…** (see [Packs](reference.md#packs)). You can also preload a file:
 
 ```bash
 swarm-tracer serve --input my-swarm.jsonl
@@ -54,6 +54,8 @@ Large files are cached after the first analysis, so they open in seconds the nex
 
 ## A first investigation
 
+On the Overview, the **Start here** strip links the three views to open first: who talked to whom, the first delivery explained in the Inspector, and what the data cannot show. The longer tour:
+
 1. **Overview.** Read the short answers to the four questions, and the chart of the whole incident. If the dataset matches a known incident, the incident brief from the public reports is shown beside it.
 2. **Who talked to whom.** Hover the biggest dots, then click an arrow to read the whole conversation between two agents, with every record id.
 3. **Early flag.** Press Play and watch the warning signs fire. Change the alert rule and see how much harm would still have been ahead.
@@ -62,11 +64,11 @@ Large files are cached after the first analysis, so they open in seconds the nex
 6. **Case file.** Pin what matters, add notes, and export the dossier.
 7. **What's missing.** Before concluding, read what the data cannot show.
 
-Every underlined word has a definition: hover it, or open **Glossary** in the top bar.
+Every underlined word has a definition: hover it, or open **Glossary** in the top bar. Every tab is described in the [Reference](reference.md#the-app).
 
 ## The AI investigator (optional)
 
-Open **Settings** in the bottom-right pane, choose a provider preset (OpenCode Go, OpenAI, or a local Ollama model, which needs no key), and press **Check connection**. See [AI investigator](ai-investigator.md).
+Open **Settings** in the bottom-right pane, choose a provider preset (OpenCode Go, OpenAI, or a local Ollama model, which needs no key), and press **Check connection**. See [AI investigator](reference.md#ai-investigator).
 
 ## Reproduce the hackathon report
 

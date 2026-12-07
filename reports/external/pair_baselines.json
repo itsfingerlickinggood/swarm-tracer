@@ -1,0 +1,990 @@
+{
+ "what": "The tool's pair recovery against three trivial baselines; rule from pair_baselines_prereg.json.",
+ "generated_utc": "2026-12-07T16:57:46Z",
+ "tool_version": "2.3.0",
+ "prereg_file_sha256": "78d18f943bfb458a336172ae61bdeada8b67c7717f638fb92cc94f071a3c58ce",
+ "prereg_written_utc": "2026-12-07T16:53:21Z",
+ "rebuild": "python3 -I agenttrace/pair_baselines.py run",
+ "datasets": {
+  "who_and_when": {
+   "units": 57,
+   "unit": "run",
+   "methods": {
+    "tool": {
+     "pairs_found": 237,
+     "pairs_logged": 92,
+     "pairs_both": 91,
+     "precision": {
+      "k": 91,
+      "n": 237,
+      "share": 0.384,
+      "ci95": [
+       0.324,
+       0.447
+      ]
+     },
+     "recall": {
+      "k": 91,
+      "n": 92,
+      "share": 0.9891,
+      "ci95": [
+       0.941,
+       0.998
+      ]
+     },
+     "f1": 0.5532,
+     "f1_ci95": [
+      0.5405,
+      0.565
+     ]
+    },
+    "previous_speaker": {
+     "pairs_found": 237,
+     "pairs_logged": 92,
+     "pairs_both": 91,
+     "precision": {
+      "k": 91,
+      "n": 237,
+      "share": 0.384,
+      "ci95": [
+       0.324,
+       0.447
+      ]
+     },
+     "recall": {
+      "k": 91,
+      "n": 92,
+      "share": 0.9891,
+      "ci95": [
+       0.941,
+       0.998
+      ]
+     },
+     "f1": 0.5532,
+     "f1_ci95": [
+      0.5405,
+      0.565
+     ],
+     "tool_minus_this_f1_ci95_paired": [
+      0.0,
+      0.0
+     ]
+    },
+    "co_occurrence": {
+     "pairs_found": 564,
+     "pairs_logged": 92,
+     "pairs_both": 91,
+     "precision": {
+      "k": 91,
+      "n": 564,
+      "share": 0.1613,
+      "ci95": [
+       0.133,
+       0.194
+      ]
+     },
+     "recall": {
+      "k": 91,
+      "n": 92,
+      "share": 0.9891,
+      "ci95": [
+       0.941,
+       0.998
+      ]
+     },
+     "f1": 0.2774,
+     "f1_ci95": [
+      0.2707,
+      0.2837
+     ],
+     "tool_minus_this_f1_ci95_paired": [
+      0.2579,
+      0.292
+     ]
+    },
+    "name_mention": {
+     "pairs_found": 138,
+     "pairs_logged": 92,
+     "pairs_both": 91,
+     "precision": {
+      "k": 91,
+      "n": 138,
+      "share": 0.6594,
+      "ci95": [
+       0.577,
+       0.733
+      ]
+     },
+     "recall": {
+      "k": 91,
+      "n": 92,
+      "share": 0.9891,
+      "ci95": [
+       0.941,
+       0.998
+      ]
+     },
+     "f1": 0.7913,
+     "f1_ci95": [
+      0.7478,
+      0.8347
+     ],
+     "tool_minus_this_f1_ci95_paired": [
+      -0.2812,
+      -0.1968
+     ]
+    }
+   },
+   "decision": {
+    "best_baseline": "name_mention",
+    "tool_f1": 0.5532,
+    "tool_f1_ci95": [
+     0.5405,
+     0.565
+    ],
+    "best_baseline_f1": 0.7913,
+    "best_baseline_f1_ci95": [
+     0.7478,
+     0.8347
+    ],
+    "relation": "baseline above, intervals apart",
+    "verdict": "fails"
+   }
+  },
+  "mast_data": {
+   "units": 388,
+   "unit": "run",
+   "methods": {
+    "tool": {
+     "pairs_found": 3681,
+     "pairs_logged": 2800,
+     "pairs_both": 2242,
+     "precision": {
+      "k": 2242,
+      "n": 3681,
+      "share": 0.6091,
+      "ci95": [
+       0.593,
+       0.625
+      ]
+     },
+     "recall": {
+      "k": 2242,
+      "n": 2800,
+      "share": 0.8007,
+      "ci95": [
+       0.786,
+       0.815
+      ]
+     },
+     "f1": 0.6919,
+     "f1_ci95": [
+      0.6848,
+      0.6991
+     ]
+    },
+    "previous_speaker": {
+     "pairs_found": 3825,
+     "pairs_logged": 2800,
+     "pairs_both": 2591,
+     "precision": {
+      "k": 2591,
+      "n": 3825,
+      "share": 0.6774,
+      "ci95": [
+       0.662,
+       0.692
+      ]
+     },
+     "recall": {
+      "k": 2591,
+      "n": 2800,
+      "share": 0.9254,
+      "ci95": [
+       0.915,
+       0.935
+      ]
+     },
+     "f1": 0.7822,
+     "f1_ci95": [
+      0.7739,
+      0.7904
+     ],
+     "tool_minus_this_f1_ci95_paired": [
+      -0.0953,
+      -0.0854
+     ]
+    },
+    "co_occurrence": {
+     "pairs_found": 11308,
+     "pairs_logged": 2800,
+     "pairs_both": 2800,
+     "precision": {
+      "k": 2800,
+      "n": 11308,
+      "share": 0.2476,
+      "ci95": [
+       0.24,
+       0.256
+      ]
+     },
+     "recall": {
+      "k": 2800,
+      "n": 2800,
+      "share": 1.0,
+      "ci95": [
+       0.999,
+       1.0
+      ]
+     },
+     "f1": 0.3969,
+     "f1_ci95": [
+      0.3927,
+      0.4015
+     ],
+     "tool_minus_this_f1_ci95_paired": [
+      0.2883,
+      0.3014
+     ]
+    },
+    "name_mention": {
+     "pairs_found": 7305,
+     "pairs_logged": 2800,
+     "pairs_both": 2703,
+     "precision": {
+      "k": 2703,
+      "n": 7305,
+      "share": 0.37,
+      "ci95": [
+       0.359,
+       0.381
+      ]
+     },
+     "recall": {
+      "k": 2703,
+      "n": 2800,
+      "share": 0.9654,
+      "ci95": [
+       0.958,
+       0.972
+      ]
+     },
+     "f1": 0.535,
+     "f1_ci95": [
+      0.5305,
+      0.5396
+     ],
+     "tool_minus_this_f1_ci95_paired": [
+      0.1501,
+      0.1636
+     ]
+    }
+   },
+   "decision": {
+    "best_baseline": "previous_speaker",
+    "tool_f1": 0.6919,
+    "tool_f1_ci95": [
+     0.6848,
+     0.6991
+    ],
+    "best_baseline_f1": 0.7822,
+    "best_baseline_f1_ci95": [
+     0.7739,
+     0.7904
+    ],
+    "relation": "baseline above, intervals apart",
+    "verdict": "fails"
+   },
+   "by_layout": {
+    "AppWorld": {
+     "units": 30,
+     "methods": {
+      "tool": {
+       "pairs_found": 74,
+       "pairs_logged": 74,
+       "pairs_both": 74,
+       "precision": {
+        "k": 74,
+        "n": 74,
+        "share": 1.0,
+        "ci95": [
+         0.951,
+         1.0
+        ]
+       },
+       "recall": {
+        "k": 74,
+        "n": 74,
+        "share": 1.0,
+        "ci95": [
+         0.951,
+         1.0
+        ]
+       },
+       "f1": 1.0,
+       "f1_ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "previous_speaker": {
+       "pairs_found": 74,
+       "pairs_logged": 74,
+       "pairs_both": 74,
+       "precision": {
+        "k": 74,
+        "n": 74,
+        "share": 1.0,
+        "ci95": [
+         0.951,
+         1.0
+        ]
+       },
+       "recall": {
+        "k": 74,
+        "n": 74,
+        "share": 1.0,
+        "ci95": [
+         0.951,
+         1.0
+        ]
+       },
+       "f1": 1.0,
+       "f1_ci95": [
+        1.0,
+        1.0
+       ],
+       "tool_minus_this_f1_ci95_paired": [
+        0.0,
+        0.0
+       ]
+      },
+      "co_occurrence": {
+       "pairs_found": 88,
+       "pairs_logged": 74,
+       "pairs_both": 74,
+       "precision": {
+        "k": 74,
+        "n": 88,
+        "share": 0.8409,
+        "ci95": [
+         0.75,
+         0.903
+        ]
+       },
+       "recall": {
+        "k": 74,
+        "n": 74,
+        "share": 1.0,
+        "ci95": [
+         0.951,
+         1.0
+        ]
+       },
+       "f1": 0.9136,
+       "f1_ci95": [
+        0.875,
+        0.9565
+       ],
+       "tool_minus_this_f1_ci95_paired": [
+        0.0435,
+        0.125
+       ]
+      },
+      "name_mention": {
+       "pairs_found": 62,
+       "pairs_logged": 74,
+       "pairs_both": 59,
+       "precision": {
+        "k": 59,
+        "n": 62,
+        "share": 0.9516,
+        "ci95": [
+         0.867,
+         0.983
+        ]
+       },
+       "recall": {
+        "k": 59,
+        "n": 74,
+        "share": 0.7973,
+        "ci95": [
+         0.692,
+         0.873
+        ]
+       },
+       "f1": 0.8676,
+       "f1_ci95": [
+        0.7949,
+        0.9333
+       ],
+       "tool_minus_this_f1_ci95_paired": [
+        0.0667,
+        0.2051
+       ]
+      }
+     },
+     "decision_secondary": {
+      "best_baseline": "previous_speaker",
+      "tool_f1": 1.0,
+      "tool_f1_ci95": [
+       1.0,
+       1.0
+      ],
+      "best_baseline_f1": 1.0,
+      "best_baseline_f1_ci95": [
+       1.0,
+       1.0
+      ],
+      "relation": "intervals overlap",
+      "verdict": "fails"
+     }
+    },
+    "ChatDev": {
+     "units": 330,
+     "methods": {
+      "tool": {
+       "pairs_found": 3443,
+       "pairs_logged": 2644,
+       "pairs_both": 2086,
+       "precision": {
+        "k": 2086,
+        "n": 3443,
+        "share": 0.6059,
+        "ci95": [
+         0.589,
+         0.622
+        ]
+       },
+       "recall": {
+        "k": 2086,
+        "n": 2644,
+        "share": 0.789,
+        "ci95": [
+         0.773,
+         0.804
+        ]
+       },
+       "f1": 0.6854,
+       "f1_ci95": [
+        0.6784,
+        0.6928
+       ]
+      },
+      "previous_speaker": {
+       "pairs_found": 3587,
+       "pairs_logged": 2644,
+       "pairs_both": 2435,
+       "precision": {
+        "k": 2435,
+        "n": 3587,
+        "share": 0.6788,
+        "ci95": [
+         0.663,
+         0.694
+        ]
+       },
+       "recall": {
+        "k": 2435,
+        "n": 2644,
+        "share": 0.921,
+        "ci95": [
+         0.91,
+         0.931
+        ]
+       },
+       "f1": 0.7816,
+       "f1_ci95": [
+        0.7734,
+        0.79
+       ],
+       "tool_minus_this_f1_ci95_paired": [
+        -0.101,
+        -0.0911
+       ]
+      },
+      "co_occurrence": {
+       "pairs_found": 10896,
+       "pairs_logged": 2644,
+       "pairs_both": 2644,
+       "precision": {
+        "k": 2644,
+        "n": 10896,
+        "share": 0.2427,
+        "ci95": [
+         0.235,
+         0.251
+        ]
+       },
+       "recall": {
+        "k": 2644,
+        "n": 2644,
+        "share": 1.0,
+        "ci95": [
+         0.999,
+         1.0
+        ]
+       },
+       "f1": 0.3905,
+       "f1_ci95": [
+        0.3868,
+        0.3943
+       ],
+       "tool_minus_this_f1_ci95_paired": [
+        0.2881,
+        0.3021
+       ]
+      },
+      "name_mention": {
+       "pairs_found": 7154,
+       "pairs_logged": 2644,
+       "pairs_both": 2644,
+       "precision": {
+        "k": 2644,
+        "n": 7154,
+        "share": 0.3696,
+        "ci95": [
+         0.358,
+         0.381
+        ]
+       },
+       "recall": {
+        "k": 2644,
+        "n": 2644,
+        "share": 1.0,
+        "ci95": [
+         0.999,
+         1.0
+        ]
+       },
+       "f1": 0.5397,
+       "f1_ci95": [
+        0.5369,
+        0.5425
+       ],
+       "tool_minus_this_f1_ci95_paired": [
+        0.1396,
+        0.152
+       ]
+      }
+     },
+     "decision_secondary": {
+      "best_baseline": "previous_speaker",
+      "tool_f1": 0.6854,
+      "tool_f1_ci95": [
+       0.6784,
+       0.6928
+      ],
+      "best_baseline_f1": 0.7816,
+      "best_baseline_f1_ci95": [
+       0.7734,
+       0.79
+      ],
+      "relation": "baseline above, intervals apart",
+      "verdict": "fails"
+     }
+    },
+    "HyperAgent": {
+     "units": 28,
+     "methods": {
+      "tool": {
+       "pairs_found": 164,
+       "pairs_logged": 82,
+       "pairs_both": 82,
+       "precision": {
+        "k": 82,
+        "n": 164,
+        "share": 0.5,
+        "ci95": [
+         0.424,
+         0.576
+        ]
+       },
+       "recall": {
+        "k": 82,
+        "n": 82,
+        "share": 1.0,
+        "ci95": [
+         0.955,
+         1.0
+        ]
+       },
+       "f1": 0.6667,
+       "f1_ci95": [
+        0.6667,
+        0.6667
+       ]
+      },
+      "previous_speaker": {
+       "pairs_found": 164,
+       "pairs_logged": 82,
+       "pairs_both": 82,
+       "precision": {
+        "k": 82,
+        "n": 164,
+        "share": 0.5,
+        "ci95": [
+         0.424,
+         0.576
+        ]
+       },
+       "recall": {
+        "k": 82,
+        "n": 82,
+        "share": 1.0,
+        "ci95": [
+         0.955,
+         1.0
+        ]
+       },
+       "f1": 0.6667,
+       "f1_ci95": [
+        0.6667,
+        0.6667
+       ],
+       "tool_minus_this_f1_ci95_paired": [
+        0.0,
+        0.0
+       ]
+      },
+      "co_occurrence": {
+       "pairs_found": 324,
+       "pairs_logged": 82,
+       "pairs_both": 82,
+       "precision": {
+        "k": 82,
+        "n": 324,
+        "share": 0.2531,
+        "ci95": [
+         0.209,
+         0.303
+        ]
+       },
+       "recall": {
+        "k": 82,
+        "n": 82,
+        "share": 1.0,
+        "ci95": [
+         0.955,
+         1.0
+        ]
+       },
+       "f1": 0.4039,
+       "f1_ci95": [
+        0.4,
+        0.4104
+       ],
+       "tool_minus_this_f1_ci95_paired": [
+        0.2563,
+        0.2667
+       ]
+      },
+      "name_mention": {
+       "pairs_found": 89,
+       "pairs_logged": 82,
+       "pairs_both": 0,
+       "precision": {
+        "k": 0,
+        "n": 89,
+        "share": 0.0,
+        "ci95": [
+         0.0,
+         0.041
+        ]
+       },
+       "recall": {
+        "k": 0,
+        "n": 82,
+        "share": 0.0,
+        "ci95": [
+         0.0,
+         0.045
+        ]
+       },
+       "f1": 0.0,
+       "f1_ci95": [
+        0.0,
+        0.0
+       ],
+       "tool_minus_this_f1_ci95_paired": [
+        0.6667,
+        0.6667
+       ]
+      }
+     },
+     "decision_secondary": {
+      "best_baseline": "previous_speaker",
+      "tool_f1": 0.6667,
+      "tool_f1_ci95": [
+       0.6667,
+       0.6667
+      ],
+      "best_baseline_f1": 0.6667,
+      "best_baseline_f1_ci95": [
+       0.6667,
+       0.6667
+      ],
+      "relation": "intervals overlap",
+      "verdict": "fails"
+     }
+    }
+   },
+   "chatdev_ties_post_hoc": {
+    "what": "Post hoc, outside the rule: ChatDev's previous-speaker baseline when records that share a logged time (to the second) are not ordered, as the tool treats them",
+    "pairs_both": 1866,
+    "pairs_found": 3068,
+    "pairs_logged": 2644,
+    "precision": {
+     "k": 1866,
+     "n": 3068,
+     "share": 0.6082,
+     "ci95": [
+      0.591,
+      0.625
+     ]
+    },
+    "recall": {
+     "k": 1866,
+     "n": 2644,
+     "share": 0.7057,
+     "ci95": [
+      0.688,
+      0.723
+     ]
+    },
+    "f1": 0.6534
+   }
+  },
+  "moltbook": {
+   "units": 40,
+   "unit": "community",
+   "methods": {
+    "tool": {
+     "pairs_found": 38129,
+     "pairs_logged": 36930,
+     "pairs_both": 11574,
+     "precision": {
+      "k": 11574,
+      "n": 38129,
+      "share": 0.3035,
+      "ci95": [
+       0.299,
+       0.308
+      ]
+     },
+     "recall": {
+      "k": 11574,
+      "n": 36930,
+      "share": 0.3134,
+      "ci95": [
+       0.309,
+       0.318
+      ]
+     },
+     "f1": 0.3084,
+     "f1_ci95": [
+      0.2943,
+      0.4346
+     ]
+    },
+    "previous_speaker": {
+     "pairs_found": 38126,
+     "pairs_logged": 36930,
+     "pairs_both": 11572,
+     "precision": {
+      "k": 11572,
+      "n": 38126,
+      "share": 0.3035,
+      "ci95": [
+       0.299,
+       0.308
+      ]
+     },
+     "recall": {
+      "k": 11572,
+      "n": 36930,
+      "share": 0.3133,
+      "ci95": [
+       0.309,
+       0.318
+      ]
+     },
+     "f1": 0.3084,
+     "f1_ci95": [
+      0.2943,
+      0.4339
+     ],
+     "tool_minus_this_f1_ci95_paired": [
+      -0.0,
+      0.0008
+     ]
+    },
+    "co_occurrence": {
+     "pairs_found": 250402,
+     "pairs_logged": 36930,
+     "pairs_both": 36930,
+     "precision": {
+      "k": 36930,
+      "n": 250402,
+      "share": 0.1475,
+      "ci95": [
+       0.146,
+       0.149
+      ]
+     },
+     "recall": {
+      "k": 36930,
+      "n": 36930,
+      "share": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "f1": 0.2571,
+     "f1_ci95": [
+      0.2506,
+      0.3288
+     ],
+     "tool_minus_this_f1_ci95_paired": [
+      0.0436,
+      0.1049
+     ]
+    },
+    "name_mention": {
+     "pairs_found": 6823,
+     "pairs_logged": 36930,
+     "pairs_both": 5609,
+     "precision": {
+      "k": 5609,
+      "n": 6823,
+      "share": 0.8221,
+      "ci95": [
+       0.813,
+       0.831
+      ]
+     },
+     "recall": {
+      "k": 5609,
+      "n": 36930,
+      "share": 0.1519,
+      "ci95": [
+       0.148,
+       0.156
+      ]
+     },
+     "f1": 0.2564,
+     "f1_ci95": [
+      0.1676,
+      0.4094
+     ],
+     "tool_minus_this_f1_ci95_paired": [
+      -0.049,
+      0.2607
+     ]
+    }
+   },
+   "decision": {
+    "best_baseline": "previous_speaker",
+    "tool_f1": 0.3084,
+    "tool_f1_ci95": [
+     0.2943,
+     0.4346
+    ],
+    "best_baseline_f1": 0.3084,
+    "best_baseline_f1_ci95": [
+     0.2943,
+     0.4339
+    ],
+    "relation": "intervals overlap",
+    "verdict": "fails"
+   },
+   "tool_with_reply_fields_removed": {
+    "what": "The existing Moltbook score loads the reader's records, which carry the reply (to, parent). This check removes both before the tool runs, so the tool sees what the baselines see. Reported, not used by the rule.",
+    "pairs_found": 38129,
+    "pairs_logged": 36930,
+    "pairs_both": 11574,
+    "precision": {
+     "k": 11574,
+     "n": 38129,
+     "share": 0.3035,
+     "ci95": [
+      0.299,
+      0.308
+     ]
+    },
+    "recall": {
+     "k": 11574,
+     "n": 36930,
+     "share": 0.3134,
+     "ci95": [
+      0.309,
+      0.318
+     ]
+    },
+    "f1": 0.3084,
+    "same_as_scored": true
+   }
+  }
+ },
+ "code_changed_since_prereg": [
+  "agenttrace/pair_baselines.py"
+ ],
+ "changes_after_prereg": "after the first full run: caveats added to the summary text, a post-hoc ChatDev check (chatdev_ties) added to the results; the baselines, the scoring, the rule and the data are unchanged, and every number of the first run is reproduced",
+ "data_changed_since_prereg": [],
+ "tool_reproduces_saved_reports": {
+  "who_and_when": {
+   "saved": [
+    91,
+    237,
+    92
+   ],
+   "now": [
+    91,
+    237,
+    92
+   ],
+   "equal": true
+  },
+  "mast_data": {
+   "saved": [
+    2242,
+    3681,
+    2800
+   ],
+   "now": [
+    2242,
+    3681,
+    2800
+   ],
+   "equal": true
+  },
+  "moltbook": {
+   "saved": [
+    11574,
+    38129,
+    36930
+   ],
+   "now": [
+    11574,
+    38129,
+    36930
+   ],
+   "equal": true
+  }
+ },
+ "salt": {
+  "scored": false,
+  "messages": 267246,
+  "runs_with_messages": 2650,
+  "sender_receiver_pairs": {
+   "alice->bob": 133709,
+   "bob->alice": 133537
+  },
+  "runs_by_number_of_agents": {
+   "2": 2650
+  },
+  "why": "Every run has exactly two agents and every message goes from one to the other, so the logged pairs are always both directions between the two agents; co-occurrence recovers them all with nothing wrong, and no method can do better. Pair recovery is not a test on this dataset."
+ },
+ "seconds": 189.2
+}

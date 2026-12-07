@@ -1,6 +1,8 @@
 # AI investigator
 
-[Home](./) · [User guide](user-guide.md) · [How it works](how-it-works.md)
+> **Archived:** may describe an earlier version; see [docs/evidence.md](../evidence.md) for current numbers.
+
+[Home](../) · [User guide](user-guide.md) · [How it works](../how-it-works.md)
 
 The investigator answers questions about the loaded swarm using the tool's own analysis. It is optional: everything else works without it.
 

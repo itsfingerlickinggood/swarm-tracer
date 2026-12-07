@@ -1,6 +1,6 @@
 # How accurate is the tool?
 
-[Home](./) · [How it works](how-it-works.md) · [Limits](limitations.md) · [Command line](cli.md) · [API](api.md)
+[Home](./) · [How it works](how-it-works.md) · [Limits](limitations.md) · [Command line](reference.md#command-line) · [API](reference.md#http-api)
 
 Swarm Tracer's hard claims (who messaged whom, when each warning sign appeared, when an undated record happened, which tokens are one agent) can only be checked against a swarm whose truth is known. No real swarm comes with that, so we simulate swarms, keep the truth, load each one with the tool exactly as the app loads a file, and compare. This page gives the results as **ranges over seeds** (min – **median** – max), not one number, and adds the project's first **benign baseline**: swarms that never coordinate, where everything the tool flags is a false positive.
 

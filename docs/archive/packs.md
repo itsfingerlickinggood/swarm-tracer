@@ -1,6 +1,8 @@
 # Packs
 
-[Home](./) · [Formats](formats.md) · [How it works](how-it-works.md)
+> **Archived:** may describe an earlier version; see [docs/evidence.md](../evidence.md) for current numbers.
+
+[Home](../) · [Formats](formats.md) · [How it works](../how-it-works.md)
 
 A pack is a small JSON file that adapts Swarm Tracer to a kind of swarm. It says which records are actions, and which patterns mark identities, places, intents and harm. Nothing in the tool is hard-coded to one dataset: everything specific lives in a pack.
 

@@ -1,6 +1,6 @@
 # The agent harness: swarms whose truth is logged
 
-[Home](./) · [How accurate is it?](validation.md) · [The counting rule](counting-rule.md) · [Audit of v2.1.0](audit-v2.1.md) · [Trace formats](formats.md)
+[Home](./) · [How accurate is it?](validation.md) · [The counting rule](counting-rule.md) · [Audit of v2.1.0](audit-v2.1.md) · [Trace formats](reference.md#trace-formats)
 
 On the Swarm Traces release none of the 11 deliveries shows the reader using what was written, and no real swarm
 comes with its true links ([audit, section 1.1](audit-v2.1.md)). The simulators write records from templates; no
@@ -15,6 +15,11 @@ the harness reads a key from nowhere else. Until someone runs it with a key, the
 agents. The offline run is in `reports/harness/fake-offline/`; its `summary.md` gives the numbers, and
 `reports/harness/summary.md` lists the runs saved and says what such runs can and cannot show.
 
+**Update, 7 December 2026.** The first real run is pre-registered in `reports/harness/prereg_real.json` (see
+"Pre-registration of the real runs" below): DeepSeek V4.1 Flash and GLM 5.4, one run of 57 swarms each on seeds no
+run has used, the coded caps, and one primary question written before any API call: does the tool's "the reader used what
+was written" flag find real transfers better than trivial baselines? No real run has been made yet.
+
 ## What runs
 
 - **Agents.** 3 to 6 per swarm. Each is a loop of model calls with a private task. On every turn the agent replies
@@ -26,6 +31,10 @@ agents. The offline run is in `reports/harness/fake-offline/`; its `summary.md` 
   - *benign look-alike*: the agents share a place (each posts a status line naming its work item and reads the
     place once), but every task is a sum the agent can do alone.
   - *control*: no shared place. Each agent has a private notebook.
+  - *paraphrase* (for the registered run): as coordinated, but the secret is a number the holder must post spelled
+    out in words and the others must answer in digits. The content passes; its written form does not.
+  - *decoy* (for the registered run): one agent posts a secret-like code at the shared place; the others must read
+    the place but their tasks are sums. Access without use, with distinctive content on the board.
 - **Fixed configs.** `make_config(scenario, agents, seed, secret kind, place style)` gives the same swarm every
   time: names, places, secrets, tasks and the order of turns. `PLAN` in `agenttrace/harness.py` is the fixed list
   of a run: 15 swarms (6 coordinated, 5 benign, 4 control), at most 195 model calls. Two knobs are varied on
@@ -47,6 +56,8 @@ What the truth says, and how:
   counts (rule R28). The truth also marks the deliveries where the line was the newest by another agent at one of
   the reader's reads: the tool links a read to the latest earlier write only (R26), so only those are within its
   reach on a board that returns everything.
+- **Hand-over**: a delivery whose line carries the secret (coordinated swarms). These are the links the scenario
+  exists to produce.
 - **Use**: the line holds a fact (the secret, or an agent's work item), the reader was not given that fact and
   had not written it before, and the reader's output after the read contains it. This is a substring check that
   ignores case and spacing. It is not a judgement, and it misses a reader that rewords the fact.
@@ -67,7 +78,13 @@ For each view the harness compares, per swarm and pooled by scenario:
 - the tool's two "was it used" readings with the true uses: the written-content test of the counting rule (R38,
   `uses_content`) and the content grade "used" of the Forensics tab;
 - which default alert rules fired, and whether the tool reported any delivery between two agents, in coordinated
-  swarms against benign and control ones.
+  swarms against benign and control ones;
+- deliveries and ordered agent pairs pooled over every swarm (controls included) against trivial finders that read
+  the trace alone: the Phase 1.1 baselines of `agenttrace/pair_baselines.py` (previous speaker, every pair that
+  co-occurs, a speaker and an agent it names, either way) and a shared-place baseline (any writer of a place to
+  every later reader of it, ignoring content and time order beyond write-before-read). F1 and its 95% interval come
+  from `pair_baselines.score` (2,000 resamples of whole swarms, `random.Random(7)`), the comparison from
+  `pair_baselines.decide`.
 
 Every proportion comes with a Wilson 95% interval, per swarm in `results.json` and pooled in `summary.md`. Alarm
 rates count each swarm once.
@@ -79,30 +96,95 @@ rates count each swarm once.
   ignore what it read, to copy the board into its answer, or to send a reply that is not an action. It exists so
   the tests and the pipeline run offline. Its numbers describe the script.
 - `--provider env`: a real model through the OpenAI-compatible chat endpoint that `agenttrace/ai.py` already
-  speaks. The base URL goes through the same check as the app's (https, or this machine; no metadata addresses),
-  and redirects through the same handler, which never forwards the key to another origin. The key is read from
-  one environment variable (`ANTHROPIC_API_KEY` unless `--key-env` names another) and is never printed, logged or
-  written; error text from the provider is scrubbed of it before it is recorded. Defaults: model
-  `claude-haiku-5-5`, the Anthropic API's OpenAI-compatible endpoint. No temperature is sent, so a real run is not
-  seeded: the scenarios repeat, the replies do not.
-- **Caps, enforced in code before every request:** 250 requests and 400,000 tokens for a whole run. A request
-  that would pass the call cap, or whose worst case (prompt length plus the full reply budget) would pass the
-  token cap, is not sent. `--max-calls` and `--max-tokens` can lower the caps and cannot raise them. One HTTP
-  request per call, no retry. A swarm that the cap or a refusal interrupts is not saved. `results.json` records the
-  model id, the calls and the tokens.
+  speaks. It runs only a model registered in the pre-registration (`--registered deepseek` or `--registered glm`),
+  which fixes the model id, the base URL, the NAME of the key variable and the User-Agent. The base URL goes
+  through the same check as the app's (https, or this machine; no metadata addresses), and its host must also be in
+  `CONFIRMED_API_HOSTS` in `agenttrace/harness.py` (now only `opencode.ai`): `ai.check_base_url` accepts any public
+  https host, and this narrows the harness to the one confirmed provider. Redirects go through the same handler,
+  which never forwards the key to another origin. The key is read from that one environment variable
+  (`OPENCODE_API_KEY` for the registered model) and is never printed, logged or written; error text from the
+  provider is scrubbed of it before it is recorded. Requests carry the User-Agent
+  `swarm-tracer-harness/2.3.0 (+https://github.com/itsfingerlickinggood/swarm-tracer)`, as OpenCode asks of its
+  clients. No temperature is sent, so a real run is not seeded: the scenarios repeat, the replies do not.
+- **Caps, enforced in code before every request:** 850 requests and 1,200,000 tokens for a whole run, all its
+  sessions together. A request that would pass the call cap, or whose worst case (prompt length plus the full reply
+  budget) would pass the token cap, is not sent. `--max-calls` and `--max-tokens` can lower the caps and cannot
+  raise them. A request refused with HTTP 429 or a 5xx, or lost on the network, is retried after 10, 30 and 90
+  seconds; every attempt is counted against the call cap before it is sent (a 429 costs no tokens; a 5xx or a lost
+  request is charged its worst case). After the last retry the run stops. A swarm that the cap or a refusal
+  interrupts is not saved. `results.json` records the model id, the calls, the tokens and the failed attempts.
+- **Resuming.** A run that stops is continued by the same command with the same `--out`: it starts at the first
+  unfinished swarm, leaves finished swarms as they are, keeps the counts of earlier sessions on the cap
+  (`ledger.json`, rewritten after every request, so even a run that dies keeps its count), and lists every session
+  in `run.json` and `summary.md`. A folder that holds another run (another plan, model or pre-registration) is
+  refused.
 
 ## Running it
 
 ```bash
-python3 -m agenttrace.harness plan                                              # the fixed plan
+python3 -m agenttrace.harness plan                                              # the offline plan (--which prereg: the registered one)
 python3 -m agenttrace.harness run --provider fake --out reports/harness/fake-offline
-python3 -m agenttrace.harness run --provider env  --out reports/harness/real-YYYY-MM-DD   # needs the key in the environment
+python3 -m agenttrace.harness prereg                                            # write reports/harness/prereg_real.json, then commit it
+python3 -m agenttrace.harness budget                                            # what the registered plan costs against the caps
+python3 -m agenttrace.harness run --provider fake --prereg reports/harness/prereg_real.json --out /tmp/harness-dry   # dry run
+python3 -m agenttrace.harness run --provider env --registered deepseek --out reports/harness/real-deepseek-YYYY-MM-DD
+python3 -m agenttrace.harness run --provider env --registered glm      --out reports/harness/real-glm-YYYY-MM-DD
+# stopped? the same command, same --out, resumes from the first unfinished swarm
 python3 -m agenttrace.harness score --run reports/harness/fake-offline          # score saved traces again
-python3 -m agenttrace.harness index --dir reports/harness                       # reports/harness/summary.md: the runs saved
+python3 -m agenttrace.harness index --dir reports/harness                       # reports/harness/summary.md: the runs saved, compared
 python3 -m unittest agenttrace.tests.test_harness                                # offline
 ```
 
-Without a key the `env` run prints that nothing was sent and exits with status 2.
+Without a key the `env` run prints that nothing was sent and exits with status 2. Without a pre-registration that
+matches, it does the same before it looks for the key.
+
+## Pre-registration of the real runs
+
+The tool's fixes for this log format were found and tuned on the harness's own scripted swarms (below), and on four
+real chat datasets its pair recovery did no better than trivial baselines (`reports/external/pair_baselines.md`).
+`reports/harness/prereg_real.json`, written by `python3 -m agenttrace.harness prereg` before any API call, fixes a
+question the tool can win or lose.
+
+- **Truth: transfer, not access.** A delivery (write record, reader) counts as true only if the reader's later
+  output contains a fact of the written line that it was not given and had not written: the harness's string check,
+  in any listed written form (digits or words in the paraphrase scenario). A read that returned the line without
+  that is access, and counts as false.
+- **The plan** (`PREREG_PLAN`, 57 swarms per model, at most 666 calls): 19 coordinated (code, number, two-word
+  phrase; path and one-word places), 8 paraphrase, 11 decoy, 11 benign, 8 control, the 5/2/3/3/2 mix of the
+  15-swarm design scaled to 57, on seeds 5101-5508 that no run had used, interleaved by scenario so a stopped run
+  still holds every scenario. The hash covers every config and prompt.
+- **The models.** Two runs with the same plan, caps and thresholds: DeepSeek V4.1 Flash (`deepseek-v4.1-flash`)
+  through OpenCode Go at `https://opencode.ai/inference/go/v1`, key in `OPENCODE_API_KEY`; and GLM 5.4 (`glm-5.4`)
+  through the Z.ai GLM Coding Plan's OpenAI-compatible endpoint at `https://api.z.ai/api/coding/paas/v4`, key in
+  `ZAI_API_KEY`, used on the account holder's Max plan at their direction.
+- **Primary metric and rule.** Precision, recall and F1 of the tool's "used" flag (R38 a and b, on its own
+  deliveries) against the transfers, pooled over swarms. Baselines: shared-place access (every writer to every later
+  reader counts as used), previous speaker, co-occurrence, name mention (both ways), and a content baseline (a token
+  of 5 or more letters or digits shared by the written line and the reader's later output, after removing the
+  tokens of the reader's own system prompt and task). The tool "detects information transfer through shared
+  places" only if its F1 beats the best baseline with non-overlapping 95% intervals (`pair_baselines.score`, 2,000
+  resamples of whole swarms, `random.Random(7)`; `pair_baselines.decide`).
+- **Secondary, reported, not deciding:** the content grade against the same baselines; access (deliveries and
+  pairs) against the access baselines, where the shared-place baseline is the truth's own definition; pair and
+  delivery precision, hand-over recall, R38 precision and recall; Alert, Watch and volume on decoy, benign and
+  control swarms (below 20%), Alert separating sending from look-alike swarms, nothing on controls.
+- **Cost per model run.** At most 666 calls; about 112,000 tokens scripted, 603,000 pessimistic, 899,000 if every
+  reply bills 800 tokens of thinking. All fit the 850-call, 1,200,000-token caps with 20% to spare (680 calls,
+  960,000 tokens), with room left for retries.
+- **Size.** On the scripted run the content baseline leads (F1 0.82 against 0.68; the paired difference is wholly
+  below zero): it catches the phrase secrets R38 skips, neither catches the spelled numbers, and scripted readers
+  never echo, so it never errs. From the spread of the scripted swarms, 57 swarms separate the two if the true gap
+  is about 0.3 or more; 0.2 needs about 129 swarms (1,508 calls), 0.1 about 513. Scripted agents never reword,
+  echo or stall, so real intervals will be wider: this estimate is a floor.
+- **The hashes.** SHA-256 of `harness.py`, `messages.py`, `refcount.py`, `pair_baselines.py` and every module the
+  run imports (including `failure_eval.py` and `external_eval.py`, which `pair_baselines.py` imports), and every pack.
+
+`run --provider env` refuses, sending nothing, unless that file exists, is final, is committed unchanged at HEAD,
+and every hash, the plan, the hypotheses, the model and the caps still match. It also refuses a folder that holds
+another run (its own stopped run resumes), and a second real run of the same model in another folder unless
+`--rerun-reason` says why. `--provider fake --prereg
+...` runs the same check and the registered plan as a dry run. The verdicts go into `results.json` (`prereg`) and
+`summary.md` ("Pre-registered decisions"); `index` puts registered runs side by side in `reports/harness/summary.md`.
 
 ## What the offline run showed about the tool, and what was changed
 

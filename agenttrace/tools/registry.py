@@ -264,7 +264,7 @@ def render(reg):
     <nav>
       <a class="brand" href="./">{BRAND}Swarm Tracer</a>
       <a href="getting-started.html">Get started</a>
-      <a href="formats.html">Formats</a>
+      <a href="reference.html#trace-formats">Formats</a>
       <a href="validation.html">Accuracy</a>
       <a href="dataset-licensing.html">Licensing notes</a>
       <a href="https://github.com/itsfingerlickinggood/swarm-tracer">GitHub</a>

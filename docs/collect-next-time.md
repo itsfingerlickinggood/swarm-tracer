@@ -1,5 +1,7 @@
 # What to collect next time
 
+> **Archived:** may describe an earlier version; see [docs/evidence.md](evidence.md) for current numbers.
+
 Each gap in the What's missing tab leaves a range open for the tool's headline answers. This page lists, in priority order, the log field or practice that would close each gap, how big the effect is, and what it costs a lab in plain words.
 
 The sizes come from the **Gap sensitivity** section of the Forensics tab (`agenttrace/sensitivity.py`, endpoint `/api/x/sensitivity`). The in-app list (Forensics, What to collect next time) recomputes them for whatever dataset is loaded.

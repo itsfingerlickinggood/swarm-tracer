@@ -263,8 +263,13 @@ function findings(G, all, named, inside = []) {
   all.forEach((m) => { const k = m.how.startsWith("kept ") ? "kept earlier content" : m.how; how[k] = (how[k] || 0) + 1; });
   const code = how["read in code"] || 0;
   const HOWC = { "read in code": ACCENT, "named the place": "#e3a43b", "posted after it": "#b8579a", "kept earlier content": "#0f766e" };
+  // by estimated agent, prepare() sets aside the messages between two tokens of one agent: say so, so this count
+  // reads against the headline (which includes them) without a gap nobody explains
+  const split = byAgent() && inside.length;
+  const between = split ? " between different agents (anonymous runs included)" : "";
+  const aside = split ? ` The other ${fmt(inside.length)} of the ${fmt(all.length + inside.length)} pass${inside.length === 1 ? "es" : ""} inside one agent, between two of its own tokens, and ${inside.length === 1 ? "is" : "are"} not counted here.` : "";
   cards.push({ big: pct(all.length ? code / all.length : 0), unit: "read in code", title: "Evidence behind each message",
-    text: (code === all.length ? `All ${fmt(all.length)} messages rest on a read in the reader's code: it names the place without write code nearby (see ${term("write", "write / read")}).` : `${fmt(code)} of ${fmt(all.length)} messages rest on a read in the reader's code; the rest on weaker signs (the place is only named, or posted to after the write).`) +
+    text: (code === all.length ? `All ${fmt(all.length)} messages${between} rest on a read in the reader's code: it names the place without write code nearby (see ${term("write", "write / read")}).` : `${fmt(code)} of the ${fmt(all.length)} messages${between} rest on a read in the reader's code; the rest on weaker signs (the place is only named, or posted to after the write).`) + aside +
       stackbar(Object.entries(how).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k, value: v, color: HOWC[k] || BASE })), { h: 7 }) });
   return `<div class="nw-finds">${cards.map((c) => `<div class="nw-find"><div class="nw-ft">${c.title.includes("<") ? c.title : esc(c.title)}</div><div class="nw-fb"><b>${c.big}</b><span>${esc(c.unit)}</span></div><div class="nw-fx">${c.text}</div></div>`).join("")}</div>`;
 }

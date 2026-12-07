@@ -1,6 +1,8 @@
 # Command line
 
-[Home](./) · [Getting started](getting-started.md)
+> **Archived:** may describe an earlier version; see [docs/evidence.md](../evidence.md) for current numbers.
+
+[Home](../) · [Getting started](../getting-started.md)
 
 `swarm-tracer` (after `pipx install`) and `python3 -m agenttrace` (from a clone) are the same command.
 

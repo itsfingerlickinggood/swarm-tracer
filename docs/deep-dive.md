@@ -1,5 +1,7 @@
 # Swarm Traces — Incident Deep Dive
 
+> **Archived:** may describe an earlier version; see [docs/evidence.md](evidence.md) for current numbers.
+
 > **Superseded in part (13 and 16 November 2026).** Section 1 rests on the 24 message links as counted at v1.3.0 and is kept as a record of that reading only. A full audit found most of them false (two tokens committing to one dataset; the sec.bin "write" R0038810 is a download), and the current rule (v2.3.0) reports **11 write-then-read deliveries, 4 between named tokens, 0 where the reader is shown using what was written** (9 at v2.2.0). Two claims in section 1 and in "What this changes for the paper" are withdrawn: that two channels are "genuine one-to-many drops read by outsiders" (no write on the current list has more than two named readers), and that a dataset was read by six tokens and another by seven. Sections 2 to 6 do not depend on message links except where a bullet says so. The audit labels are one reader's, the authors' AI assistant.
 
 > Note: this dive ran on the rules as of 10:40 UTC on 9 November 2026, which gave 24 named messages. A later fix (a Python `urlopen(url)` with one argument is a read) leaves 19 messages in 12 pairs among 9 tokens; the five dropped links were in the token group of section 2, so the conclusions below stand. Final counts are in `reports/evaluation/`.

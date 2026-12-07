@@ -61,7 +61,7 @@ footer a{color:#cfdbe8}
       <a href="demo/">Demo</a>
       <a href="investigations/">Investigations</a>
       <a href="getting-started.html">Get started</a>
-      <a href="user-guide.html">Guide</a>
+      <a href="reference.html#the-app">Guide</a>
       <a href="how-it-works.html">How it works</a>
       <a href="datasets.html">Datasets</a>
       <a href="assets/Swarm_Tracer_report.pdf">Report (PDF)</a>
@@ -156,7 +156,7 @@ footer a{color:#cfdbe8}
     <div>
       <h2>Any swarm, not one dataset</h2>
       <p>Swarm Tracer reads JSONL, JSON, CSV and plain-text logs, folders of linked files, and the trace formats of common agent frameworks: OpenTelemetry GenAI spans, LangSmith, Langfuse, AutoGen, CrewAI, the OpenAI Agents SDK and MCP tool calls. Messages agents logged to each other count directly; contact through shared places is inferred as a write then a later read, labelled with what it rests on. That shows the content was there to read, not that the reader used it.</p>
-      <p>A small JSON <a href="packs.html">pack</a> adapts it to a new kind of swarm, and the pack builder proposes one from a sample. It was tested on two very different swarms: code payloads from the Hugging Face incident, and agents using public wikis as a back channel.</p>
+      <p>A small JSON <a href="reference.html#packs">pack</a> adapts it to a new kind of swarm, and the pack builder proposes one from a sample. It was tested on two very different swarms: code payloads from the Hugging Face incident, and agents using public wikis as a back channel.</p>
     </div>
     <img src="assets/app_network.jpg" alt="Who talked to whom: the graph of every write-then-read delivery between named tokens">
   </div>
@@ -190,18 +190,18 @@ swarm-tracer serve --input my-swarm.jsonl
     <h2>Documentation</h2>
     <ul class="docs">
       <li><a href="getting-started.html"><b>Getting started</b><span>Install, load a trace, a first investigation</span></a></li>
-      <li><a href="user-guide.html"><b>User guide</b><span>Every tab, the Inspector, case file, live mode</span></a></li>
-      <li><a href="formats.html"><b>Trace formats</b><span>Files, folders and framework traces it reads</span></a></li>
-      <li><a href="packs.html"><b>Packs</b><span>Adapting the tool to a new swarm</span></a></li>
+      <li><a href="reference.html#the-app"><b>User guide</b><span>Every tab, the Inspector, case file, live mode</span></a></li>
+      <li><a href="reference.html#trace-formats"><b>Trace formats</b><span>Files, folders and framework traces it reads</span></a></li>
+      <li><a href="reference.html#packs"><b>Packs</b><span>Adapting the tool to a new swarm</span></a></li>
       <li><a href="how-it-works.html"><b>How it works</b><span>Dating, identities, messages, signals, replay</span></a></li>
-      <li><a href="ai-investigator.html"><b>AI investigator</b><span>Providers, checked answers, privacy</span></a></li>
-      <li><a href="cli.html"><b>Command line</b><span>serve, evaluate, demo, ground truth, replay</span></a></li>
-      <li><a href="api.html"><b>HTTP API</b><span>Every endpoint the app uses</span></a></li>
+      <li><a href="reference.html#ai-investigator"><b>AI investigator</b><span>Providers, checked answers, privacy</span></a></li>
+      <li><a href="reference.html#command-line"><b>Command line</b><span>serve, evaluate, demo, ground truth, replay</span></a></li>
+      <li><a href="reference.html#http-api"><b>HTTP API</b><span>Every endpoint the app uses</span></a></li>
       <li><a href="datasets.html"><b>Datasets</b><span>Sources, reuse terms, what the tool can conclude</span></a></li>
       <li><a href="investigations/"><b>Investigations</b><span>Written cases where every claim opens its records</span></a></li>
       <li><a href="demo/"><b>Hosted demo</b><span>The app in your browser on a simulated swarm</span></a></li>
       <li><a href="validation.html"><b>How accurate is it?</b><span>Scored on simulated swarms with known answers</span></a></li>
-      <li><a href="forensics.html"><b>Forensics</b><span>Trace, credentials, C2, evolution, stages, exports</span></a></li>
+      <li><a href="reference.html#forensics"><b>Forensics</b><span>Trace, credentials, C2, evolution, stages, exports</span></a></li>
       <li><a href="early-warning.html"><b>Early warning</b><span>The four main alarms, the failed forward test, false alarms</span></a></li>
       <li><a href="harness.html"><b>Agent harness</b><span>Swarms with logged truth; offline scripted run only</span></a></li>
       <li><a href="counting-rule.html"><b>The counting rule</b><span>What a write-then-read delivery is, statement by statement</span></a></li>

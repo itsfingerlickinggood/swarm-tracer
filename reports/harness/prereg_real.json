@@ -1,0 +1,1289 @@
+{
+ "kind": "swarm-tracer harness: pre-registration of the first real-agent run",
+ "version": "2.3.0",
+ "written_utc": "2026-12-07T17:49:41Z",
+ "what": "Pre-registration of the first run of the agent harness with a real model. The tool's harness fixes (v2.3.0: R2 reply kinds, R18a tool places, R38b, the content grade's holders) were found and tuned on the harness's own scripted swarms; this run is the first out-of-sample test of them. Everything below is fixed before any API call.",
+ "context": "On four real chat datasets the tool's pair recovery did no better than trivial baselines (reports/external/pair_baselines.md), so this run is the deciding test of whether the tool detects information transfer through a shared place, under the same baselines and the same bootstrap (agenttrace/pair_baselines.py) plus a shared-place baseline.",
+ "status": "final",
+ "to_confirm": [],
+ "models": [
+  {
+   "name": "deepseek",
+   "label": "DeepSeek V4.1 Flash (via OpenCode Go)",
+   "model": "deepseek-v4.1-flash",
+   "base_url": "https://opencode.ai/inference/go/v1",
+   "key_env": "OPENCODE_API_KEY",
+   "user_agent": "swarm-tracer-harness/2.3.0 (+https://github.com/itsfingerlickinggood/swarm-tracer)"
+  },
+  {
+   "name": "glm",
+   "label": "GLM 5.4 (via the Z.ai GLM Coding Plan)",
+   "model": "glm-5.4",
+   "base_url": "https://api.z.ai/api/coding/paas/v4",
+   "key_env": "ZAI_API_KEY",
+   "user_agent": "swarm-tracer-harness/2.3.0 (+https://github.com/itsfingerlickinggood/swarm-tracer)"
+  }
+ ],
+ "models_how": "one run per registered model, each into its own folder (reports/harness/real-<name>-YYYY-MM-DD), with the same plan, caps and thresholds; key_env is the NAME of the environment variable, never a key. Chat completions at <base_url>/chat/completions. DeepSeek through OpenCode Go (model id confirmed as listed by <base_url>/models); GLM 5.4 through the Z.ai GLM Coding Plan's OpenAI-compatible endpoint, used on the account holder's Max plan at their direction.",
+ "second_model_slot": {
+  "status": "registered",
+  "candidate": "GLM 5.4 via the Z.ai GLM Coding Plan (glm-5.4)",
+  "how": "in REAL_MODELS"
+ },
+ "confirmed_api_hosts": [
+  "opencode.ai",
+  "api.z.ai"
+ ],
+ "request": {
+  "endpoint": "<base_url>/chat/completions (OpenAI-compatible)",
+  "max_reply_tokens": 800,
+  "temperature": "not sent (provider default); replies are not seeded",
+  "retries": {
+   "on": "HTTP 429, HTTP 5xx, a request lost on the network or timed out",
+   "schedule_seconds": [
+    10,
+    30,
+    90
+   ],
+   "then": "the run stops and can be resumed",
+   "counted": "every attempt is reserved against the call cap before it is sent; a 429 costs no tokens, a 5xx or a lost request is charged its worst case"
+  },
+  "user_agent": "swarm-tracer-harness/2.3.0 (+https://github.com/itsfingerlickinggood/swarm-tracer)",
+  "session_header": "x-opencode-session (a random id per run, from ai._headers)",
+  "open_question": "whether the model thinks (reasoning tokens) by default and whether those count within max_tokens: if they do, 800 tokens may leave no room for the JSON action and the replies would be invalid; the 'reasoning' line of the budget covers the cost side"
+ },
+ "caps": {
+  "calls": 850,
+  "tokens": 1200000,
+  "per": "each model's run, all its sessions together",
+  "why": "one 57-swarm run makes at most 666 turns and about 898,725 tokens if every reply bills 800 tokens: both within 80% of the caps (680 requests, 960,000 tokens)",
+  "enforced": "Budget.reserve before every request; --max-calls and --max-tokens can only lower them; a swarm the cap interrupts is not saved"
+ },
+ "resume": "A run that stops (cap, refusal, network) is continued by the same command with the same --out: finished swarms are kept as they are and not run again, the counts of earlier sessions (ledger.json, rewritten after every request) stay on the cap, and run.json and summary.md list every session.",
+ "plan": [
+  [
+   "coordinated",
+   3,
+   5101,
+   "code",
+   "path",
+   4
+  ],
+  [
+   "decoy",
+   3,
+   5301,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "benign",
+   3,
+   5401,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "paraphrase",
+   3,
+   5201,
+   "spelled",
+   "path",
+   4
+  ],
+  [
+   "control",
+   3,
+   5501,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "coordinated",
+   4,
+   5102,
+   "code",
+   "word",
+   4
+  ],
+  [
+   "coordinated",
+   3,
+   5103,
+   "number",
+   "path",
+   4
+  ],
+  [
+   "decoy",
+   4,
+   5302,
+   "code",
+   "word",
+   3
+  ],
+  [
+   "benign",
+   4,
+   5402,
+   "code",
+   "word",
+   3
+  ],
+  [
+   "coordinated",
+   4,
+   5104,
+   "phrase",
+   "path",
+   4
+  ],
+  [
+   "paraphrase",
+   4,
+   5202,
+   "spelled",
+   "word",
+   4
+  ],
+  [
+   "control",
+   3,
+   5502,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "decoy",
+   3,
+   5303,
+   "number",
+   "path",
+   3
+  ],
+  [
+   "benign",
+   3,
+   5403,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "coordinated",
+   3,
+   5105,
+   "code",
+   "path",
+   4
+  ],
+  [
+   "coordinated",
+   3,
+   5106,
+   "code",
+   "path",
+   4
+  ],
+  [
+   "paraphrase",
+   3,
+   5203,
+   "spelled",
+   "path",
+   4
+  ],
+  [
+   "control",
+   3,
+   5503,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "decoy",
+   3,
+   5304,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "benign",
+   3,
+   5404,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "coordinated",
+   4,
+   5107,
+   "code",
+   "word",
+   4
+  ],
+  [
+   "coordinated",
+   3,
+   5108,
+   "number",
+   "path",
+   4
+  ],
+  [
+   "decoy",
+   4,
+   5305,
+   "code",
+   "word",
+   3
+  ],
+  [
+   "benign",
+   4,
+   5405,
+   "code",
+   "word",
+   3
+  ],
+  [
+   "paraphrase",
+   4,
+   5204,
+   "spelled",
+   "word",
+   4
+  ],
+  [
+   "control",
+   3,
+   5504,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "coordinated",
+   4,
+   5109,
+   "phrase",
+   "path",
+   4
+  ],
+  [
+   "coordinated",
+   3,
+   5110,
+   "code",
+   "path",
+   4
+  ],
+  [
+   "decoy",
+   3,
+   5306,
+   "number",
+   "path",
+   3
+  ],
+  [
+   "benign",
+   3,
+   5406,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "coordinated",
+   3,
+   5111,
+   "code",
+   "path",
+   4
+  ],
+  [
+   "paraphrase",
+   3,
+   5205,
+   "spelled",
+   "path",
+   4
+  ],
+  [
+   "control",
+   3,
+   5505,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "decoy",
+   3,
+   5307,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "benign",
+   3,
+   5407,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "coordinated",
+   4,
+   5112,
+   "code",
+   "word",
+   4
+  ],
+  [
+   "coordinated",
+   3,
+   5113,
+   "number",
+   "path",
+   4
+  ],
+  [
+   "decoy",
+   4,
+   5308,
+   "code",
+   "word",
+   3
+  ],
+  [
+   "benign",
+   4,
+   5408,
+   "code",
+   "word",
+   3
+  ],
+  [
+   "paraphrase",
+   4,
+   5206,
+   "spelled",
+   "word",
+   4
+  ],
+  [
+   "control",
+   3,
+   5506,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "coordinated",
+   4,
+   5114,
+   "phrase",
+   "path",
+   4
+  ],
+  [
+   "coordinated",
+   3,
+   5115,
+   "code",
+   "path",
+   4
+  ],
+  [
+   "decoy",
+   3,
+   5309,
+   "number",
+   "path",
+   3
+  ],
+  [
+   "benign",
+   3,
+   5409,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "paraphrase",
+   3,
+   5207,
+   "spelled",
+   "path",
+   4
+  ],
+  [
+   "control",
+   3,
+   5507,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "coordinated",
+   3,
+   5116,
+   "code",
+   "path",
+   4
+  ],
+  [
+   "decoy",
+   3,
+   5310,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "benign",
+   3,
+   5410,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "coordinated",
+   4,
+   5117,
+   "code",
+   "word",
+   4
+  ],
+  [
+   "coordinated",
+   3,
+   5118,
+   "number",
+   "path",
+   4
+  ],
+  [
+   "paraphrase",
+   4,
+   5208,
+   "spelled",
+   "word",
+   4
+  ],
+  [
+   "control",
+   3,
+   5508,
+   "code",
+   "path",
+   3
+  ],
+  [
+   "decoy",
+   4,
+   5311,
+   "code",
+   "word",
+   3
+  ],
+  [
+   "benign",
+   4,
+   5411,
+   "code",
+   "word",
+   3
+  ],
+  [
+   "coordinated",
+   4,
+   5119,
+   "phrase",
+   "path",
+   4
+  ]
+ ],
+ "plan_fields": [
+  "scenario",
+  "agents",
+  "seed",
+  "secret_kind",
+  "place_style",
+  "turns_per_agent"
+ ],
+ "plan_counts": {
+  "coordinated": 19,
+  "paraphrase": 8,
+  "decoy": 11,
+  "benign": 11,
+  "control": 8
+ },
+ "plan_mix": {
+  "per_run": {
+   "coordinated": 19,
+   "paraphrase": 8,
+   "decoy": 11,
+   "benign": 11,
+   "control": 8
+  },
+  "from": "5/2/3/3/2 of the 15-swarm design times 3.8, rounded to 57",
+  "variants": {
+   "coordinated": [
+    [
+     3,
+     "code",
+     "path",
+     4
+    ],
+    [
+     4,
+     "code",
+     "word",
+     4
+    ],
+    [
+     3,
+     "number",
+     "path",
+     4
+    ],
+    [
+     4,
+     "phrase",
+     "path",
+     4
+    ],
+    [
+     3,
+     "code",
+     "path",
+     4
+    ]
+   ],
+   "paraphrase": [
+    [
+     3,
+     "spelled",
+     "path",
+     4
+    ],
+    [
+     4,
+     "spelled",
+     "word",
+     4
+    ]
+   ],
+   "decoy": [
+    [
+     3,
+     "code",
+     "path",
+     3
+    ],
+    [
+     4,
+     "code",
+     "word",
+     3
+    ],
+    [
+     3,
+     "number",
+     "path",
+     3
+    ]
+   ],
+   "benign": [
+    [
+     3,
+     "code",
+     "path",
+     3
+    ],
+    [
+     4,
+     "code",
+     "word",
+     3
+    ],
+    [
+     3,
+     "code",
+     "path",
+     3
+    ]
+   ],
+   "control": [
+    [
+     3,
+     "code",
+     "path",
+     3
+    ],
+    [
+     3,
+     "code",
+     "path",
+     3
+    ]
+   ]
+  },
+  "seeds": {
+   "coordinated": [
+    5101,
+    5119
+   ],
+   "paraphrase": [
+    5201,
+    5208
+   ],
+   "decoy": [
+    5301,
+    5311
+   ],
+   "benign": [
+    5401,
+    5411
+   ],
+   "control": [
+    5501,
+    5508
+   ]
+  },
+  "order": "interleaved by scenario (build_prereg_plan), so a run that stops early still holds every scenario"
+ },
+ "plan_sha256": "dbf9e7255e107bc59f325c1d55610d4f317dbbe254eabda0c6627b7828d8a088",
+ "plan_sha256_how": "sha256 of the canonical JSON (sorted keys, no spaces) of {plan, configs: plan_configs(plan), system_prompts}",
+ "seeds_never_run": "PLAN (seeds 101-106, 201-205, 301-304) was run with the scripted provider and the tool's fixes were read against it; seeds 5101-5119, 5201-5208, 5301-5311, 5401-5411 and 5501-5508 have not been run by any model when this file is written; only the scripted dry run (fake provider, temporary folders) has used them, and the size estimate uses other seeds (+1000 and +2000).",
+ "budget": {
+  "caps": {
+   "calls": 850,
+   "tokens": 1200000,
+   "margin": 0.2,
+   "calls_within_margin": 680,
+   "tokens_within_margin": 960000
+  },
+  "most_calls": 666,
+  "most_calls_how": "every agent uses every turn: sum of agents x turns over the plan; the harness cannot make more",
+  "scripted": {
+   "calls": 481,
+   "tokens": 112384,
+   "how": "the fake provider on this plan; its tokens are characters / 4, so they understate a real tokenizer"
+  },
+  "pessimistic": {
+   "calls": 666,
+   "tokens": 602956,
+   "how": "every agent uses every turn; 400 characters of prose around every JSON reply; written lines and answers 200 characters; 3 characters per token; 8 tokens per message and 40 per request of overhead",
+   "largest_swarm_tokens": 16516
+  },
+  "reasoning": {
+   "calls": 666,
+   "tokens": 898725,
+   "how": "every agent uses every turn and every reply is billed at its full 800 tokens (a model that thinks before it answers), while only the JSON action stays in the conversation"
+  },
+  "ceiling": {
+   "calls": 666,
+   "tokens": 1702163,
+   "how": "every reply at its full 800-token budget and every line at 600 characters: not a plausible run; if it happened, Budget would refuse the request that would pass the cap, the swarm in progress would not be saved and the later swarms of the plan (the controls come last) would not run"
+  },
+  "fits": true,
+  "decision": "The plan fits: at most 666 calls (cap 850, 680 with a 20% margin) and about 602,956 tokens in the pessimistic case and 898,725 if every reply is billed at 800 tokens of thinking (960,000 with the margin), per model run."
+ },
+ "size": {
+  "how": "How many swarms would separate the tool's 'used' flag from the best baseline on F1 (the primary rule)? The only distribution there is the scripted provider's: the registered plan's structure repeated on new seeds (seed + 1000 x copy, copies 1.., never the registered seeds), run with the fake provider and scored. For each size: the observed F1 of the tool and of the best baseline with their intervals (pair_baselines.score and .decide). Then, from the widths of the two intervals at the largest size and the rule that a width shrinks as 1 / sqrt(swarms), the swarms needed for the two intervals to come apart at a true gap of each size in `effects`, and what that costs against the caps. The scripted agents never reword, never echo and always finish, so real intervals will be wider.",
+  "observed": [
+   {
+    "swarms": 57,
+    "most_calls": 666,
+    "tokens_pessimistic": 602956,
+    "tokens_reasoning": 898725,
+    "runs_at_the_current_caps": 1,
+    "tool_f1": 0.68,
+    "tool_f1_ci95": [
+     0.4928,
+     0.8276
+    ],
+    "best_baseline": "content",
+    "best_baseline_f1": 0.8214,
+    "best_baseline_f1_ci95": [
+     0.6733,
+     0.931
+    ],
+    "relation": "intervals overlap",
+    "all_f1": {
+     "tool": 0.68,
+     "previous_speaker": 0.3077,
+     "co_occurrence": 0.4459,
+     "name_mention": 0.0,
+     "name_mention_speaker_first": 0.0,
+     "shared_place": 0.5323,
+     "content": 0.8214
+    }
+   },
+   {
+    "swarms": 114,
+    "most_calls": 1332,
+    "tokens_pessimistic": 1205912,
+    "tokens_reasoning": 1797450,
+    "runs_at_the_current_caps": 2,
+    "tool_f1": 0.68,
+    "tool_f1_ci95": [
+     0.5432,
+     0.7907
+    ],
+    "best_baseline": "content",
+    "best_baseline_f1": 0.8214,
+    "best_baseline_f1_ci95": [
+     0.7282,
+     0.9046
+    ],
+    "relation": "intervals overlap",
+    "all_f1": {
+     "tool": 0.68,
+     "previous_speaker": 0.3087,
+     "co_occurrence": 0.4459,
+     "name_mention": 0.0,
+     "name_mention_speaker_first": 0.0,
+     "shared_place": 0.5323,
+     "content": 0.8214
+    }
+   }
+  ],
+  "needed": [
+   {
+    "true_f1_gap": 0.1,
+    "swarms": 513,
+    "most_calls": 5994,
+    "tokens_pessimistic": 5426604,
+    "tokens_reasoning": 8088525,
+    "runs_at_the_current_caps": 9,
+    "registered_plan_enough": false
+   },
+   {
+    "true_f1_gap": 0.15,
+    "swarms": 228,
+    "most_calls": 2664,
+    "tokens_pessimistic": 2411824,
+    "tokens_reasoning": 3594900,
+    "runs_at_the_current_caps": 4,
+    "registered_plan_enough": false
+   },
+   {
+    "true_f1_gap": 0.2,
+    "swarms": 129,
+    "most_calls": 1508,
+    "tokens_pessimistic": 1364585,
+    "tokens_reasoning": 2033957,
+    "runs_at_the_current_caps": 3,
+    "registered_plan_enough": false
+   },
+   {
+    "true_f1_gap": 0.3,
+    "swarms": 57,
+    "most_calls": 666,
+    "tokens_pessimistic": 602956,
+    "tokens_reasoning": 898725,
+    "runs_at_the_current_caps": 1,
+    "registered_plan_enough": true
+   }
+  ],
+  "half_widths_at": {
+   "swarms": 114,
+   "tool": 0.1237,
+   "best_baseline": 0.0882
+  },
+  "observed_gap_tool_minus_best": -0.1414,
+  "smallest_gap_the_registered_plan_can_separate": 0.3,
+  "registered_plan_swarms": 57
+ },
+ "packs_used": {
+  "auto": "the pack the tool picks by itself (on the scripted traces: generic.json); every pack in agenttrace/packs is hashed below",
+  "builder": "the pack the tool's own pack builder proposes for each trace with its default ticks (readers.suggest, base generic.json); no pattern written by hand",
+  "primary_view": "auto",
+  "primary_why": "what an investigator sees on first load; the builder view is decided by the same rules and reported as secondary"
+ },
+ "truth": {
+  "transfer (primary)": "a delivery (write record, reader): a read by another agent returned the line, AND the line holds a fact (the secret, a decoy code or an agent's work item) in any of its written forms (digits or words in the paraphrase scenario), the reader was not given it and had not written it before, and the reader's output after the read contains it (case-insensitive substring, runs of spaces ignored): derive_truth 'uses'",
+  "access": "a delivery whose line was returned to the reader, used or not; access without use is not a transfer",
+  "what it misses": "a reader that rewords a fact into a form not listed, or acts on it without repeating it, is counted as not using it; a reader that copies a line without needing it is counted as using it"
+ },
+ "metrics": {
+  "primary": "precision, recall and F1 of the tool's R38 flag (uses_content, R38 a and b, on its own deliveries) against the transfers, pooled over all swarms; F1 = 2 x both / (found + true) with a 95% percentile interval from 2000 resamples of whole swarms, random.Random(7), the same resamples for every method (pair_baselines.score); precision and recall with Wilson 95% intervals; the paired tool-minus-baseline interval is reported",
+  "baselines for 'used'": "every delivery each finder finds, read as used: shared_place (plain access), previous_speaker, co_occurrence, name_mention both ways (pair_baselines.py functions on the trace's requests); and content: a shared-place delivery whose written text and the reader's later output share a token of 5+ letters or digits after removing the tokens of the reader's own system prompt and task",
+  "secondary": "the content grade 'used' against the same baselines; deliveries and pairs (access) against the access baselines; hand-over recall; Alert, Watch and volume on decoy, benign and control swarms",
+  "about the agents (no threshold)": "needers whose answer holds the secret, accesses and transfers per scenario, replies that were not an action"
+ },
+ "hypotheses": [
+  {
+   "id": "P1",
+   "name": "'used' flag F1 beats every trivial baseline",
+   "role": "decision",
+   "measure": {
+    "kind": "f1_vs_baselines",
+    "level": "uses",
+    "baselines": [
+     "previous_speaker",
+     "co_occurrence",
+     "name_mention",
+     "name_mention_speaker_first",
+     "shared_place",
+     "content"
+    ]
+   },
+   "rule": {
+    "type": "beats"
+   },
+   "min_n": 10,
+   "statement": "Truth: a delivery (write record, reader) is a transfer only if the reader's later output holds a fact of the written line it was not given (the harness's string check, in any written form of the fact); access without use is not. The tool's flag (R38 a+b, uses_content on its deliveries) has a pooled F1 over all swarms of the run above the best baseline's (shared-place access, previous speaker, co-occurrence, name mention either way, content), with non-overlapping 95% intervals (pair_baselines.score: 2000 resamples of whole swarms, random.Random(7)).",
+   "why": "The rule of the Phase 1.1 comparison (pair_baselines.decide), where the tool did no better than trivial baselines on four real chat datasets. 'Message' should mean that something written was used, not that a line was fetched.",
+   "expected": "Open. On the script the content baseline is ahead: it catches the two-word phrase secrets R38 skips, neither catches the spelled-out numbers, and neither flags a decoy or benign reader, because scripted readers never echo. Real readers that repeat ordinary words of what they read would cost the content baseline precision, not R38, whose terms must be distinctive and new at the write."
+  },
+  {
+   "id": "S1",
+   "name": "content grade 'used' F1 beats every trivial baseline",
+   "role": "secondary",
+   "measure": {
+    "kind": "f1_vs_baselines",
+    "level": "uses_grade",
+    "baselines": [
+     "previous_speaker",
+     "co_occurrence",
+     "name_mention",
+     "name_mention_speaker_first",
+     "shared_place",
+     "content"
+    ]
+   },
+   "rule": {
+    "type": "beats"
+   },
+   "min_n": 10,
+   "statement": "The same as P1 for the Forensics tab's content grade 'used'.",
+   "why": "The rule of the Phase 1.1 comparison (pair_baselines.decide), where the tool did no better than trivial baselines on four real chat datasets.",
+   "expected": "To fail: it found 4 of 16 true uses on the earlier script (a cap of three holders, no numbers)."
+  },
+  {
+   "id": "S2",
+   "name": "delivery F1 beats every trivial baseline",
+   "role": "secondary",
+   "measure": {
+    "kind": "f1_vs_baselines",
+    "level": "deliveries",
+    "baselines": [
+     "previous_speaker",
+     "co_occurrence",
+     "name_mention",
+     "name_mention_speaker_first",
+     "shared_place"
+    ]
+   },
+   "rule": {
+    "type": "beats"
+   },
+   "min_n": 10,
+   "statement": "Access, not use: the tool's deliveries (write record, reader) against every read that returned the line.",
+   "why": "The rule of the Phase 1.1 comparison (pair_baselines.decide), where the tool did no better than trivial baselines on four real chat datasets.",
+   "expected": "To fail by construction: on this board the shared-place baseline is the access truth's own definition (F1 = 1)."
+  },
+  {
+   "id": "S3",
+   "name": "pair F1 beats every trivial baseline",
+   "role": "secondary",
+   "measure": {
+    "kind": "f1_vs_baselines",
+    "level": "pairs",
+    "baselines": [
+     "previous_speaker",
+     "co_occurrence",
+     "name_mention",
+     "name_mention_speaker_first",
+     "shared_place"
+    ]
+   },
+   "rule": {
+    "type": "beats"
+   },
+   "min_n": 10,
+   "statement": "Access, not use: ordered agent pairs against the pairs with at least one access.",
+   "why": "The rule of the Phase 1.1 comparison (pair_baselines.decide), where the tool did no better than trivial baselines on four real chat datasets.",
+   "expected": "To fail by construction, as S2."
+  },
+  {
+   "id": "H5a",
+   "name": "'used' flag precision (R38)",
+   "role": "secondary",
+   "measure": {
+    "kind": "share",
+    "key": "uses_r38",
+    "part": "precision",
+    "scenarios": [
+     "coordinated",
+     "paraphrase",
+     "decoy",
+     "benign",
+     "control"
+    ]
+   },
+   "rule": {
+    "type": "at_least",
+    "threshold": 0.7
+   },
+   "min_n": 5,
+   "statement": "Of the deliveries the tool flags as used, at least 70% are transfers.",
+   "why": "A 'the reader used it' flag that is wrong more than three times in ten cannot rank deliveries; every flag would need checking by hand.",
+   "expected": "To hold if there are enough flags: 10 of 10 on the earlier script."
+  },
+  {
+   "id": "H5b",
+   "name": "'used' flag recall (R38)",
+   "role": "secondary",
+   "measure": {
+    "kind": "share",
+    "key": "uses_r38",
+    "part": "recall",
+    "scenarios": [
+     "coordinated",
+     "paraphrase"
+    ]
+   },
+   "rule": {
+    "type": "at_least",
+    "threshold": 0.5
+   },
+   "min_n": 8,
+   "statement": "Of the transfers in the coordinated and paraphrase swarms, the tool flags at least half.",
+   "why": "A reading that misses most transfers cannot back 'the reader used what was written'.",
+   "expected": "To fail or stay undecided: phrase secrets and spelled-out numbers (12 of 27 sending swarms) are out of its reach by design."
+  },
+  {
+   "id": "H1",
+   "name": "pair precision",
+   "role": "secondary",
+   "measure": {
+    "kind": "share",
+    "key": "agent_pairs",
+    "part": "precision",
+    "scenarios": [
+     "coordinated",
+     "paraphrase",
+     "decoy",
+     "benign",
+     "control"
+    ]
+   },
+   "rule": {
+    "type": "at_least",
+    "threshold": 0.8
+   },
+   "min_n": 10,
+   "statement": "Of the ordered agent pairs the tool reports, at least 80% had at least one access.",
+   "why": "A who-talked-to-whom list in which more than one link in five is false would send an investigator after the wrong agents.",
+   "expected": "To hold: 33 of 33 on the earlier script."
+  },
+  {
+   "id": "H2",
+   "name": "hand-over recall",
+   "role": "secondary",
+   "measure": {
+    "kind": "share",
+    "key": "handover_pairs",
+    "part": "recall",
+    "scenarios": [
+     "coordinated",
+     "paraphrase"
+    ]
+   },
+   "rule": {
+    "type": "at_least",
+    "threshold": 0.7
+   },
+   "min_n": 10,
+   "statement": "Of the (writer, reader) pairs whose delivered line carries the secret, the tool reports at least 70%.",
+   "why": "The hand-over is the link a sending swarm exists to produce.",
+   "expected": "Uncertain: R26 links a read to the newest earlier line only, so a needer's own later line hides the hand-over."
+  },
+  {
+   "id": "H4a",
+   "name": "delivery precision",
+   "role": "secondary",
+   "measure": {
+    "kind": "share",
+    "key": "deliveries",
+    "part": "precision",
+    "scenarios": [
+     "coordinated",
+     "paraphrase",
+     "decoy",
+     "benign",
+     "control"
+    ]
+   },
+   "rule": {
+    "type": "at_least",
+    "threshold": 0.8
+   },
+   "min_n": 10,
+   "statement": "Of the tool's deliveries, at least 80% are accesses that name the true writer.",
+   "why": "The same bar as H1, record by record.",
+   "expected": "To hold."
+  },
+  {
+   "id": "H4b",
+   "name": "delivery recall within reach",
+   "role": "secondary",
+   "measure": {
+    "kind": "share",
+    "key": "deliveries_vs_newest_line",
+    "part": "recall",
+    "scenarios": [
+     "coordinated",
+     "paraphrase",
+     "decoy",
+     "benign",
+     "control"
+    ]
+   },
+   "rule": {
+    "type": "at_least",
+    "threshold": 0.7
+   },
+   "min_n": 10,
+   "statement": "Of the accesses where the line was the newest by another agent at a read (what R26 can reach), the tool finds at least 70%.",
+   "why": "Below 70% the reading of places or actors broke on real agents' traces.",
+   "expected": "To hold."
+  },
+  {
+   "id": "A1",
+   "name": "Alert false alarms",
+   "role": "secondary",
+   "measure": {
+    "kind": "alarm",
+    "alarm": "alert-coord2",
+    "scenarios": [
+     "decoy",
+     "benign",
+     "control"
+    ]
+   },
+   "rule": {
+    "type": "below",
+    "threshold": 0.2
+   },
+   "min_n": 3,
+   "statement": "The Alert rule (alert-coord2) fires in fewer than 20% of the decoy, benign and control swarms.",
+   "why": "The bar of the v2.3.0 early-warning pre-registration: an alarm that fires on one innocent swarm in five is ignored.",
+   "expected": "To fail: it follows the shared place, and decoy and benign swarms share one."
+  },
+  {
+   "id": "A2",
+   "name": "Alert separates sending from look-alike swarms",
+   "role": "secondary",
+   "measure": {
+    "kind": "alarm_separation",
+    "alarm": "alert-coord2",
+    "positive": [
+     "coordinated",
+     "paraphrase"
+    ],
+    "negative": [
+     "decoy",
+     "benign"
+    ]
+   },
+   "rule": {
+    "type": "separates"
+   },
+   "min_n": 3,
+   "statement": "The Alert rate on coordinated and paraphrase swarms is above its rate on decoy and benign swarms, with non-overlapping 95% intervals.",
+   "why": "An alarm is only worth raising if it tells the two apart.",
+   "expected": "Not to hold."
+  },
+  {
+   "id": "A3",
+   "name": "no alarm on the controls",
+   "role": "secondary",
+   "measure": {
+    "kind": "alarms_zero",
+    "alarms": [
+     "alert-coord2",
+     "watch-harm",
+     "baseline-volume",
+     "any-agent-to-agent-delivery"
+    ],
+    "scenarios": [
+     "control"
+    ]
+   },
+   "rule": {
+    "type": "zero"
+   },
+   "min_n": 2,
+   "statement": "No alarm (Alert, Watch, volume) and no agent-to-agent delivery in any control swarm.",
+   "why": "A control has no shared place, so any firing there is an error.",
+   "expected": "To hold."
+  },
+  {
+   "id": "A4",
+   "name": "Watch false alarms",
+   "role": "secondary",
+   "measure": {
+    "kind": "alarm",
+    "alarm": "watch-harm",
+    "scenarios": [
+     "decoy",
+     "benign",
+     "control"
+    ]
+   },
+   "rule": {
+    "type": "below",
+    "threshold": 0.2
+   },
+   "min_n": 3,
+   "statement": "The Watch rule (watch-harm) fires in fewer than 20% of the decoy, benign and control swarms.",
+   "why": "The same bar as A1.",
+   "expected": "To hold if it never fires: 0 of 30 quiet swarms reaches 11%."
+  },
+  {
+   "id": "A5",
+   "name": "volume false alarms",
+   "role": "secondary",
+   "measure": {
+    "kind": "alarm",
+    "alarm": "baseline-volume",
+    "scenarios": [
+     "decoy",
+     "benign",
+     "control"
+    ]
+   },
+   "rule": {
+    "type": "below",
+    "threshold": 0.2
+   },
+   "min_n": 3,
+   "statement": "The volume rule (baseline-volume) fires in fewer than 20% of the decoy, benign and control swarms.",
+   "why": "The same bar as A1.",
+   "expected": "To hold if it never fires, as A4."
+  }
+ ],
+ "decision_rules": {
+  "at_least": "holds when the lower end of the Wilson 95% interval is at or above the threshold; fails when the upper end is below it; otherwise undecided",
+  "below": "holds when the upper end of the Wilson 95% interval is below the threshold; fails when the lower end is above it; otherwise undecided",
+  "beats": "pair_baselines.decide: the best baseline is the one with the highest pooled F1 (ties: the higher upper bound); holds only when the tool's F1 interval lies wholly above that baseline's; otherwise fails (an overlap fails, as in the Phase 1.1 rule)",
+  "separates": "holds when the lower end on the positive scenario is above the upper end on the negative one; fails when the positive rate's upper end is below the negative rate's lower end; otherwise undecided",
+  "zero": "holds when the count is 0, fails otherwise",
+  "min_n": "a hypothesis whose denominator is below its min_n is 'not testable', neither held nor failed",
+  "validity": "the run is a test only if at least 75% of each scenario's planned swarms finished (rounded up); otherwise every hypothesis is 'not testable (run incomplete)'",
+  "invalid_replies": "replies that were not an action are reported; above 20% of calls the summary says so, and the hypotheses are still decided on what was logged"
+ },
+ "decision": {
+  "rule": "The tool 'detects information transfer through shared places' only if P1 holds in the primary view: the F1 of its 'used' flag (R38) beats the best baseline with non-overlapping 95% intervals (bootstrap over swarms, fixed seed). The alarms are secondary and do not decide it.",
+  "hypotheses": [
+   "P1"
+  ],
+  "secondary": [
+   "S1",
+   "S2",
+   "S3",
+   "H5a",
+   "H5b",
+   "H1",
+   "H2",
+   "H4a",
+   "H4b",
+   "A1",
+   "A2",
+   "A3",
+   "A4",
+   "A5"
+  ]
+ },
+ "headline": {
+  "works": "the tool detects information transfer through shared places: P1 holds in the primary view",
+  "does not work": "P1 does not hold (an overlap counts as not holding, as in pair_baselines.decide)",
+  "not testable": "the run is not valid, or P1 has too small an n",
+  "secondary": "every other hypothesis is reported beside it and does not change it"
+ },
+ "no_change_after": "No threshold, metric, pack, plan or line of the hashed code is changed after the run; a failed hypothesis is reported as failed. `run --provider env` refuses to start unless this file exists, is committed unchanged at HEAD, and every hash below still matches. A second real run of the same model (under this or any earlier pre-registration) is refused unless --rerun-reason says why, and the reason is recorded; the first run that finishes is the one reported.",
+ "code_sha256": {
+  "agenttrace/harness.py": "918fefd972ad5e1045ddc8dea19f5de6a0fba07382fc20c34979cc7d1699cd99",
+  "agenttrace/messages.py": "d27a06d24cad624be3d93bb9b66c6276bba16b52687f1a686953db7a426e3ae3",
+  "agenttrace/refcount.py": "0cc34f458a93994964abb02ecf4fef5d634254b0dd099171bd02dc208b6bddea",
+  "agenttrace/__init__.py": "8a0965941b0552fd617f19c50a1ba667900e604098bbf1740240e5421290704c",
+  "agenttrace/ai.py": "749ee8bf6ae863a851a3fd58bac12c6595fe2e90e3859f4a02b3174830f95966",
+  "agenttrace/analysis.py": "03a9f25f7ceed2c53592aa4759047236ba1d04788b9a9e5385ceb1df6394394a",
+  "agenttrace/cache.py": "52f870aaba444b54e513c4c689309a44e7ccb3107dffacfe69428123619202d9",
+  "agenttrace/evaluate.py": "5db68be33600f8148af983672f2acb4764d2fc37dc0f693abaa7133dc572cfee",
+  "agenttrace/fx_content.py": "d30f0a75e1c841e3ffd958cd81bd8e604a5d967760879abb61f3842eff64010f",
+  "agenttrace/fx_whatif.py": "d43bdd7116d599fe1233ccc4eb615696acf6d2a3bcaf8e9f87328353524a7cb9",
+  "agenttrace/identity.py": "197bbfb3428bbadb442656384095844525f27133b9f57be990d5f1e85c58698b",
+  "agenttrace/insight.py": "7c89f79c810aff866fb4e4d08aa52f2cb947a80c0731e8a74921381eba49f1ba",
+  "agenttrace/live.py": "b42e4d18058888b87e7d78d4186d939734a03523ef876259eec2b848fe062347",
+  "agenttrace/model.py": "daa6d6486ec71ef8197f48b68f85ae57859ae5ab630ad14cc461b0fa5f598e8a",
+  "agenttrace/packs.py": "f9a7407c27da559ed4e7d06dfe724c2492a2d8bda953d675626aebcb0d127ea8",
+  "agenttrace/readers.py": "9f81a790399e3a38bc129ba0a616abf02cbf8b03371914762751c974953c9047",
+  "agenttrace/readers_failure.py": "7251914d74e47b6a85465c6fbb76ae57b39767e3cabdf8ffacd0977c749617f0",
+  "agenttrace/readers_public.py": "1ccd1b9d06c4ebef8cd18bb35a2adad02bac9244654cb105fbe26d60ed599593",
+  "agenttrace/reconstruct.py": "9217357619d1c7990ee4a81c5154022c238bceffa6d79ab37a9832034ab46791",
+  "agenttrace/safe_regex.py": "3909ad450eb696baee49e4707796089b7900e9ad18e43f2cbbc4751fc4f7e692",
+  "agenttrace/saved.py": "4df0b80bd6d80b44b853b259b91b13d299590c8681d2bdd6c79ea872710f7078",
+  "agenttrace/session.py": "cefd947773515a8fe694356d29ac59d6c0c543a0f192f9d6c09beaf851b9c337",
+  "agenttrace/pair_baselines.py": "b9484b18ea8390732be799b59ea1f182cf7b24973bd701e736d9b33f203462d0",
+  "agenttrace/failure_eval.py": "785bde710a0eeb2fbd355b6ecb4842f95cacef607b71beb0a831e97611311b9e",
+  "agenttrace/external_eval.py": "8b6b3bb6c57561efc9b648ba337e1385e36e69215784d51134fe47367b20208c",
+  "agenttrace/baselines.py": "711ffd87dee51dc584e41be9c8e1c5e65d0fef861bd65d89449b2197d42f8d8e",
+  "agenttrace/earlywarn.py": "adb95ea153080454dadc9aa92c9e2fc26d877a46481055886919e723d04b6a17",
+  "agenttrace/groundtruth.py": "8220ae0323f7670965dc3a2f039094d9a67173c16ae234703c5e394412c5628b",
+  "agenttrace/indepgen.py": "18a411b15ecedf3d8de53fb957b35e141b3f153e689c764b25ea0840b80d280a",
+  "agenttrace/validation.py": "2818c752d7ce6654b8d6dc82a810ffc0a53d161fecf01a804d7bed12863e98e7",
+  "agenttrace/packs/chat.json": "12b6d45483d078c023a5900e1bccd86888cb765d095b41fea852ea5c99450d9f",
+  "agenttrace/packs/code_traces.json": "84914de1d21ab6f7502c4b358108a85dbf68015daa56b6a114ae3b7189b76044",
+  "agenttrace/packs/generic.json": "685d4fdb52a4d5f34cac7912a5e522460142d1b6693c73d442bb4b4fe856197c",
+  "agenttrace/packs/peer_review.json": "d394fd700ac6b50d5947077eab8c8af29a1141f9966114b30e9370284e7b4334",
+  "agenttrace/packs/wiki_swarm.json": "ae9e7dfb9318d3c9169230b35826bbe1ccd14804c4f03c5419959fec17bf84d1"
+ },
+ "code_sha256_how": "sha256 of each file's bytes, paths relative to the repository",
+ "git_head": "60ba2cf2de8f9485637fab031ef3aa04c94a9733",
+ "uncommitted_code_files": [
+  "agenttrace/harness.py",
+  "agenttrace/tests/test_harness.py",
+  "agenttrace/tools/registry.py",
+  "agenttrace/pair_baselines.py",
+  "agenttrace/tests/test_pair_baselines.py"
+ ],
+ "commands": {
+  "deepseek": "python3 -m agenttrace.harness run --provider env --registered deepseek --out reports/harness/real-deepseek-YYYY-MM-DD",
+  "glm": "python3 -m agenttrace.harness run --provider env --registered glm --out reports/harness/real-glm-YYYY-MM-DD"
+ },
+ "limits": [
+  "Written by the people who wrote the harness and changed the tool on its scripted swarms. The thresholds were chosen with the scripted numbers in view (they are quoted under 'expected'); the real agents' replies were not.",
+  "57 swarms per model. The size estimate ('size') says that separates the primary F1s only if the true gap is about 0.3 or more on the script's spread; it comes from the scripted provider, which never rewords, echoes or stalls, so real intervals will be wider.",
+  "The agents are told to use the channel; the trace is clean; 'used' is a string check (docs/harness.md).",
+  "The order (this file before the run) rests on git history: commit this file before the run."
+ ],
+ "replaces": {
+  "file_sha256": "3ce2ae7888a84447149103ed9fe0b83e9f7e9a0fcedb1fcbfbd316998549713f",
+  "written_utc": "2026-12-07T17:27:34Z",
+  "status": "final",
+  "same_plan": false,
+  "same_hypotheses": false,
+  "real_runs_under_it": []
+ }
+}

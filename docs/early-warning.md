@@ -1,6 +1,6 @@
 # Could the coordination have been flagged early?
 
-[Home](./) · [How accurate is the tool?](validation.md) · [Limits](limitations.md) · [Command line](cli.md)
+[Home](./) · [How accurate is the tool?](validation.md) · [Limits](limitations.md) · [Command line](reference.md#command-line)
 
 Since v2.3.0 the main early-warning feature is **four simple alarms**: the first new host after 12 hours, the first secrets-search action, a distinct-actor alarm and a volume alarm. The signs of shared control (a shared place, a carried token, messages, groups, shared programs) are kept as **context: who shares control**, shown with their measured numbers and labelled as not an early warning. In the app: the **Early flag** tab, and **Forensics → Early warning** (Main alarms, Frozen signs, Forward test, False alarms, Cost curve, Online mode).
 

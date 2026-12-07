@@ -1,6 +1,8 @@
 # Forensics
 
-[Home](./) · [User guide](user-guide.md) · [How it works](how-it-works.md) · [How accurate is it?](validation.md)
+> **Archived:** may describe an earlier version; see [docs/evidence.md](../evidence.md) for current numbers.
+
+[Home](../) · [User guide](user-guide.md) · [How it works](../how-it-works.md) · [How accurate is it?](../validation.md)
 
 The **Forensics** tab holds the deeper analyses, grouped in a side menu. Every section works on any trace; each one says what its numbers rest on. Open any section by link: `#tab=forensics&fx=<id>`.
 
@@ -32,4 +34,4 @@ The **Forensics** tab holds the deeper analyses, grouped in a side menu. Every s
 | **Reference comparison** (`reference`) | Measure the loaded swarm against a reference (a benign simulated swarm by default, or any library dataset) and flag what deviates. |
 | **Chain of custody** (`custody`) | SHA-256 of every input file (checked against a shipped `SHA256SUMS` when present), a hash of the record ids, the pack and its hash, the tool version and load time. Every export carries this block. |
 | **Exports** (`exports`) | Timeline CSV, a Timesketch-compatible CSV, a STIX 2.1 bundle (tokens as pseudonymous identities, places as indicators, signs as sightings with kill-chain stages) and the alert rules as detections. |
-| **How accurate is the tool?** (`validation`) | The scores from simulated swarms with known answers: see [validation](validation.md). |
+| **How accurate is the tool?** (`validation`) | The scores from simulated swarms with known answers: see [validation](../validation.md). |

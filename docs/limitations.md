@@ -1,6 +1,8 @@
 # Limits and dual use
 
-[Home](./) · [How it works](how-it-works.md)
+[Home](./) · [Getting started](getting-started.md) · [How it works](how-it-works.md) · [Evidence](evidence.md) · [Reference](reference.md)
+
+What the tool cannot see, what has not been tested, and who it could help. The measured numbers are on [evidence.md](evidence.md); the full list of corrections and weak points, with numbers, is [known-issues.md](known-issues.md); the history of corrections is in the repository's `CHANGELOG.md`.
 
 ## What an investigator would still miss
 
@@ -21,9 +23,27 @@ The **What's missing** tab measures these for each dataset. In general:
 - **Hindsight.** On simulated benign swarms (no coordination) some signs still fire, mainly the pack counting every dataset commit as harm and one agent's two tokens looking like two actors (program reuse from shared boilerplate did, until it was fixed): see [How accurate is the tool?](validation.md). Simulated swarms are ours, so these are estimates, not field false-positive rates.
 - **No real agents under test.** The [agent harness](harness.md) has been run only with a scripted stand-in for the model.
 
+## Not tested yet
+
+- **The agent harness with a real model.** Every number in [harness.md](harness.md) is about a scripted stand-in.
+- **The four main alarms on a second real incident.** One incident chose them; no other is available.
+- **The CI workflow on GitHub**, and its Python 3.12 half anywhere.
+- **The AI investigator against a real model.** Every path is tested against stand-in providers.
+- **Framework readers** (OpenTelemetry, LangSmith, Langfuse, AutoGen, CrewAI, OpenAI Agents SDK, MCP) are tested on samples written to match each format, not on real exports.
+- **A second human labeller** for the audit labels. The labelling kit (`python3 -m agenttrace.tools.labelkit export`) is ready; nobody has used it.
+
+## Open problems in the product
+
+- **Large swarms draw slowly.** On thousands of actors the network graph is dense and some charts cap what they draw (they say so).
+- **A pack can hold a slow regular expression.** A load-time test limits backtracking, but a badly written pattern can still slow the server.
+- **The click test has no clean full run on the Swarm Traces release**; it passes on the demo swarm. Three failures from an interrupted run were not re-run.
+- **The second implementation of the counting rule agrees with the first, but not independently**: both were written by the same team from the same rule ([integrity](integrity.md)).
+- **The top bar overflows on very narrow windows.** The app is built for desktop widths; the investigations and dataset pages fit phones.
+- **Path refusals on macOS** mention "a link" for temporary folders under `/var`, which is confusing.
+
 ## Dual use
 
-The tool is for defenders and investigators reconstructing an incident, and for builders of monitors deciding which agents' activity to read together. Its limits are also a list of what this kind of forensics cannot see: a swarm that avoided shared places, rotated identities often, or used channels no pack describes would leave fewer signals. We describe these gaps only at the level of the public incident reports, and the project contains no exploit code, credentials or trace data. It reads logs; it does not act on any system.
+The tool is for defenders and investigators reconstructing an incident, and for builders of monitors deciding which agents' activity to read together. Its limits are also a list of what this kind of forensics cannot see: a swarm that avoided shared places, rotated identities often, or used channels no pack describes would leave fewer signals. We describe these gaps only at the level of the public incident reports, and the project contains no exploit code, credentials or trace data. It reads logs; it does not act on any system. We do not test evasion.
 
 ## Data handling
 

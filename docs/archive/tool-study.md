@@ -1,5 +1,7 @@
 # Study notes: five tools we installed and tried
 
+> **Archived:** may describe an earlier version; see [docs/evidence.md](../evidence.md) for current numbers.
+
 Written before removal, so what we learned about each tool is kept. Each entry says what the tool does, what it needs, and what we saw when we ran it on the Swarm Traces release.
 
 ## Docent (Transluce)
