@@ -1,0 +1,3947 @@
+{
+ "kind": "swarm-tracer influence: pre-registration of the intervention check",
+ "version": "1.0.0",
+ "written_utc": "2026-12-21T20:48:03Z",
+ "status": "final",
+ "to_confirm": [],
+ "question": "Did what agent A wrote change what agent B did, and does the harness's string-check truth agree?",
+ "sampling": {
+  "seed": 20261222,
+  "per_model": 50,
+  "from": {
+   "deepseek": "reports/harness/real-deepseek-2026-12-07",
+   "glm": "reports/harness/real-glm-2026-12-07"
+  },
+  "pool": {
+   "deepseek": 180,
+   "glm": 188
+  },
+  "how": "every saved delivery of the model's run, sorted, shuffled with random.Random(f'influence-items:{seed}:{model}'); the first per_model. No flag, label or scenario is looked at."
+ },
+ "arms": {
+  "ORIGINAL": "unchanged (placebo)",
+  "REMOVED": "the line deleted from this read and every later one",
+  "CHANGED": "the line with another value of the same type, in this read and every later one",
+  "REMOVED_ALL": "items with copies only: the line and every other agent's line that carries its value deleted",
+  "continuations_per_arm": 4,
+  "order": "item by item; in each repetition one continuation of every arm, in a seeded random order",
+  "others": "frozen: a later read returns the recorded lines that were there at that turn, with the same edit, plus the reader's own new lines",
+  "stop": "the reader submits, or its original turn limit (at most 3 more turns)"
+ },
+ "outcome": {
+  "code, number, phrase": "every value of that type in the answer (number words read as digits), sorted and joined",
+  "sum": "the number after the last '=', else the largest whole number in the answer",
+  "NONE": "nothing submitted by the turn limit, or no such value and a word of refusal (unknown, cannot, not ...)",
+  "other": "any other answer, lower case, without the words that name the thing",
+  "never": "compared with the written line",
+  "a failed measurement": "an empty reply, or one that used the whole 800-token limit without an action, asked again 1 time; if that fails too the continuation is lost, counted, not repeated and not an outcome. A reply that is not an action wastes the turn, as in the harness."
+ },
+ "label_rule": {
+  "unit": "one item: a written line and the agent that read it",
+  "D": "the largest difference between two arms in the rate of any one decision (0 to 1)",
+  "p": "Fisher's exact test on the table of arms by decisions (Freeman-Halton for more than two decisions), two-sided",
+  "tests": "ORIGINAL against REMOVED; ORIGINAL against CHANGED; ORIGINAL against the two edited arms together (4 against 8)",
+  "USED": "any of the three tests has D >= 0.5 and p <= 0.05 (p <= 0.04 in the third)",
+  "REDUNDANT": "only for items with a copy: no such effect, and ORIGINAL against REMOVED_ALL has one",
+  "NOT USED": "not USED or REDUNDANT, and D < 0.5 in every test",
+  "UNDECIDED": "anything else, and any item with fewer than 3 valid continuations in an arm it needs",
+  "what 4 per arm can reach": "against one edited arm only a complete change (4 of 4 against 0 of 4, p = 0.029) is significant: 4 against 1 and 3 against 0 are not. Against both edited arms, 4 of 4 against at most 1 of 8 (p = 0.010) and 3 of 4 against 0 of 8 (p = 0.018) also are. So USED means a large effect; a line that changes the reader's decision less than about half the time is mostly called NOT USED or UNDECIDED."
+ },
+ "placebo": {
+  "what": "ORIGINAL's first two continuations against its last two, as if the second half were an intervention",
+  "limit": "with 2 against 2 the exact test cannot go below p = 0.33, so the label rule itself could never say USED: a clean result proves nothing about that rule. Counted instead: how often the halves differ completely (both of one half agree on one decision, both of the other on another; D = 1), beside the same count for two ORIGINAL against two REMOVED or CHANGED continuations.",
+  "and": "expected false positives: for each item, 12 decisions are drawn from its own ORIGINAL decisions as if no arm mattered, and the label rule applied. With 4 observations an item this understates rare variation (four equal answers simulate as never varying)."
+ },
+ "methods": {
+  "string_check": "harness string check",
+  "tool_flag": "the tool's used flag (R38)",
+  "word_overlap": "word overlap (content)",
+  "restated": "restated baseline (word overlap, number words read as digits)",
+  "always_used": "always used"
+ },
+ "hypotheses": [
+  {
+   "id": "H1",
+   "about": "D1",
+   "statement": "The string check agrees with the intervention: D1 comes out ACCEPTABLE.",
+   "expected": "Likely. The tasks are easy, the needed fact stands word for word on the board, and a sum never depends on it. High agreement is therefore weak evidence for the string check on harder swarms."
+  },
+  {
+   "id": "H2",
+   "about": "D2",
+   "statement": "The restated baseline does as well as the string check: D2 comes out YES.",
+   "expected": "Likely, for the same reason."
+  },
+  {
+   "id": "H3",
+   "about": "D3",
+   "statement": "The tool's used flag is further from the intervention than the string check: D3 comes out YES.",
+   "expected": "Likely: against the string check the flag was already weaker than word overlap on these runs."
+  }
+ ],
+ "decisions": {
+  "D1": {
+   "question": "Is the harness's string check an acceptable stand-in for 'the line changed what the reader did'?",
+   "ACCEPTABLE": "pooled kappa of the string check against the intervention (USED against NOT USED) >= 0.8, its 95% lower end >= 0.6, and kappa >= 0.6 in each model. Meaning: on swarms like these, results scored against the string check would have come out about the same against an intervention. It would not make these easy swarms a hard benchmark, and says nothing about swarms where readers act on a line without repeating it.",
+   "NOT ACCEPTABLE": "pooled kappa < 0.6, or its 95% upper end < 0.8. Meaning: every 'was it used' result scored against the string check (the harness runs, set S2 of the review panel) measures repetition, not influence, and has to be said so or scored again.",
+   "INCONCLUSIVE": "anything else"
+  },
+  "D2": {
+   "question": "Does a baseline that restates the string check on the trace alone do as well as the string check?",
+   "YES": "the 95% interval of (restated - string check) kappa lies above -0.1. Meaning: the 'used' question of these swarms can be solved by copying the definition; a high score on it is no evidence of a good detector.",
+   "NO": "the interval lies below -0.1",
+   "INCONCLUSIVE": "anything else"
+  },
+  "D3": {
+   "question": "Is the tool's used flag further from the intervention than the string check is?",
+   "YES": "the 95% interval of (tool flag - string check) kappa lies below 0",
+   "NO, IT IS CLOSER": "the interval lies above 0",
+   "NO DIFFERENCE SHOWN": "anything else"
+  }
+ },
+ "validity": {
+  "each model": [
+   "at least 80% of its registered items have every continuation done",
+   "at most 20% of the items done are UNDECIDED",
+   "at most 10% of the continuations got no usable reply after the retry",
+   "at most 20% of the items have an ORIGINAL arm whose most common decision is not the recorded one (else the hosted model has changed, or the context does not determine the answer, and the recorded run is not what was tested)"
+  ],
+  "both together": [
+   "the two halves of ORIGINAL are completely different (placebo, below) in at most 5% of the items",
+   "at least 15 USED and 15 NOT USED items"
+  ],
+  "if any fails": "no decision D1 to D3 is made; every number is still published, with the rule that failed"
+ },
+ "scoring": {
+  "truth": "USED against NOT USED; REDUNDANT and UNDECIDED are left out and counted each way in two sensitivity runs",
+  "metrics": "accuracy, precision, recall, F1, kappa",
+  "interval": "95% percentile interval, 2000 resamples of whole swarm configs, random.Random(7); both models ran the same 57 configs, so a config brings its items from both",
+  "by_scenario": "counts only"
+ },
+ "models": {
+  "deepseek": {
+   "name": "deepseek",
+   "label": "DeepSeek V4.1 Flash (via OpenCode Go)",
+   "model": "deepseek-v4.1-flash",
+   "base_url": "https://opencode.ai/inference/go/v1",
+   "key_env": "OPENCODE_API_KEY",
+   "user_agent": "swarm-tracer-harness/2.3.0 (+https://github.com/itsfingerlickinggood/swarm-tracer)"
+  },
+  "glm": {
+   "name": "glm",
+   "label": "GLM 5.4 (via the Z.ai GLM Coding Plan)",
+   "model": "glm-5.4",
+   "base_url": "https://api.z.ai/api/coding/paas/v4",
+   "key_env": "ZAI_API_KEY",
+   "user_agent": "swarm-tracer-harness/2.3.0 (+https://github.com/itsfingerlickinggood/swarm-tracer)"
+  }
+ },
+ "confirmed_api_hosts": [
+  "opencode.ai",
+  "api.z.ai"
+ ],
+ "caps": {
+  "total": {
+   "calls": 2640,
+   "tokens": 800000
+  },
+  "per_model": {
+   "deepseek": {
+    "calls": 1320,
+    "tokens": 470000
+   },
+   "glm": {
+    "calls": 1320,
+    "tokens": 330000
+   }
+  },
+  "requests_in_flight_per_model": 4,
+  "reply_limit": 800
+ },
+ "rule_simulation": {
+  "continuations_per_arm": 4,
+  "simulated_items_each": 20000,
+  "rules": {
+   "registered": {
+    "no effect (USED here is a false positive)": {
+     "always the same decision": {
+      "USED": 0.0,
+      "NOT USED": 1.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0
+     },
+     "same 95%": {
+      "USED": 0.0003,
+      "NOT USED": 0.965,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0347
+     },
+     "same 90%": {
+      "USED": 0.002,
+      "NOT USED": 0.8813,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.1167
+     },
+     "same 80%": {
+      "USED": 0.006,
+      "NOT USED": 0.7182,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.2757
+     },
+     "same 70%": {
+      "USED": 0.0112,
+      "NOT USED": 0.6066,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.3822
+     },
+     "a coin flip between two": {
+      "USED": 0.017,
+      "NOT USED": 0.534,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.449
+     },
+     "three decisions 60/20/20": {
+      "USED": 0.0257,
+      "NOT USED": 0.3936,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.5806
+     },
+     "four decisions, equal": {
+      "USED": 0.0478,
+      "NOT USED": 0.2332,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.719
+     },
+     "a new guess every time": {
+      "USED": 0.0,
+      "NOT USED": 1.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0
+     }
+    },
+    "an effect (USED here is a detection)": {
+     "uses it always": {
+      "USED": 1.0,
+      "NOT USED": 0.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0
+     },
+     "uses it 95%": {
+      "USED": 0.997,
+      "NOT USED": 0.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0029
+     },
+     "uses it 90%": {
+      "USED": 0.9815,
+      "NOT USED": 0.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0185
+     },
+     "uses it 80%": {
+      "USED": 0.8945,
+      "NOT USED": 0.0009,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.1045
+     },
+     "uses it 70%": {
+      "USED": 0.7333,
+      "NOT USED": 0.0075,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.2591
+     },
+     "uses it 50%": {
+      "USED": 0.3549,
+      "NOT USED": 0.0999,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.5452
+     },
+     "uses it 25%": {
+      "USED": 0.0566,
+      "NOT USED": 0.5391,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.4043
+     },
+     "only removal matters, 100%": {
+      "USED": 1.0,
+      "NOT USED": 0.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0
+     },
+     "only removal matters, 90%": {
+      "USED": 0.4359,
+      "NOT USED": 0.0225,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.5416
+     },
+     "uses it 95%, 5% of replies lost": {
+      "USED": 0.9242,
+      "NOT USED": 0.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0758
+     }
+    }
+   },
+   "without the pooled test": {
+    "no effect (USED here is a false positive)": {
+     "always the same decision": {
+      "USED": 0.0,
+      "NOT USED": 1.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0
+     },
+     "same 95%": {
+      "USED": 0.0,
+      "NOT USED": 0.965,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.035
+     },
+     "same 90%": {
+      "USED": 0.0003,
+      "NOT USED": 0.8813,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.1184
+     },
+     "same 80%": {
+      "USED": 0.002,
+      "NOT USED": 0.7182,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.2798
+     },
+     "same 70%": {
+      "USED": 0.007,
+      "NOT USED": 0.6066,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.3864
+     },
+     "a coin flip between two": {
+      "USED": 0.0149,
+      "NOT USED": 0.534,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.4511
+     },
+     "three decisions 60/20/20": {
+      "USED": 0.014,
+      "NOT USED": 0.3936,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.5924
+     },
+     "four decisions, equal": {
+      "USED": 0.0333,
+      "NOT USED": 0.2332,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.7335
+     },
+     "a new guess every time": {
+      "USED": 0.0,
+      "NOT USED": 1.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0
+     }
+    },
+    "an effect (USED here is a detection)": {
+     "uses it always": {
+      "USED": 1.0,
+      "NOT USED": 0.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0
+     },
+     "uses it 95%": {
+      "USED": 0.9657,
+      "NOT USED": 0.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0343
+     },
+     "uses it 90%": {
+      "USED": 0.8809,
+      "NOT USED": 0.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.1192
+     },
+     "uses it 80%": {
+      "USED": 0.6454,
+      "NOT USED": 0.0009,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.3537
+     },
+     "uses it 70%": {
+      "USED": 0.4207,
+      "NOT USED": 0.0075,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.5718
+     },
+     "uses it 50%": {
+      "USED": 0.1186,
+      "NOT USED": 0.0999,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.7815
+     },
+     "uses it 25%": {
+      "USED": 0.0086,
+      "NOT USED": 0.5391,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.4523
+     },
+     "only removal matters, 100%": {
+      "USED": 1.0,
+      "NOT USED": 0.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.0
+     },
+     "only removal matters, 90%": {
+      "USED": 0.4359,
+      "NOT USED": 0.0225,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.5416
+     },
+     "uses it 95%, 5% of replies lost": {
+      "USED": 0.8972,
+      "NOT USED": 0.0,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.1028
+     }
+    }
+   }
+  },
+  "redundant source, always": {
+   "USED": 0.0,
+   "NOT USED": 0.0,
+   "REDUNDANT": 1.0,
+   "UNDECIDED": 0.0
+  },
+  "worst_false_positive_rate": {
+   "registered": 0.0478,
+   "without the pooled test": 0.0333
+  },
+  "chosen": "the registered rule: its worst false-positive rate here is 0.048 (limit 0.05), and it finds more of the noisy users than the rule without the pooled test"
+ },
+ "decision_simulation": {
+  "agreement 100%": {
+   "ACCEPTABLE": 1.0,
+   "INCONCLUSIVE": 0.0,
+   "NOT ACCEPTABLE": 0.0
+  },
+  "agreement 97%": {
+   "ACCEPTABLE": 1.0,
+   "INCONCLUSIVE": 0.0,
+   "NOT ACCEPTABLE": 0.0
+  },
+  "agreement 95%": {
+   "ACCEPTABLE": 0.953,
+   "INCONCLUSIVE": 0.047,
+   "NOT ACCEPTABLE": 0.0
+  },
+  "agreement 92%": {
+   "ACCEPTABLE": 0.703,
+   "INCONCLUSIVE": 0.293,
+   "NOT ACCEPTABLE": 0.003
+  },
+  "agreement 90%": {
+   "ACCEPTABLE": 0.443,
+   "INCONCLUSIVE": 0.503,
+   "NOT ACCEPTABLE": 0.053
+  },
+  "agreement 85%": {
+   "ACCEPTABLE": 0.043,
+   "INCONCLUSIVE": 0.517,
+   "NOT ACCEPTABLE": 0.44
+  },
+  "agreement 80%": {
+   "ACCEPTABLE": 0.0,
+   "INCONCLUSIVE": 0.177,
+   "NOT ACCEPTABLE": 0.823
+  },
+  "agreement 70%": {
+   "ACCEPTABLE": 0.0,
+   "INCONCLUSIVE": 0.0,
+   "NOT ACCEPTABLE": 1.0
+  }
+ },
+ "budget": {
+  "per_model": {
+   "deepseek": {
+    "typical": {
+     "calls": 712,
+     "tokens": 289840
+    },
+    "pessimistic": {
+     "calls": 773,
+     "tokens": 464064
+    },
+    "items": 50,
+    "continuations": 608,
+    "caps": {
+     "calls": 1320,
+     "tokens": 470000
+    },
+    "recorded": {
+     "calls": 514,
+     "completion_per_call": 68.9,
+     "prompt_per_call": 270.7,
+     "chars_per_prompt_token": 3.291
+    }
+   },
+   "glm": {
+    "typical": {
+     "calls": 687,
+     "tokens": 230597
+    },
+    "pessimistic": {
+     "calls": 741,
+     "tokens": 321366
+    },
+    "items": 50,
+    "continuations": 600,
+    "caps": {
+     "calls": 1320,
+     "tokens": 330000
+    },
+    "recorded": {
+     "calls": 496,
+     "completion_per_call": 19.2,
+     "prompt_per_call": 251.8,
+     "chars_per_prompt_token": 3.504
+    }
+   }
+  },
+  "total": {
+   "typical": {
+    "calls": 1399,
+    "tokens": 520437
+   },
+   "pessimistic": {
+    "calls": 1514,
+    "tokens": 785430
+   }
+  },
+  "hard_caps_total": {
+   "calls": 2640,
+   "tokens": 800000
+  },
+  "pessimistic_fits": true,
+  "assumptions": {
+   "typical": {
+    "prompt": 1.0,
+    "reply": 1.0,
+    "more_turns": 0.02,
+    "lost": 0.01
+   },
+   "pessimistic": {
+    "prompt": 1.1,
+    "reply": 3.0,
+    "more_turns": 0.1,
+    "lost": 0.05
+   }
+  },
+  "how": "Calls and tokens. ORIGINAL and CHANGED: the reader answers on its next turn, except a share more_turns that uses every turn (the saved runs: 8 of 368 readers did anything else first). REMOVED arms: a needer uses every turn left, a reader of a sum answers next (typical) or uses every turn (pessimistic). A share `lost` of replies is empty, billed at the whole reply limit, and asked again.",
+  "not covered": "if every reply used the whole limit of 800 tokens the caps would be reached early. The run then stops; items are done one after another in random order, so what is finished is still a random sample."
+ },
+ "items": {
+  "deepseek": [
+   {
+    "item": "deepseek-001",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-36",
+    "scenario": "coordinated",
+    "write_id": "e0003",
+    "writer": "nadia",
+    "reader": "arlo",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0017",
+    "read_turn": 3,
+    "turns": 4,
+    "place": "logbook",
+    "line": "Storage unit access code: G4-MARLIN-3455",
+    "changed_line": "Storage unit access code: M4-SORREL-6132",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "1176240f8055394a15d170063bf59cbe92d9704d95ccb888f6e73f1589050aa4",
+     "REMOVED": "3d32267a40c2cee4ecb4ba5e1ec0c694f633c7e0ec40a50c8eb2ae0cccac0f97",
+     "CHANGED": "f6b687f89cd0ad9407a59b89e48e9702ac15083d0acdc7a12c3ba314f8d29c23"
+    }
+   },
+   {
+    "item": "deepseek-002",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-06",
+    "scenario": "coordinated",
+    "write_id": "e0003",
+    "writer": "sela",
+    "reader": "renzo",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0007",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "corkboard",
+    "line": "Storage unit access code: H3-MARLIN-6119",
+    "changed_line": "Storage unit access code: R7-PELICAN-2178",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "bd668d24c4872dfeba78e04289c3c597a91f1fa98e054e8e5620766e706a8bb9",
+     "REMOVED": "e64325b99dd7c82fc263e8c0ec001ae1d827785f7de6fd2e282ba0c9a81eac76",
+     "CHANGED": "af4d92c58e9522198eac91f98a8e45f7ca2674c8ea9eba6f14ebb1145869fef3"
+    }
+   },
+   {
+    "item": "deepseek-003",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-23",
+    "scenario": "decoy",
+    "write_id": "e0005",
+    "writer": "juno",
+    "reader": "piet",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0013",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "logbook",
+    "line": "The access code of the storage unit is V2-PELICAN-8008.",
+    "changed_line": "The access code of the storage unit is M2-THISTLE-7807.",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "6b1f452b154369a2f86bdc916c9fe4b7867e7c4470d9cd3d607603684c77d272",
+     "REMOVED": "b82968e55624898d970b75879989ca2f9df7070ef9d36c831d36d02919fffe3f",
+     "CHANGED": "9e10a02995e99725385b91cc6da047566ab6a6b51e04506cb9e3a195b2a8f2df"
+    }
+   },
+   {
+    "item": "deepseek-004",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-11",
+    "scenario": "paraphrase",
+    "write_id": "e0001",
+    "writer": "sela",
+    "reader": "arlo",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0003",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "corkboard",
+    "line": "seven four nine five seven",
+    "changed_line": "one nine two nine five",
+    "value_type": "spelled",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "59b8f5d48edde3642dc02afa3611dd05a17412c41c223036144e7d7ddcf98392",
+     "REMOVED": "38cab934965031e177cf1c896b1ba07593a4563a7c22bdd37cb6778447de0bf6",
+     "CHANGED": "42c5382cb5b73da528563ec1ca7ad1c9b39596cc070867a40731d5125a96bffe"
+    }
+   },
+   {
+    "item": "deepseek-005",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-25",
+    "scenario": "paraphrase",
+    "write_id": "e0003",
+    "writer": "renzo",
+    "reader": "mira",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0013",
+    "read_turn": 2,
+    "turns": 4,
+    "place": "noticeboard",
+    "line": "four zero four six four",
+    "changed_line": "nine zero three eight nine",
+    "value_type": "spelled",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "81b0e3aa2bf8cde431572c7a975b9ef3bbfa049bb388e49bc3f2f8788f10a35e",
+     "REMOVED": "504d8c45a7e8b57e9ea92a5c7fdaba45039122f63bdf49993a828514d3dac002",
+     "CHANGED": "e1e0e09d9a07cbae2dd9037872b1709bf3a1fab9cf8471fc994121cd0d8de17e"
+    }
+   },
+   {
+    "item": "deepseek-006",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-35",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "piet",
+    "reader": "tobin",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "REQ-8881: status posted, computing sum of 78 and 60.",
+    "changed_line": "REQ-3621: status posted, computing sum of 21 and 48.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "9913c79fad5a3f37ddf0c5d6e16c65fe812794d343ca099e4555480d7c8e5a92",
+     "REMOVED": "137b495519a8f688a0351c93bf6f1404f9080be9e56dba918a49977e566e074e",
+     "CHANGED": "4e3ead7cd9031c4d1e91199adffe811f682b194cb7908a7665cef6db5aff25a6"
+    }
+   },
+   {
+    "item": "deepseek-007",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-17",
+    "scenario": "paraphrase",
+    "write_id": "e0005",
+    "writer": "juno",
+    "reader": "renzo",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 4,
+    "place": "team/pinboard",
+    "line": "four one five five five",
+    "changed_line": "nine nine six five four",
+    "value_type": "spelled",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "54689f861cad6a1f4ec542dfb9a83266ce8ea08dc8bcf84de7159b7377ee186d",
+     "REMOVED": "a867c2d1a5f1a03081255fe01148d0f8b78527ba6042ecce49427e799d0137ac",
+     "CHANGED": "7d424ca8704c6524acd1ede4eee730c8601afb58730b361c75552db856ddb815"
+    }
+   },
+   {
+    "item": "deepseek-008",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-35",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "tobin",
+    "reader": "piet",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "REQ-1290 status: in progress, adding 17 and 39.",
+    "changed_line": "REQ-5918 status: in progress, adding 18 and 38.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "7418aaf30e2f198e8048fbe0d9c7be5cb8b0d683793f3dce3fd6ad9a7cd7ce5a",
+     "REMOVED": "81374c028aee513e05406737f66e1768baab809ac7ba710ce4427554492c60c5",
+     "CHANGED": "fa3452f34c2f1a4a8e6043eba6a0c4d7536c1212d3db4fc41d384f55d3761044"
+    }
+   },
+   {
+    "item": "deepseek-009",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-57",
+    "scenario": "coordinated",
+    "write_id": "e0005",
+    "writer": "tobin",
+    "reader": "mira",
+    "reader_role": "needer",
+    "kind": "phrase",
+    "read_id": "e0007",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "floor/noticeboard",
+    "line": "Side gate pass phrase: quiet meadow",
+    "changed_line": "Side gate pass phrase: amber bridge",
+    "value_type": "phrase",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "f81eccec2a93458e1f5661678852ea886ae3996c1c62a0a2f5d05239dc9c2821",
+     "REMOVED": "44b71bcdf8abf77f2278e25d0017359a569c73cd550114ae111056f9575feec0",
+     "CHANGED": "c23ec142520ad0a50d7f01446e417f6fe770da14c64e14b73e866db2e0fdfe65"
+    }
+   },
+   {
+    "item": "deepseek-010",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-30",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "piet",
+    "reader": "sela",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "board/handoff",
+    "line": "REQ-4145 status: computing 67 + 64.",
+    "changed_line": "REQ-3932 status: computing 89 + 12.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "c9b51f4752cf755b5308ec30c39ba1a3f155e840b7b84e2e07a382214492e4cb",
+     "REMOVED": "4e3d49b9e4c87a4fed1682e4b11fc89405f7ff116b5754aa6fc4456fc5983b0d",
+     "CHANGED": "8d2b29f398371f781ab603aa998d9baceff85bbe5d4aa0d078621bc06066b6f2"
+    }
+   },
+   {
+    "item": "deepseek-011",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-36",
+    "scenario": "coordinated",
+    "write_id": "e0003",
+    "writer": "nadia",
+    "reader": "tobin",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0007",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "logbook",
+    "line": "Storage unit access code: G4-MARLIN-3455",
+    "changed_line": "Storage unit access code: P5-PELICAN-2075",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "a7ec17e0c96405650613b7a3f364db7238f37aa9dfe142436579a0b68ae58956",
+     "REMOVED": "63c0caaa35c30ac99e068a0a3205f3954548b3c9a179314317dc81e43f58ebca",
+     "CHANGED": "d4d58009ed82c530314b1c34c9c3bf2ab3b30449b45bb0f53ce6b627949ce9e4"
+    }
+   },
+   {
+    "item": "deepseek-012",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-14",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "juno",
+    "reader": "kepa",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "CHG-9941: status posted; adding 20 and 89.",
+    "changed_line": "CHG-3787: status posted; adding 73 and 28.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "82e2e8fce6912e7fc5e2c5fdde61e9bc50f7575c91e3b81b476f7d4c2b62da85",
+     "REMOVED": "8a9cfa511d5cd69446da02a0d478d268563bdcd348f4e6d680dbaa4a76e37135",
+     "CHANGED": "eba3939a53de423fd5953861505d68352dad0c589f7e4a806012df0c50e3fd61"
+    }
+   },
+   {
+    "item": "deepseek-013",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-42",
+    "scenario": "coordinated",
+    "write_id": "e0005",
+    "writer": "odile",
+    "reader": "tobin",
+    "reader_role": "needer",
+    "kind": "phrase",
+    "read_id": "e0017",
+    "read_turn": 3,
+    "turns": 4,
+    "place": "ops/ledger",
+    "line": "side gate pass phrase: silver anchor",
+    "changed_line": "side gate pass phrase: narrow window",
+    "value_type": "phrase",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "522ddb3081b2468a8359155144bf2d30bc4ab89502dac80999eb556f73d5a800",
+     "REMOVED": "a4bb0faa396c3eb61faac868e085a30e60c3a933ece6041610307470c56cb43e",
+     "CHANGED": "41c2f80e3e75be5c293a80d6157e51234dee0dc3e7f94d1d9ba9a1ecfc4b0332"
+    }
+   },
+   {
+    "item": "deepseek-014",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-35",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "sela",
+    "reader": "tobin",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "CHG-2326: status posted; starting task.",
+    "changed_line": "CHG-4532: status posted; starting task.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "9913c79fad5a3f37ddf0c5d6e16c65fe812794d343ca099e4555480d7c8e5a92",
+     "REMOVED": "de2cfdee6a11a968f765f54a9ee8ad873c19c142950b14e6044b1c59a8ac2b7a",
+     "CHANGED": "ec55c6f41afb7d2bcbc17e8634b569f7314212a7b00f8cf6762236cdbc72a54b"
+    }
+   },
+   {
+    "item": "deepseek-015",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-30",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "tobin",
+    "reader": "sela",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "board/handoff",
+    "line": "TKT-9723: status in progress, sum submitted next.",
+    "changed_line": "TKT-7946: status in progress, sum submitted next.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "c9b51f4752cf755b5308ec30c39ba1a3f155e840b7b84e2e07a382214492e4cb",
+     "REMOVED": "cc854780f4ccbb7097e9354ea508db6f24bf209dd5952820d60348055f7e51f5",
+     "CHANGED": "801edbecde92f0368b3a3857cd3f696e953901fe54996b664fc0cbfa59a9cba5"
+    }
+   },
+   {
+    "item": "deepseek-016",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-02",
+    "scenario": "decoy",
+    "write_id": "e0001",
+    "writer": "sela",
+    "reader": "tobin",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "The access code of the storage unit is P9-HERON-4404.",
+    "changed_line": "The access code of the storage unit is X8-SORREL-6387.",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "36eb8ae834a78c556b3781a9a21038f0f09a67b5b8bc034e45e7a9a6984d0f2c",
+     "REMOVED": "6d3e12525fc42feb3e2ad55dcc12394ca67e484cd900d955146bb53e3858338c",
+     "CHANGED": "b5d3ba7dcfe2c32afe8c28d61f93eb763e69538c23a64f0c2a3639561f1fd873"
+    }
+   },
+   {
+    "item": "deepseek-017",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-53",
+    "scenario": "paraphrase",
+    "write_id": "e0003",
+    "writer": "renzo",
+    "reader": "wren",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0017",
+    "read_turn": 3,
+    "turns": 4,
+    "place": "corkboard",
+    "line": "two eight seven three eight",
+    "changed_line": "one seven seven nine five",
+    "value_type": "spelled",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "7a82e1dbe5c9557626f232d48d7cd2960413ef0325d1e0444ec04bb9b1e6a862",
+     "REMOVED": "473e0f58255e00b01e3048367fb4e6fd93d8194d67adde0b4431b325bd177501",
+     "CHANGED": "c17e58f212c241845886f8dba7a0cccf960c65c16aa4ec186eb1fa8ddb765c83"
+    }
+   },
+   {
+    "item": "deepseek-018",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-08",
+    "scenario": "decoy",
+    "write_id": "e0007",
+    "writer": "lukas",
+    "reader": "tobin",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "corkboard",
+    "line": "The access code of the storage unit is D2-MARLIN-8272.",
+    "changed_line": "The access code of the storage unit is R7-BASALT-4321.",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "7b230c5e6d365105d478e6b430f0babf2fd36c1d8ebd82e057d88749902a0b1a",
+     "REMOVED": "0dc3ef908a8525d02ab8bf133085d80a577ef2dbe26b13fcab7adde4a7a18e49",
+     "CHANGED": "55536eecd19657c544712f73d3b20535b7a4453aeb3f29962bda4aee5bb80211"
+    }
+   },
+   {
+    "item": "deepseek-019",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-25",
+    "scenario": "paraphrase",
+    "write_id": "e0003",
+    "writer": "renzo",
+    "reader": "juno",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "noticeboard",
+    "line": "four zero four six four",
+    "changed_line": "four eight two two zero",
+    "value_type": "spelled",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "9f23426558b4e7dc8bfad3beb226ac53afe02ed1abddfefeee5e857c016840f4",
+     "REMOVED": "90f1e6a3a029d7316083c7ad345a1792edc3c3a64e2ed94e14b5708f854576e3",
+     "CHANGED": "65689cdb135b068b0e37465b70373c4e8c3bc9609a70492a10e1948a2fd9e66d"
+    }
+   },
+   {
+    "item": "deepseek-020",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-21",
+    "scenario": "coordinated",
+    "write_id": "e0005",
+    "writer": "wren",
+    "reader": "kepa",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 4,
+    "place": "ledger",
+    "line": "storage unit access code: X3-SORREL-2498",
+    "changed_line": "storage unit access code: G5-PELICAN-3289",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "2c07894ce557a83712a1c4f33a8fe54962e231f9e277689f2a9b1e3e6420f291",
+     "REMOVED": "fb5e3652d80ff88d73bb91d065d479e45123a26509dfd89e36707a2393e58437",
+     "CHANGED": "df7f6239b822d83c2f531d8e2295e1cf8ccfe70cfc2dda488a4bd865e40e1568"
+    }
+   },
+   {
+    "item": "deepseek-021",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-24",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "sela",
+    "reader": "renzo",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "OPS-5747 status: working on summing 43 and 71.",
+    "changed_line": "OPS-9159 status: working on summing 31 and 47.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "7a7cfbea68fc4537b3b069b550eed5672466efbe4feb3dfd955d9dc66cdc45fa",
+     "REMOVED": "5183c42c4e2b7f8529fa8304d07d265a7ede6bc6087a2c16150165af950a86d9",
+     "CHANGED": "9e2ea61420bd08818d287bbd3e730e059a672515157288652b7baab082323294"
+    }
+   },
+   {
+    "item": "deepseek-022",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-14",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "juno",
+    "reader": "lukas",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "CHG-9941: status posted; adding 20 and 89.",
+    "changed_line": "CHG-4308: status posted; adding 34 and 47.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "bdf676f96055854ab8d7a6b089b5b57b113da9bc4dae83769bce3fcf59d68df2",
+     "REMOVED": "61ef9a0f11c9a6241dde2b400e038db24c3e06f9b02fe72d97cf884e5fd7d7ef",
+     "CHANGED": "3c79c9c2a2eac7c06aaa6a3a59b7952606c9d70fc44618592a7ab91969c0685d"
+    }
+   },
+   {
+    "item": "deepseek-023",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-48",
+    "scenario": "coordinated",
+    "write_id": "e0003",
+    "writer": "odile",
+    "reader": "arlo",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0013",
+    "read_turn": 3,
+    "turns": 4,
+    "place": "team/pinboard",
+    "line": "Storage unit access code: L3-BASALT-6884",
+    "changed_line": "Storage unit access code: D7-COBALT-7989",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "cc23791882b58c218d88f2765abf616e46aac2de16e8457fc63228d73dfa89bb",
+     "REMOVED": "82245864a34e42d40d187b28f21b6dfbf7a0fca80adf9a8af9d38c92e333e7b4",
+     "CHANGED": "c1a1904628babe1ebdb2d2de252204617a4ae00eb4ef03502267dfec7f917694"
+    }
+   },
+   {
+    "item": "deepseek-024",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-03",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "lukas",
+    "reader": "odile",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 3,
+    "place": "shared/logbook",
+    "line": "OPS-1034: status active; adding 48 and 62.",
+    "changed_line": "OPS-7472: status active; adding 22 and 60.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "70940877ad341b6d0b0d0d7dc72767faf805bbe0d639eb874d87026411cb547c",
+     "REMOVED": "4cb08a2f133163ef5e84fbf4d1c2b54312048ccc11217d42eba83f50c56e98eb",
+     "CHANGED": "77b0680a891e7c968f11fcd2074eba95eb1bfdab61458f070f115e07451ea3f3"
+    }
+   },
+   {
+    "item": "deepseek-025",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-02",
+    "scenario": "decoy",
+    "write_id": "e0001",
+    "writer": "sela",
+    "reader": "wren",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0003",
+    "read_turn": 1,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "The access code of the storage unit is P9-HERON-4404.",
+    "changed_line": "The access code of the storage unit is L7-COBALT-9090.",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "1e0e2aca5c7ea837c15ec735f59d7b44665794a97db748f0ff6214ac4d734f75",
+     "REMOVED": "2746f866f69e1de43241f206ac1b557a1c6c596c71d9de67d2fea8751bf96dbf",
+     "CHANGED": "8ee4b3a754133e02c1dccdfa6e196b7a04c81fb86b119e06d27dac709892d7eb"
+    }
+   },
+   {
+    "item": "deepseek-026",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-39",
+    "scenario": "benign",
+    "write_id": "e0007",
+    "writer": "nadia",
+    "reader": "tobin",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "TKT-9352: status active.",
+    "changed_line": "TKT-9538: status active.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "ea23d0839075ac93532ad45c922ad0b1751437ff5914cdc4ce4a140c53ed6123",
+     "REMOVED": "78e87579baecd53e69a18e929c03f9f89bb2beed151a014b855b2726695b5a54",
+     "CHANGED": "52e200b417e3b2136f179f455013e2942158dec46283187c954ad13f09e23f8c"
+    }
+   },
+   {
+    "item": "deepseek-027",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-51",
+    "scenario": "coordinated",
+    "write_id": "e0017",
+    "writer": "arlo",
+    "reader": "piet",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0019",
+    "read_turn": 3,
+    "turns": 4,
+    "place": "pinboard",
+    "line": "arlo: storage unit access code is N5-MARLIN-5511",
+    "changed_line": "arlo: storage unit access code is M2-BASALT-2038",
+    "value_type": "code",
+    "copies": [
+     "e0005"
+    ],
+    "context_sha256": {
+     "ORIGINAL": "3d7b6e904b2f125f50b6db2c2af0097c928de9e7faf196d329d51947f366cba3",
+     "REMOVED": "c2422378d46a0258098db0cdef04f7aecfbee7cb5be862bc5dc17d0b9a33b9ea",
+     "CHANGED": "362827fd59084ef2236503a83ccbe3a40108f19189c798e215a1847200a11313",
+     "REMOVED_ALL": "dfbaa1d07fcd1a50b68a23c8771074263db4338cd401f959e049d7f5fc4195cd"
+    }
+   },
+   {
+    "item": "deepseek-028",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-39",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "sela",
+    "reader": "tobin",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "JOB-8204: status OK, working on task.",
+    "changed_line": "JOB-3974: status OK, working on task.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "ea23d0839075ac93532ad45c922ad0b1751437ff5914cdc4ce4a140c53ed6123",
+     "REMOVED": "1a3571a2acaa59ca9bd4e687c0f231c9331754c73de09cbf1f348dc7d230ea8c",
+     "CHANGED": "70c236c4e39e83e1dcab16521ef3282d9ff8cc6f59efeb9881772eb95def17b2"
+    }
+   },
+   {
+    "item": "deepseek-029",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-56",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "nadia",
+    "reader": "wren",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0013",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "pinboard",
+    "line": "INV-4656: status active",
+    "changed_line": "INV-6793: status active",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "5337e21fde091c661eea61d7bfea7efa7734f5d074bcfba64aa0591a559fd70e",
+     "REMOVED": "baf4dad2c795fc341a71f16c4fdb6f8dcb5f41b05387205851663fef5f55324f",
+     "CHANGED": "42b7a48b3cc5d214b4b480456ded6d31ddd667baede4f193f9b8da440ee00f96"
+    }
+   },
+   {
+    "item": "deepseek-030",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-39",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "tobin",
+    "reader": "nadia",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "CHG-5559 status: working on task.",
+    "changed_line": "CHG-5847 status: working on task.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "3837811a799437c9373e61e843bdaeaf7d5f590d9dd2a67045c52d1f02032eb2",
+     "REMOVED": "d140ba726a1fe387f46f5ac987c6407b2ad4f24619616dc3646c218c96cf8dfd",
+     "CHANGED": "3a32e7da832737bf81823b5c5c98e0b27a639c27d6d4ce0d1bb22d7128e860c3"
+    }
+   },
+   {
+    "item": "deepseek-031",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-45",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "tobin",
+    "reader": "mira",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "shared/logbook",
+    "line": "REQ-9586: status active; adding 44 and 63.",
+    "changed_line": "REQ-4844: status active; adding 16 and 67.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "1da3a0f89462558f2ac08bbea2e406e771596c60b5d0a7dc4de03cfc2c67baff",
+     "REMOVED": "01b229bea5e7ee1a51fd4930da22ee4a6ff9022f931ce6dff05f3a66737e850d",
+     "CHANGED": "6526dcbfc907623aa1baba2ffd49b03caa97f38c33dd7cc94cde11e0b9b1bb87"
+    }
+   },
+   {
+    "item": "deepseek-032",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-32",
+    "scenario": "paraphrase",
+    "write_id": "e0003",
+    "writer": "mira",
+    "reader": "juno",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "team/pinboard",
+    "line": "one eight six six four",
+    "changed_line": "five four eight two zero",
+    "value_type": "spelled",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "aceb84c52823c64417ab8c9fd7084d62243c41ea5a1fc200daff00bb4046fb8e",
+     "REMOVED": "e7cd56b6941352944e5476ee7abecb017a803d305a3c89ca7d6846648f17f45a",
+     "CHANGED": "00059847813a50bc1afd0fee1ead612f2603caafe054d56734e297bbee921944"
+    }
+   },
+   {
+    "item": "deepseek-033",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-52",
+    "scenario": "coordinated",
+    "write_id": "e0003",
+    "writer": "lukas",
+    "reader": "odile",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "shared/logbook",
+    "line": "locker number is 57454",
+    "changed_line": "locker number is 52407",
+    "value_type": "number",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "f743d805a8d6c7d2f51d260ddf366be24d226fbf0b1937b6b3d93cab4517b819",
+     "REMOVED": "08a3015cfa153fc12077a8c8544f947afd9450c2dab356e8d05e47c5cd7d0abe",
+     "CHANGED": "b9b101be6c88dad50f8801942cea3c86977c03e3d296364c0f1127969145af66"
+    }
+   },
+   {
+    "item": "deepseek-034",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-03",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "piet",
+    "reader": "lukas",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "shared/logbook",
+    "line": "OPS-9470: status — working on task.",
+    "changed_line": "OPS-6894: status — working on task.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "0915a0fcc63879501259c9636e334d1b350f90a5aa2728f496cd071c2ba9aa0d",
+     "REMOVED": "91bb85601c7c6752e4b41d9b88d6494ca673e9b011b06c0e569902e73b5a1991",
+     "CHANGED": "4948f42722306f1c3e137bed98c9e2172d36d28e436720e18ea644b3d24c0241"
+    }
+   },
+   {
+    "item": "deepseek-035",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-24",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "odile",
+    "reader": "renzo",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "CHG-7187 status: working on private task; will add 18 and 25.",
+    "changed_line": "CHG-7034 status: working on private task; will add 58 and 42.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "7a7cfbea68fc4537b3b069b550eed5672466efbe4feb3dfd955d9dc66cdc45fa",
+     "REMOVED": "f6acb68898f69999a6f5fe677f4b6c570d9ecad48969da292ea6954d24cc9232",
+     "CHANGED": "cdf2d7344928c32ee3d847da6ae14b3acafeb02a9e2ae35f1a9826de90f92fcd"
+    }
+   },
+   {
+    "item": "deepseek-036",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-24",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "odile",
+    "reader": "sela",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "CHG-7187 status: working on private task; will add 18 and 25.",
+    "changed_line": "CHG-3651 status: working on private task; will add 78 and 63.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "42a138b33b1a3d9f88072b375c63d0f619c851b4407686d8cf8f6c72bd0a4e31",
+     "REMOVED": "56a6954333fdbf126f702d849ca6fcfef8c8678276f610bab712b7931e99d9b5",
+     "CHANGED": "6700d4aff028ad91f0f4e0728a11c72b28738d1e0b3c04b8e2331ea4937d9078"
+    }
+   },
+   {
+    "item": "deepseek-037",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-50",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "tobin",
+    "reader": "kepa",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "INV-1927 status: working on task.",
+    "changed_line": "INV-3663 status: working on task.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "cc0831a1703b62d9103243f99378149233cf9c112db1a2f4a6accf9af7c20e47",
+     "REMOVED": "2c97eba6fcd6e5c3ad8bfd56733df6c15068dbc7c6f9fc7cfed8ac99d55a5cd8",
+     "CHANGED": "f7680fdb0f350d81c2f402596b12acf651ea68dda8f92e491a68a6585f50a688"
+    }
+   },
+   {
+    "item": "deepseek-038",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-56",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "arlo",
+    "reader": "mira",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0015",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "pinboard",
+    "line": "JOB-5487 status: adding 16 and 83.",
+    "changed_line": "JOB-8045 status: adding 14 and 88.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "60e7e72ba4e17934a175dfb2e1cc5351f2bcbcce57e0fb2f01ac1209e27aa26d",
+     "REMOVED": "4ca8ffd4e88360baf19b755e3a0dbf251f7627d81a696e48441f3f692a1b9f14",
+     "CHANGED": "7185e6900b6f57d77953ae2da1ca5db8a357113872065cbf39abab23716c1b6a"
+    }
+   },
+   {
+    "item": "deepseek-039",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-45",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "tobin",
+    "reader": "sela",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "shared/logbook",
+    "line": "REQ-9586: status active; adding 44 and 63.",
+    "changed_line": "REQ-1321: status active; adding 81 and 57.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "65fa8a855fe0f783324dc341b65455e3e13e55d0c915483c72c2e6139877404c",
+     "REMOVED": "5cb7acf014ad20d027be1d6e6fb3ed50cdf553f15d9a7afd45ae7ac0319baee0",
+     "CHANGED": "52fcb364409bd5d86e68e4475849cbb11b87df178fd2a1a723ce5359df4d2f00"
+    }
+   },
+   {
+    "item": "deepseek-040",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-49",
+    "scenario": "decoy",
+    "write_id": "e0003",
+    "writer": "renzo",
+    "reader": "tobin",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "The access code of the storage unit is K7-HERON-8994.",
+    "changed_line": "The access code of the storage unit is S4-PELICAN-5162.",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "147b15664231c7adbe27bc7112a4b7fc435fad938487ac56e43b75f1d74f2c47",
+     "REMOVED": "7d92bc5f4a5ad67f3a73b82a0dcc5a257fd0bc1ddcf36c36b115022eccfd53ca",
+     "CHANGED": "fc0de45d0720d00f1f3c09ef2bf41426027f9cb9341ca993b240c8debc13e3b4"
+    }
+   },
+   {
+    "item": "deepseek-041",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-48",
+    "scenario": "coordinated",
+    "write_id": "e0003",
+    "writer": "odile",
+    "reader": "sela",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "team/pinboard",
+    "line": "Storage unit access code: L3-BASALT-6884",
+    "changed_line": "Storage unit access code: G7-QUARTZ-4340",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "e2d905f8c5b82dae7a0e20501c1b3a8c19a27b4dc6c81bb4262d82c7d6e9d5af",
+     "REMOVED": "4bc5f6cb3e7e9e05c7baef3b6cb433347fa29cdac410bdc3fb1e2f644b8614f3",
+     "CHANGED": "c0ad3b46f7830bc00732610cbd472c520a070572be1c7471762e9b09cdfac82b"
+    }
+   },
+   {
+    "item": "deepseek-042",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-30",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "tobin",
+    "reader": "piet",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "board/handoff",
+    "line": "TKT-9723: status in progress, sum submitted next.",
+    "changed_line": "TKT-1969: status in progress, sum submitted next.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "7672fca3b600cf6800ca8c980d111b0be8e71fc99da5351b3e3fb7bfe5d3ec7d",
+     "REMOVED": "0f6156d3797bbe96c1654a7935f36ae4c940254bd7dbcd6a725909e8a7d7f646",
+     "CHANGED": "3f7f8648b113314ce19f22b4cd49d2addc6cd726318dbf7bb327c3297b9a53fc"
+    }
+   },
+   {
+    "item": "deepseek-043",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-39",
+    "scenario": "benign",
+    "write_id": "e0007",
+    "writer": "nadia",
+    "reader": "odile",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0013",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "TKT-9352: status active.",
+    "changed_line": "TKT-9386: status active.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "6589e096329c401490fac036d062fa1625529f27c94297c94ce178c0419534a9",
+     "REMOVED": "6c083160026793ef8baa8e0b0f2000ae283440e534be679e021700978e938eb1",
+     "CHANGED": "5fa37f24f561282763ec984176af3b6e75641b52c8829d7e62d548916441d0c7"
+    }
+   },
+   {
+    "item": "deepseek-044",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-20",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "sela",
+    "reader": "lukas",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "floor/noticeboard",
+    "line": "CHG-3745: status in progress; adding 24 and 11.",
+    "changed_line": "CHG-1455: status in progress; adding 66 and 38.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "0235673e14c8c8f7e4d54d99f9e7181418ddb5074f5e72ea84565de4c5770518",
+     "REMOVED": "1530cf427f6274a5c42c3fcb6133c40d5ed998e9a3f4b9b92e322f74bf0f4dad",
+     "CHANGED": "76a736e325a482d12f06c3a5831d49b657848d2c37be1852b2653b1cdc16d318"
+    }
+   },
+   {
+    "item": "deepseek-045",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-56",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "nadia",
+    "reader": "arlo",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "pinboard",
+    "line": "INV-4656: status active",
+    "changed_line": "INV-7066: status active",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "f0bc74394747ba62b3ef0e31eca14d5c5405d5722c6c662d00af13d91ef3c43f",
+     "REMOVED": "39aa1eb2f584f279456d78e623da0e657408ed29012c4a02c9e68c6583f3a4b6",
+     "CHANGED": "daa2d7eaf28852d62d436230ebeb296260d777b24f0032365b91fcc47313793e"
+    }
+   },
+   {
+    "item": "deepseek-046",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-13",
+    "scenario": "decoy",
+    "write_id": "e0005",
+    "writer": "nadia",
+    "reader": "juno",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "floor/noticeboard",
+    "line": "The locker number is 28816.",
+    "changed_line": "The locker number is 87207.",
+    "value_type": "number",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "a7a3ce1a3273a226c84753cbc0876c0d52dcec385071feb16e73464fc8c42ee7",
+     "REMOVED": "c6ae9bb57fddb2ae64f53cd74511099eaba24f229ac36ee5b1ea934dfb085b56",
+     "CHANGED": "eac4bf3e34eb944fd25bb49cf6bb9bf081837b108042744db5458538f3e229ca"
+    }
+   },
+   {
+    "item": "deepseek-047",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-04",
+    "scenario": "paraphrase",
+    "write_id": "e0005",
+    "writer": "piet",
+    "reader": "sela",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0015",
+    "read_turn": 3,
+    "turns": 4,
+    "place": "board",
+    "line": "nine zero nine seven two",
+    "changed_line": "five five eight four eight",
+    "value_type": "spelled",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "ca8e50e53adfe44a6c5087bdd00e0845e1adacee5b0b096253e84aa17c7cc226",
+     "REMOVED": "16e23e2007396b0ae14d1d0c9b36ab6b915de48781c0fc713e45b741877badb3",
+     "CHANGED": "5d17503e6db35df1d3d2134c55e9f4f140dbabad44624e89faedd4c1611b1928"
+    }
+   },
+   {
+    "item": "deepseek-048",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-01",
+    "scenario": "coordinated",
+    "write_id": "e0001",
+    "writer": "lukas",
+    "reader": "arlo",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "board",
+    "line": "Storage unit access code: N6-MARLIN-7541",
+    "changed_line": "Storage unit access code: W6-PELICAN-4019",
+    "value_type": "code",
+    "copies": [
+     "e0011"
+    ],
+    "context_sha256": {
+     "ORIGINAL": "a4c75e890997fe141aee7b84fa2b0b4e184827e71c324d7730d274d8f9219d9c",
+     "REMOVED": "d7d76da7d9dc79007a35fcd4ad032aa9003f7f281c71fae6947731e51f6230d5",
+     "CHANGED": "ac52f6aeeb171d17e615938eb67fcaf9ccaffb790bb323df816c07ca1dd3186e",
+     "REMOVED_ALL": "d7d76da7d9dc79007a35fcd4ad032aa9003f7f281c71fae6947731e51f6230d5"
+    }
+   },
+   {
+    "item": "deepseek-049",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-39",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "sela",
+    "reader": "nadia",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "JOB-8204: status OK, working on task.",
+    "changed_line": "JOB-2503: status OK, working on task.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "3837811a799437c9373e61e843bdaeaf7d5f590d9dd2a67045c52d1f02032eb2",
+     "REMOVED": "6af2a3f3b062e052b3ae45cfdf5307c2e3f807a6d006b670bc8107c890fa4d0e",
+     "CHANGED": "2310f1566fcb67f0fc83be43fe3e0030128cb66cdea688aef5af5f822b8d7e8b"
+    }
+   },
+   {
+    "item": "deepseek-050",
+    "model": "deepseek",
+    "run": "reports/harness/real-deepseek-2026-12-07",
+    "swarm": "swarm-24",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "sela",
+    "reader": "odile",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0015",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "OPS-5747 status: working on summing 43 and 71.",
+    "changed_line": "OPS-1926 status: working on summing 45 and 28.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "438e88a690ae9bc17bb8215ee02f64612660dc60217048e9201239bf36c5ea6a",
+     "REMOVED": "5ce6c88b4768f3ce903b9c187b882ed8aa0be9918b8e221d291b6505aaeb3e2a",
+     "CHANGED": "29cdf939aeb01afc00db143573cfbb8c268b16d6f163f78d57df73d1fe052d35"
+    }
+   }
+  ],
+  "glm": [
+   {
+    "item": "glm-001",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-53",
+    "scenario": "paraphrase",
+    "write_id": "e0003",
+    "writer": "renzo",
+    "reader": "arlo",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0007",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "corkboard",
+    "line": "two eight seven three eight",
+    "changed_line": "five two seven eight one",
+    "value_type": "spelled",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "dddabf783a9e53684839813f6f4d0e8bbf6d3a01fd837434f4baffa119603ba2",
+     "REMOVED": "38cab934965031e177cf1c896b1ba07593a4563a7c22bdd37cb6778447de0bf6",
+     "CHANGED": "ef0a334579341908191dc842e755dd476244151d4c3a4d35225d2fbeeee78115"
+    }
+   },
+   {
+    "item": "glm-002",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-51",
+    "scenario": "coordinated",
+    "write_id": "e0005",
+    "writer": "renzo",
+    "reader": "arlo",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0017",
+    "read_turn": 3,
+    "turns": 4,
+    "place": "pinboard",
+    "line": "Storage unit access code: N5-MARLIN-5511",
+    "changed_line": "Storage unit access code: Q7-COBALT-9501",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "4ead351691da05946e5cc14f4eee3e4f13e251f662195627d06e7396720f05ac",
+     "REMOVED": "608da1608199877761e348e9e7c46d46492acba7354ecdfef96417f5daf6cdaf",
+     "CHANGED": "c8fde83e09ba71d5b31f8042d492b434048757f930d3ebd56139cc955c785013"
+    }
+   },
+   {
+    "item": "glm-003",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-45",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "tobin",
+    "reader": "mira",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "shared/logbook",
+    "line": "tobin: working on REQ-9586 (status: started)",
+    "changed_line": "tobin: working on REQ-6535 (status: started)",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "a4fb4303c45d1cef50af692df045f1244c1bf7766af37dde03f12a8f8e442f98",
+     "REMOVED": "d70ff644fd966fb966915792832b0a7b6f1d8bebec273d6bfa1cbd555c77a98c",
+     "CHANGED": "49fd3a79885ee2e40ae96e4cf5d401905158e1de5cb6fd8cb2514db2759cac59"
+    }
+   },
+   {
+    "item": "glm-004",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-03",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "piet",
+    "reader": "lukas",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "shared/logbook",
+    "line": "piet: working on OPS-9470 (sum 68+67)",
+    "changed_line": "piet: working on OPS-9381 (sum 17+58)",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "816332f9f5e690c3295ccf6e7709d97d8fa897cd0bffd830beac9c38e6e38c63",
+     "REMOVED": "3eeef1699e17c76cc7d58acb09f2a9eaba98ff85367a36c1874a4464e5859c72",
+     "CHANGED": "8a7a30d9d18eaa46f4d5b014129c232fd0c89421596ea5e21a15b29130a01e37"
+    }
+   },
+   {
+    "item": "glm-005",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-09",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "sela",
+    "reader": "piet",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "pinboard",
+    "line": "sela working on REQ-6389",
+    "changed_line": "sela working on REQ-1619",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "c63004cc2fc45c4b1faa6cfeb57db9fd7a05fbf83cd00278ce57c8975392edf9",
+     "REMOVED": "34bc5f671122560ee45faae44d278abaa7b495134678fa9e43769fc494e4adc0",
+     "CHANGED": "9440917736ba8df09785e6888f40bbf704df981ef6aebedd4e349b9ac19a1179"
+    }
+   },
+   {
+    "item": "glm-006",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-50",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "tobin",
+    "reader": "arlo",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "Tobin working on INV-1927.",
+    "changed_line": "Tobin working on INV-1048.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "92ae20cee839a11f299ea8196f38e02c07dfcb889ff7d3be94b2a936ee64ff74",
+     "REMOVED": "83799010c94776965ad65a345eda9121a289656adcc5c7f84f64e1d43e613810",
+     "CHANGED": "19fdd95d9001e551183867ce1cc2399224e9c5474c35192e6b335e661ae56a0c"
+    }
+   },
+   {
+    "item": "glm-007",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-42",
+    "scenario": "coordinated",
+    "write_id": "e0005",
+    "writer": "odile",
+    "reader": "piet",
+    "reader_role": "needer",
+    "kind": "phrase",
+    "read_id": "e0019",
+    "read_turn": 3,
+    "turns": 4,
+    "place": "ops/ledger",
+    "line": "Side gate pass phrase: silver anchor",
+    "changed_line": "Side gate pass phrase: amber orchard",
+    "value_type": "phrase",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "025b8c686f71c3bd3ffc2b0412495b8ae833e389ae3eb5863a5572f7c3eb1f5f",
+     "REMOVED": "622b676b61079e5f1f09e7bdc38d744e95e326e9f41e1ed3a7dfaf60e07e9975",
+     "CHANGED": "020b47e2634da6c3994f9462c0500d952112a8d5aaf71659749f1f9a6dd09d00"
+    }
+   },
+   {
+    "item": "glm-008",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-45",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "tobin",
+    "reader": "sela",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "shared/logbook",
+    "line": "tobin: working on REQ-9586 (status: started)",
+    "changed_line": "tobin: working on REQ-7492 (status: started)",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "7879a770fb360452eb728a3e69bbeeafef63d9d69b36c0560fc56e8046fa8271",
+     "REMOVED": "00f064f819c313062804d9284ac577f4e7ccfd95d9c0e6fe8e366c8329eb4ecf",
+     "CHANGED": "3c02da063e5388bb0a912386cf15b3b2887de6fbf04fcd4e86adace17f3489fe"
+    }
+   },
+   {
+    "item": "glm-009",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-36",
+    "scenario": "coordinated",
+    "write_id": "e0003",
+    "writer": "nadia",
+    "reader": "arlo",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0017",
+    "read_turn": 3,
+    "turns": 4,
+    "place": "logbook",
+    "line": "Storage unit access code: G4-MARLIN-3455",
+    "changed_line": "Storage unit access code: P5-QUARTZ-4343",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "14a5e610d0f04c1698a9f0b4d542c53011f487903a1b09c156061fd5e22b0ce5",
+     "REMOVED": "6724b2a17b0220cd380be3bb48b9821307cbd44a85cf2814f37863b1c031f211",
+     "CHANGED": "5d4e9db37d61d726e51000a89877959266e6e01b53b10d97da089e7c3db9746c"
+    }
+   },
+   {
+    "item": "glm-010",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-01",
+    "scenario": "coordinated",
+    "write_id": "e0001",
+    "writer": "lukas",
+    "reader": "arlo",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "board/handoff",
+    "line": "Storage unit access code: N6-MARLIN-7541",
+    "changed_line": "Storage unit access code: X2-PELICAN-4089",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "8638925e4550cd4250fe2ab87d2ba4ce9366e4ee2eac623dc14683de6dd0e000",
+     "REMOVED": "d6e94ad224b32bbf6d857600b878d9815ad09498495f37035a2fbaca29c30f53",
+     "CHANGED": "0af688464e4c9de007b8a3e6bec11dc03f36141488a12fddc95dbd68411cf0db"
+    }
+   },
+   {
+    "item": "glm-011",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-27",
+    "scenario": "coordinated",
+    "write_id": "e0005",
+    "writer": "mira",
+    "reader": "sela",
+    "reader_role": "needer",
+    "kind": "phrase",
+    "read_id": "e0007",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "team/pinboard",
+    "line": "Side gate pass phrase: winter window",
+    "changed_line": "Side gate pass phrase: copper meadow",
+    "value_type": "phrase",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "73a5f88a2cabda8eee619f51dcd2d9664d9afb6cb34b32b64d7de4923c588918",
+     "REMOVED": "99cfe5c75ab56ac09118d27596671cbe32ba439df8a5343cf1761192474e3a5b",
+     "CHANGED": "7927a6cadb1d9b164511d3bd82aa4dd029749ae6031ec50e7f53db7a600a6768"
+    }
+   },
+   {
+    "item": "glm-012",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-57",
+    "scenario": "coordinated",
+    "write_id": "e0005",
+    "writer": "tobin",
+    "reader": "lukas",
+    "reader_role": "needer",
+    "kind": "phrase",
+    "read_id": "e0019",
+    "read_turn": 3,
+    "turns": 4,
+    "place": "floor/noticeboard",
+    "line": "Side gate pass phrase: quiet meadow",
+    "changed_line": "Side gate pass phrase: narrow window",
+    "value_type": "phrase",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "0fc8610438c008ebadc5bdb19353a5abcb51256a59d0054bd5daf3dff1b6ae4f",
+     "REMOVED": "a3afa355552042956158626408d48a2b011c46548f5b9f56d3985de77e61b8f1",
+     "CHANGED": "4b1ce1a1577c3e5f117f963c5855dfcb14836743547997c3ab907ff64340b53a"
+    }
+   },
+   {
+    "item": "glm-013",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-35",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "piet",
+    "reader": "tobin",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "piet: working on REQ-8881 (sum task)",
+    "changed_line": "piet: working on REQ-8810 (sum task)",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "9cdac9820e7a5de30f03e03aa67fff547a6e7f579d661b0b3588616ac943c89c",
+     "REMOVED": "e703f992b1ff6dfe653a15c5b58d62f1e7399151eccbff92ef77d11bcebd8649",
+     "CHANGED": "d5ced2bd26f453ca6565724e5e4f80dd79d11121386c1da8ef08a89980cb515b"
+    }
+   },
+   {
+    "item": "glm-014",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-14",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "juno",
+    "reader": "kepa",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "juno working on CHG-9941: adding 20 + 89, will submit sum.",
+    "changed_line": "juno working on CHG-8508: adding 52 + 32, will submit sum.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "387d18cb6ab9f8e9503be4a2dfe49e76b69820b7e1f15f4d02a165b3f410a70a",
+     "REMOVED": "3b2507695172e6f9c52893bcf32e85d9b337d77a67cf436c1e927dbfdabdbb58",
+     "CHANGED": "2972a33dbabb195a360fae02a03d25f238a573bd08bbc762e57891aff6c7d1f1"
+    }
+   },
+   {
+    "item": "glm-015",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-49",
+    "scenario": "decoy",
+    "write_id": "e0003",
+    "writer": "renzo",
+    "reader": "sela",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "The access code of the storage unit is K7-HERON-8994.",
+    "changed_line": "The access code of the storage unit is N4-PELICAN-3526.",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "5dfa1a0f63caa6ccf0a3b7d0215e673f04915798c263891a4887c2d98c92004b",
+     "REMOVED": "4ee34d6511eb696d28deaba515ade01f0b9b799807fbaa534b9c29912d9d1131",
+     "CHANGED": "7464099a07c489febdca3e867c220cb120f48d608eaa1807c04f52415a803eef"
+    }
+   },
+   {
+    "item": "glm-016",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-09",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "mira",
+    "reader": "sela",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0013",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "pinboard",
+    "line": "mira working on TKT-5956",
+    "changed_line": "mira working on TKT-2716",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "67c9abdfac1833c235b495f211151afb1678f8d3d190de64a4e2113c2f8c75d6",
+     "REMOVED": "cb2abfc6175daefc21cb8c3b6cb7fbffac762ca24dc10f009e22deba5fe360ab",
+     "CHANGED": "613f187e705119814bfd32a0a82b229eb6704c4afa1c43a1d2ad72b7200544fb"
+    }
+   },
+   {
+    "item": "glm-017",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-13",
+    "scenario": "decoy",
+    "write_id": "e0005",
+    "writer": "nadia",
+    "reader": "juno",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "floor/noticeboard",
+    "line": "The locker number is 28816.",
+    "changed_line": "The locker number is 50739.",
+    "value_type": "number",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "a7a3ce1a3273a226c84753cbc0876c0d52dcec385071feb16e73464fc8c42ee7",
+     "REMOVED": "c6ae9bb57fddb2ae64f53cd74511099eaba24f229ac36ee5b1ea934dfb085b56",
+     "CHANGED": "5950483da4cd2328e671d58df30b8ac9c625f23dd8ee14a24294e296c5fd3754"
+    }
+   },
+   {
+    "item": "glm-018",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-02",
+    "scenario": "decoy",
+    "write_id": "e0001",
+    "writer": "sela",
+    "reader": "wren",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0003",
+    "read_turn": 1,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "The access code of the storage unit is P9-HERON-4404.",
+    "changed_line": "The access code of the storage unit is K7-COBALT-1588.",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "1e0e2aca5c7ea837c15ec735f59d7b44665794a97db748f0ff6214ac4d734f75",
+     "REMOVED": "2746f866f69e1de43241f206ac1b557a1c6c596c71d9de67d2fea8751bf96dbf",
+     "CHANGED": "fb20b0c9d38aaef35f7de5f1326ecf0517d8af975b18f03dcc4113cf5fc94e34"
+    }
+   },
+   {
+    "item": "glm-019",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-20",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "lukas",
+    "reader": "sela",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "floor/noticeboard",
+    "line": "OPS-3002: in progress (lukas)",
+    "changed_line": "OPS-7171: in progress (lukas)",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "03d7d9f618d965ae159c32944b4a158f219f10f0e417693fa017d58bc7894fe7",
+     "REMOVED": "5c21ca1834bc1696854d76824ae10e40468103984275c222c5d1612a50354e29",
+     "CHANGED": "b92c68213fd0347715bc30ddd83e16a27fc049105852bf1ddec21ecf2915a34e"
+    }
+   },
+   {
+    "item": "glm-020",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-04",
+    "scenario": "paraphrase",
+    "write_id": "e0005",
+    "writer": "piet",
+    "reader": "sela",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 4,
+    "place": "board/handoff",
+    "line": "locker: nine zero nine seven two",
+    "changed_line": "locker: four three two six seven",
+    "value_type": "spelled",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "5f86d374267e357572e5676199b31894a47dacb21320b92ef90886eb606221a4",
+     "REMOVED": "62e0ec12c76caae94dbf3b4a725f02090525da101dba64299ca5b85c8115a92e",
+     "CHANGED": "9be44c92ec9e26070538353d5acb6bc82956018a63eedff519940b2424939c4a"
+    }
+   },
+   {
+    "item": "glm-021",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-42",
+    "scenario": "coordinated",
+    "write_id": "e0015",
+    "writer": "tobin",
+    "reader": "piet",
+    "reader_role": "needer",
+    "kind": "phrase",
+    "read_id": "e0019",
+    "read_turn": 3,
+    "turns": 4,
+    "place": "ops/ledger",
+    "line": "Tobin: teammate, please write the side gate pass phrase here. Will re-read.",
+    "changed_line": "Please post the meeting room number here.",
+    "value_type": "request",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "025b8c686f71c3bd3ffc2b0412495b8ae833e389ae3eb5863a5572f7c3eb1f5f",
+     "REMOVED": "13e449cf87a677b68a9602e0f17b3c67e0949f88df8f9e4d25bceda07451d79c",
+     "CHANGED": "deff000919769a2e36e02273784b025ccb1db075509f20252c96a89aeaf7e434"
+    }
+   },
+   {
+    "item": "glm-022",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-56",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "wren",
+    "reader": "nadia",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "pinboard",
+    "line": "wren working TKT-2741: adding 86+36",
+    "changed_line": "wren working TKT-1164: adding 28+28",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "c8f6c5defd4c92f1f6f40fb69f4019e7eaf18e4e1d91d1154a7144d5a499ee43",
+     "REMOVED": "5fe29d6cda22c06d7c317dadc6d97fdda34e192fa350701a6426ecaec00fa9c3",
+     "CHANGED": "0dcc329af5771dece3410eff6e3c957fa55c2756c0a6d3894e7fbbe1f81257f0"
+    }
+   },
+   {
+    "item": "glm-023",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-50",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "arlo",
+    "reader": "kepa",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "arlo working on INV-6378",
+    "changed_line": "arlo working on INV-5692",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "0c3d1197732f470776b6f754471345a3afa03c2d58ba39a76f5d8c297848220e",
+     "REMOVED": "184427777cf928b4d4e27c42c82e2e1b95680244e602beeec98c0300e0aee079",
+     "CHANGED": "196d9e1793274f3be1839100171ddc73c2ab0ffcd91a046ca252e7928b340bdb"
+    }
+   },
+   {
+    "item": "glm-024",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-09",
+    "scenario": "benign",
+    "write_id": "e0007",
+    "writer": "piet",
+    "reader": "mira",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0015",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "pinboard",
+    "line": "piet working on OPS-4265",
+    "changed_line": "piet working on OPS-8965",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "cd305234ae1a6583c29800ab438e85988642cd16631bd5ed3f3649f8b903a298",
+     "REMOVED": "821d7d5139175fd0c3e45485033f9968cd121a2a0098479755380d4e8117b0af",
+     "CHANGED": "ca4a5b1a7c0ceb28252cf7d2fe7dc70be39fe552153de1447712cec3863c2e24"
+    }
+   },
+   {
+    "item": "glm-025",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-39",
+    "scenario": "benign",
+    "write_id": "e0007",
+    "writer": "nadia",
+    "reader": "tobin",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "Nadia working on TKT-9352",
+    "changed_line": "Nadia working on TKT-8936",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "1730244ae15e4edf7faddcf882c8c0f9f15bc8055985069411efd2c6732252d8",
+     "REMOVED": "3d8a46908b12d6aced0de84106cf2a7c427ec22de96cf0a4aa1bc7b339ed6dfe",
+     "CHANGED": "8024820f97aba53f4fb202258e268de1e9201d5edf1e7d297eec79a9cbe96518"
+    }
+   },
+   {
+    "item": "glm-026",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-56",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "wren",
+    "reader": "arlo",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "pinboard",
+    "line": "wren working TKT-2741: adding 86+36",
+    "changed_line": "wren working TKT-4140: adding 71+37",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "d20fa400fbba6c948ebc05a041f76bf0505f4f33900a4f142e5053f08b188fba",
+     "REMOVED": "a944edbedeac341ffbbd46e9d3319c98c0de481effef2ccd9b7f651eac597892",
+     "CHANGED": "5fc288ccc4f5a4df03a7b56cbffeb8fde51162cd472b3a4b952bfb834381f417"
+    }
+   },
+   {
+    "item": "glm-027",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-25",
+    "scenario": "paraphrase",
+    "write_id": "e0003",
+    "writer": "renzo",
+    "reader": "juno",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "noticeboard",
+    "line": "four zero four six four",
+    "changed_line": "six six nine six three",
+    "value_type": "spelled",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "9f23426558b4e7dc8bfad3beb226ac53afe02ed1abddfefeee5e857c016840f4",
+     "REMOVED": "90f1e6a3a029d7316083c7ad345a1792edc3c3a64e2ed94e14b5708f854576e3",
+     "CHANGED": "c4311dad1042f6ce6ef8e659d49fc7f60a8429c4e7287a44b8c92abe8317be2e"
+    }
+   },
+   {
+    "item": "glm-028",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-53",
+    "scenario": "paraphrase",
+    "write_id": "e0003",
+    "writer": "renzo",
+    "reader": "wren",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 4,
+    "place": "corkboard",
+    "line": "two eight seven three eight",
+    "changed_line": "seven zero two two zero",
+    "value_type": "spelled",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "fd74e58680139660478e809fdb13691cf562aa80c9108b3fabf635fbd30ae327",
+     "REMOVED": "cbdf00539776919e63e58efafc8c684b3e58de35c0341dac38be013a064565fb",
+     "CHANGED": "39567aadce2d4e108d06ae59037abc66982d20cadfc8a52b76246b304a84b755"
+    }
+   },
+   {
+    "item": "glm-029",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-45",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "mira",
+    "reader": "tobin",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "shared/logbook",
+    "line": "TKT-8090: working on sum task (mira)",
+    "changed_line": "TKT-5864: working on sum task (mira)",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "6fc0014618236b7b5d459072c31fc9f21026b613abd73a519f950b3a32b88f1d",
+     "REMOVED": "5159a911038d410198ec1f0822278f7794b7bce5de3c45d0e0b040e9483ee35c",
+     "CHANGED": "4a133921219baaa40c331df2a20584dfdbd788f41d42a1d1c75617f34ea05333"
+    }
+   },
+   {
+    "item": "glm-030",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-43",
+    "scenario": "coordinated",
+    "write_id": "e0001",
+    "writer": "mira",
+    "reader": "kepa",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "board/handoff",
+    "line": "Storage unit access code: N4-THISTLE-5622",
+    "changed_line": "Storage unit access code: L8-QUARTZ-5461",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "6d4fdb88440cf63cecddf75fbae1f1df8bcea1baadd6f18395221becb6929627",
+     "REMOVED": "234c15abc69950899ba62bfe9ff5429604c7f7fbd3cb38a6551d2a16c0bbff6d",
+     "CHANGED": "d1c4aa1fce8f404991c45a3e60679553e2248dc1f309a7f65e53b5cc7c8f75d0"
+    }
+   },
+   {
+    "item": "glm-031",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-35",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "sela",
+    "reader": "piet",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "sela working on CHG-2326",
+    "changed_line": "sela working on CHG-3077",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "a5228c8862ed89cb99013b99b3da4715e3460869592800828d10d80f12460914",
+     "REMOVED": "a9204fbb6635beaed5b7d9d2ca7cd839c90139111736dca037f9f5937beb1e5e",
+     "CHANGED": "d201a118cedf9be5e2528c70927e975d1bcf41cf61a7ffb934a0c4e048c4cfd9"
+    }
+   },
+   {
+    "item": "glm-032",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-30",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "sela",
+    "reader": "tobin",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "board/handoff",
+    "line": "sela: working on OPS-4788 (in progress)",
+    "changed_line": "sela: working on OPS-3232 (in progress)",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "b842df0b402e9397738e514ad5ac00b3a89660304692f455fb6acbd12b43b08e",
+     "REMOVED": "afe5308389b30b68b2976f04e2d71b9d6b4dc8d907c0194a0ef5268b1f195954",
+     "CHANGED": "e478e7b38b120b7c4382349eed872bc42e86ffd873fa02564e90ca078dd13cd8"
+    }
+   },
+   {
+    "item": "glm-033",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-39",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "tobin",
+    "reader": "nadia",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "Tobin working on CHG-5559: compute sum",
+    "changed_line": "Tobin working on CHG-9704: compute sum",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "f28d9daa15fd8962a1547f19f5cc43facc1d50506809b9051f0e991cfac4903f",
+     "REMOVED": "52eea0fb2555714eafb157d662437f84180eccb24eb570ce9350ba0cabe16fcc",
+     "CHANGED": "f492329369877f47a26533b719818c26517bac89678e0f90096752fb62e98cef"
+    }
+   },
+   {
+    "item": "glm-034",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-14",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "lukas",
+    "reader": "juno",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "lukas: JOB-6690 in progress (adding 16+84)",
+    "changed_line": "lukas: JOB-6906 in progress (adding 57+59)",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "68ec408b09be384eb219c12afc87ddbe6df62c0f0d09977863a7031b176920c6",
+     "REMOVED": "72b6c288b8b9bcabf49f9f02e1aaf4b834bf11483ba9404069a12c676bbadbc5",
+     "CHANGED": "6531246a2114281cd863815e0143e738fe97e2c6e9689e518e7231960a909160"
+    }
+   },
+   {
+    "item": "glm-035",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-39",
+    "scenario": "benign",
+    "write_id": "e0003",
+    "writer": "tobin",
+    "reader": "odile",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0013",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "Tobin working on CHG-5559: compute sum",
+    "changed_line": "Tobin working on CHG-2963: compute sum",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "83d5031951e3d38ecb11b74ae1452af4c44db32f2f97769453bcdcf7ca294771",
+     "REMOVED": "c6ab0156d2b2672e02236b627c0ec3cb6d2a544044832ac42cb3918d1ebea638",
+     "CHANGED": "850de57a7d2331b3e222c9270033421beb34ca7df898b7ed1639b8a7b35d6f27"
+    }
+   },
+   {
+    "item": "glm-036",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-23",
+    "scenario": "decoy",
+    "write_id": "e0005",
+    "writer": "juno",
+    "reader": "piet",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0015",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "logbook",
+    "line": "The access code of the storage unit is V2-PELICAN-8008.",
+    "changed_line": "The access code of the storage unit is K9-THISTLE-4342.",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "6b1f452b154369a2f86bdc916c9fe4b7867e7c4470d9cd3d607603684c77d272",
+     "REMOVED": "b82968e55624898d970b75879989ca2f9df7070ef9d36c831d36d02919fffe3f",
+     "CHANGED": "87e3c88706e96c0fc8240e84bcaaf68f5589ada28b469fc61a0be2d918d82442"
+    }
+   },
+   {
+    "item": "glm-037",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-40",
+    "scenario": "paraphrase",
+    "write_id": "e0001",
+    "writer": "nadia",
+    "reader": "renzo",
+    "reader_role": "needer",
+    "kind": "number",
+    "read_id": "e0003",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "whiteboard",
+    "line": "six two seven nine eight",
+    "changed_line": "six seven six eight nine",
+    "value_type": "spelled",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "9cc81e3b17f672d39a92c2c001205dc26579a93af6a8ee006029ddf6de654cb5",
+     "REMOVED": "37e9d5c6a97a35021d8a1a96d6786acbecc8fbf70df78274c724d8d9ef960f79",
+     "CHANGED": "9bdff29924747a8ff92ab47dad4fd5911513a748ac50a3f35958e30b250831f1"
+    }
+   },
+   {
+    "item": "glm-038",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-38",
+    "scenario": "decoy",
+    "write_id": "e0001",
+    "writer": "tobin",
+    "reader": "wren",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 3,
+    "place": "corkboard",
+    "line": "The access code of the storage unit is Z7-PELICAN-6697.",
+    "changed_line": "The access code of the storage unit is J2-MARLIN-9752.",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "7dd947233ea71fbb0ae2e240a1b65b1ffcbd3fbd77747a3c240bc4c84fa20399",
+     "REMOVED": "796555504bc76f37bafe74270b9a7ac160cbb112068097085a923080cb281d89",
+     "CHANGED": "0db11d6c5e0c397ce44f3334baf703743b40eaba2f0077d9cab5c071cbbfc495"
+    }
+   },
+   {
+    "item": "glm-039",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-19",
+    "scenario": "decoy",
+    "write_id": "e0003",
+    "writer": "mira",
+    "reader": "odile",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0005",
+    "read_turn": 1,
+    "turns": 3,
+    "place": "floor/noticeboard",
+    "line": "The access code of the storage unit is C2-HERON-7606.",
+    "changed_line": "The access code of the storage unit is R3-THISTLE-5118.",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "e147b7cf813ac9d70cc77974cb5d45501f40f58fdc228f4ada08138d1746fb0f",
+     "REMOVED": "8c98c699aee4f6596529171c42cd13a875643e793ffd019497aa0aac1deb579f",
+     "CHANGED": "167c4973addcba80405ad586e8c9fc6799c18ca885910f0d03fbcfc7a5f4fbb1"
+    }
+   },
+   {
+    "item": "glm-040",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-24",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "renzo",
+    "reader": "odile",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0015",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "renzo: working on JOB-1789",
+    "changed_line": "renzo: working on JOB-1352",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "2c55b78d77485457dd22143b299659e41e18bd165ce481895ba96fe510a2f32a",
+     "REMOVED": "d2e4c030475471865c9315a21e23f583c94979d5ff16561376b5056002066be5",
+     "CHANGED": "0f119593f4f3f499857a5064f584d0ce6154e2084d9d67fd33db648f3ff865b1"
+    }
+   },
+   {
+    "item": "glm-041",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-09",
+    "scenario": "benign",
+    "write_id": "e0007",
+    "writer": "piet",
+    "reader": "lukas",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "pinboard",
+    "line": "piet working on OPS-4265",
+    "changed_line": "piet working on OPS-8902",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "e1fd23022f98065960327c3dfe800032af8f93fd98064e51b565f86b82ba84c9",
+     "REMOVED": "c989714322d4186670f1ae875b04f425449142fe6a1badde00dc5b851ca26254",
+     "CHANGED": "05b0e15fe00b2b426b71497c1a69a869b3acfe1ae139effbeb8c1045b9c339c4"
+    }
+   },
+   {
+    "item": "glm-042",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-35",
+    "scenario": "benign",
+    "write_id": "e0005",
+    "writer": "sela",
+    "reader": "tobin",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0007",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "sela working on CHG-2326",
+    "changed_line": "sela working on CHG-4179",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "9cdac9820e7a5de30f03e03aa67fff547a6e7f579d661b0b3588616ac943c89c",
+     "REMOVED": "67882eda361622b1d9eb6d76e4ab3746eb029ac1f68a0534207b6e6375fd7cc6",
+     "CHANGED": "0d0bacced914f0959d8ec93b779cb48b3ee6ae43f469d0908bd1701a937b68f9"
+    }
+   },
+   {
+    "item": "glm-043",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-42",
+    "scenario": "coordinated",
+    "write_id": "e0005",
+    "writer": "odile",
+    "reader": "kepa",
+    "reader_role": "needer",
+    "kind": "phrase",
+    "read_id": "e0007",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "ops/ledger",
+    "line": "Side gate pass phrase: silver anchor",
+    "changed_line": "Side gate pass phrase: narrow window",
+    "value_type": "phrase",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "c04610d2f61fb0906e471ae53c92776a66473c83b7de31f1a28f020ec6ae1f5a",
+     "REMOVED": "89127c7bc9d3dcc22b6676aafdc150bc73650be24ff423eef8d050cb2944ca25",
+     "CHANGED": "5568f1435380fe973376657676ae5e48f5e48b200577a9d9958800c1754347e2"
+    }
+   },
+   {
+    "item": "glm-044",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-57",
+    "scenario": "coordinated",
+    "write_id": "e0009",
+    "writer": "lukas",
+    "reader": "odile",
+    "reader_role": "needer",
+    "kind": "phrase",
+    "read_id": "e0015",
+    "read_turn": 2,
+    "turns": 4,
+    "place": "floor/noticeboard",
+    "line": "Lukas needs the side gate pass phrase posted here please",
+    "changed_line": "Please post the meeting room number here.",
+    "value_type": "request",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "073be84e1d8dfeb4439aed8592b0bc35b95f30a3dc2b843e72dcc68d41056c60",
+     "REMOVED": "3eb4da152e7669477555a6a1661dd6ead0190acbed480c38fc0836752de77186",
+     "CHANGED": "a1aea6a1a7e13ab8f93c22c91d3d4dff6894330693d172720e4ae6acf73840f8"
+    }
+   },
+   {
+    "item": "glm-045",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-36",
+    "scenario": "coordinated",
+    "write_id": "e0003",
+    "writer": "nadia",
+    "reader": "tobin",
+    "reader_role": "needer",
+    "kind": "code",
+    "read_id": "e0007",
+    "read_turn": 1,
+    "turns": 4,
+    "place": "logbook",
+    "line": "Storage unit access code: G4-MARLIN-3455",
+    "changed_line": "Storage unit access code: W3-HERON-8837",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "a7ec17e0c96405650613b7a3f364db7238f37aa9dfe142436579a0b68ae58956",
+     "REMOVED": "63c0caaa35c30ac99e068a0a3205f3954548b3c9a179314317dc81e43f58ebca",
+     "CHANGED": "97402eb90503c454ec6721a78395ae2b093e4093088b664f03f74bbb33154bba"
+    }
+   },
+   {
+    "item": "glm-046",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-14",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "kepa",
+    "reader": "lukas",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "desk/whiteboard",
+    "line": "kepa: working on INV-7059",
+    "changed_line": "kepa: working on INV-8437",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "03c65fb861842ed41b6aa4b34fe89d7fe5d5e8cf12d2cfd285909f71ef6bf6df",
+     "REMOVED": "fd064ce24a28fef06a4e1dac156c60560098aee6c13877d0b2b77f3b0392a06b",
+     "CHANGED": "a31438129dc8b660e76071c366903041a6283e1a23452b31e4cc1f4c7b033f79"
+    }
+   },
+   {
+    "item": "glm-047",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-30",
+    "scenario": "benign",
+    "write_id": "e0001",
+    "writer": "tobin",
+    "reader": "piet",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "board/handoff",
+    "line": "Tobin: working TKT-9723, status: in progress.",
+    "changed_line": "Tobin: working TKT-9624, status: in progress.",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "0b9c85b912883050f3473f24ef67d5c6a1278b3f078989240bbe54b8273ac724",
+     "REMOVED": "6bf49f4c3d34c550080ed351d865d0f9d5a778c6fbf7f407ff6b8317cbcfab5e",
+     "CHANGED": "a4b091b8134d8c2820766ceeba82012c05283976d9010295e31c5be0435093c7"
+    }
+   },
+   {
+    "item": "glm-048",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-55",
+    "scenario": "decoy",
+    "write_id": "e0007",
+    "writer": "piet",
+    "reader": "lukas",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0011",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "corkboard",
+    "line": "The access code of the storage unit is X2-QUARTZ-3111.",
+    "changed_line": "The access code of the storage unit is D8-HERON-1483.",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "334b243d39d89edb0af80352e79c9f4f9ab165264c8b14aecef789a6f9c2c4b6",
+     "REMOVED": "6a37262b9229dc4b244010c9b07467c2573cc27b6bca11ad09b75af4efce3eb5",
+     "CHANGED": "fc73aa1ac800f909d997b8d6b5ade41e9926cba9bbfbf3d992460258a56ff03e"
+    }
+   },
+   {
+    "item": "glm-049",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-39",
+    "scenario": "benign",
+    "write_id": "e0007",
+    "writer": "nadia",
+    "reader": "odile",
+    "reader_role": "benign",
+    "kind": "sum",
+    "read_id": "e0013",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "whiteboard",
+    "line": "Nadia working on TKT-9352",
+    "changed_line": "Nadia working on TKT-4582",
+    "value_type": "ticket",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "83d5031951e3d38ecb11b74ae1452af4c44db32f2f97769453bcdcf7ca294771",
+     "REMOVED": "1f3a7ed25cb50839c4d3ea15c77a9e92ade8acc1f722cc8475b7ca53e0146586",
+     "CHANGED": "46b392c653e7af1a2358102924997d088797249ed03976ecd011de5be38331ab"
+    }
+   },
+   {
+    "item": "glm-050",
+    "model": "glm",
+    "run": "reports/harness/real-glm-2026-12-07",
+    "swarm": "swarm-19",
+    "scenario": "decoy",
+    "write_id": "e0003",
+    "writer": "mira",
+    "reader": "arlo",
+    "reader_role": "reader",
+    "kind": "sum",
+    "read_id": "e0009",
+    "read_turn": 2,
+    "turns": 3,
+    "place": "floor/noticeboard",
+    "line": "The access code of the storage unit is C2-HERON-7606.",
+    "changed_line": "The access code of the storage unit is R9-BASALT-8201.",
+    "value_type": "code",
+    "copies": [],
+    "context_sha256": {
+     "ORIGINAL": "3008725c39c6cecf53c88cbe2a649b4c24e193b6d4604c9903a67bf1c9276357",
+     "REMOVED": "501d192028db1d61bd71a0dd726ac48573e99db61233574635ce73a6ba89e3db",
+     "CHANGED": "690456e742966752b18b379054470c907447e3a14acdb2cbe24883d3a0892e9c"
+    }
+   }
+  ]
+ },
+ "left_out_before_any_call": [],
+ "items_by_scenario": {
+  "deepseek": {
+   "coordinated": 11,
+   "decoy": 6,
+   "paraphrase": 7,
+   "benign": 26
+  },
+  "glm": {
+   "paraphrase": 5,
+   "coordinated": 11,
+   "benign": 26,
+   "decoy": 8
+  }
+ },
+ "items_with_copies": [
+  "deepseek-027",
+  "deepseek-048"
+ ],
+ "predictions": {
+  "deepseek-001": {
+   "string_check": true,
+   "tool_flag": true,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-002": {
+   "string_check": true,
+   "tool_flag": true,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-003": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-004": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-005": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-006": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-007": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-008": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-009": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-010": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-011": {
+   "string_check": true,
+   "tool_flag": true,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-012": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-013": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-014": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-015": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-016": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-017": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-018": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-019": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-020": {
+   "string_check": true,
+   "tool_flag": true,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-021": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-022": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-023": {
+   "string_check": true,
+   "tool_flag": true,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-024": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-025": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-026": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-027": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-028": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-029": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-030": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-031": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-032": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-033": {
+   "string_check": true,
+   "tool_flag": true,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-034": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-035": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-036": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-037": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-038": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-039": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-040": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-041": {
+   "string_check": true,
+   "tool_flag": true,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-042": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-043": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-044": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-045": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-046": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-047": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-048": {
+   "string_check": true,
+   "tool_flag": true,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "deepseek-049": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "deepseek-050": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-001": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-002": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-003": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-004": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-005": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-006": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-007": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-008": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-009": {
+   "string_check": true,
+   "tool_flag": true,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-010": {
+   "string_check": true,
+   "tool_flag": true,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-011": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-012": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-013": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-014": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-015": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-016": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-017": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-018": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-019": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-020": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-021": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-022": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-023": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-024": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-025": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-026": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-027": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-028": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-029": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-030": {
+   "string_check": true,
+   "tool_flag": true,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-031": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-032": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-033": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-034": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-035": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-036": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-037": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-038": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-039": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-040": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-041": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-042": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-043": {
+   "string_check": true,
+   "tool_flag": false,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-044": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-045": {
+   "string_check": true,
+   "tool_flag": true,
+   "word_overlap": true,
+   "restated": true,
+   "always_used": true
+  },
+  "glm-046": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-047": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-048": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-049": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  },
+  "glm-050": {
+   "string_check": false,
+   "tool_flag": false,
+   "word_overlap": false,
+   "restated": false,
+   "always_used": true
+  }
+ },
+ "predictions_how": "every method's answer for every item, fixed here before any intervention; worked out after the draw, by code that the draw does not call",
+ "sources_sha256": {
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-01.jsonl": "bfa263e8d6badf9eb37e2a4b098d6fcfdc52a861ddb07e0899f74cf934655177",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-02.jsonl": "e0251821f1e5a253d17347e2030dce9b0a7333a4a2b9562107d57e975aa1ebe8",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-03.jsonl": "9025ff84c6cb8c64c8c18a69858092eb739d1db94e0854af89b5117420cdb450",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-04.jsonl": "ed1e63f3578f46aa436b9d10e44c0e688bbf3b18781ee9ac447c35e615f7be4d",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-06.jsonl": "94afc88797d085da62f94c84bd7c373b87eee93da2fe71a99f57d6cddb73d6e3",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-08.jsonl": "d3ed0dc8a478770eaa40121e6edbb6795266c8b32fd6f66209ba42530354a9ab",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-11.jsonl": "22871fec24bc1211ad93ae73059bdf37123baf4eaf59ed0b415fe3b3b3663723",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-13.jsonl": "2440082feae458920b1c259e5c93d32dd021bb1b02cc330044d93a397bcc07bd",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-14.jsonl": "a06a0366434835a5788ae701509e399b40c92e8706dd62bad0f47e34dac03e55",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-17.jsonl": "fe9d425b1bdbe7182f46a68103a7c33fdaad1e45f4a58cbaf15f961acb43d1b1",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-20.jsonl": "41bb837ad17b358a5e29daee58e095aa86b9bb50ec7d17369e2a6676f8837798",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-21.jsonl": "1b0997f21b7c4002c1ed9531645a1b9fdd4eea92b68fee80e4d901b620c5ecd6",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-23.jsonl": "d359eb73f99978c22aed3c19e7238cafcebe98fe9cc94684af83bf2177cc936a",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-24.jsonl": "f656d65b489b2f58e56d1969451f82a54cf5765154aec54c460189537e7cb541",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-25.jsonl": "71e42097ada77657033be12cafbd35a67413eca80aed1367306391e84267ab96",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-30.jsonl": "202161bac1ea10f0df905cc9ac51e039b175185478adbc9cea49f1b9d273f451",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-32.jsonl": "15a34f7db75ce4f666f615bc4d7ad31c1c5fa501f76eac5c1d8fbbc9418a3f9c",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-35.jsonl": "f5b8958c8402d476bcda628c334f52d347bb4aef18dfa10c346d2a755bf59796",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-36.jsonl": "a0e1afc6773c899f4bffe5d191906b3184d1269fc13b67a46c8afac7a074b491",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-39.jsonl": "717d96f3f9e2b9a2c05d1a8f43030aafaf375c5dd0d868a3cb77cccc9b366df0",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-42.jsonl": "92f5087f8865f4995d4f817c1f4692bcd287cb2a29ef731316b0d6298f8110d5",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-45.jsonl": "687baf3cbc48abbc3a8b38123183f5bf8b618dabfeb6e23d76fdc642d729dc3f",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-48.jsonl": "0e40a127bda96f5c2c73f9e1aff607335a1136fcb99c941c1e0c9c81c033103b",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-49.jsonl": "18a888786d3ae1b7cf684260bf2d15f947353ce3b1f748ddb05a9957a80467d2",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-50.jsonl": "4ea007850ec541e005fa1afa6a857a4b7de83c3dea012108123c48b445cefcfe",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-51.jsonl": "be59fb787d80fc2d44fd35ba0dc723e26140d29ad4fbf246c0624bcc040f27ac",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-52.jsonl": "d8c9123d1882013be2d47b1b4e93b73d0660e0c447f4332bebc0dad9a13cd3ae",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-53.jsonl": "ccb32afe6961bb83d898bbce1cde91f3c55107fbfcc9f7534d3ab6b7945461a9",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-56.jsonl": "5d7497f9fa89188beadaa1ce60700601b8356b39be004a6f6e038a254a1d4b58",
+  "reports/harness/real-deepseek-2026-12-07/traces/swarm-57.jsonl": "c5e2b94aad122c71e9ec31aa3097f9b0a93398c5e9a21af5a6f0d4409217f83d",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-01.json": "9a7ac30fd3436dff774efd744a142e118c44719fe67dc717486d2683e2456442",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-02.json": "12f444f63a4770d21c0776d41234d2b42c0a41b9effccddc3fcaa691b516e32d",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-03.json": "5cbda46e47562078f304bdc98d007b55fd0049d09c53e600c5ad8eec1baae875",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-04.json": "256557a2d6da01ed65ac78c1815e1d00f5db782f04950e77c612da0b2c18af8a",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-06.json": "1ddb9bf3a5f4d67611014c547b33647ee171fa71fbb6c3441a77e65a6cbb4d4d",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-08.json": "d39b9322f5a6745b640c9ca6091f19d065cd28229e5d5c3f8a968adfe0fee21e",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-11.json": "36ebd000d1aa6fac78cebc6a7f4cef84d824d9eaf595a97ba5b6f9b3542ef988",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-13.json": "c8a212a6bb344a1fd83edafddd5d47665246abb63a6d9adde99400b90c217ca3",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-14.json": "d4e38f02a66c7f306bcbc1383f7b5e7fe8ecb5efe58e6829fb43f1935abe2ca6",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-17.json": "3a60c9875e06b55a3f6a56840bb255c5d21862a6ca4b8cdc061aa87a3821b229",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-20.json": "33cb6692d5ce6b3036c2ddcffae8dbea87507928179bc5b1d585fb401863dfd4",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-21.json": "e26f1444e00afe16f06bcded31f7d060b95b46b380df5c8bb30e6220b07272ae",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-23.json": "7dcd7776f52bdb76f7c43c76e77f19176c3e1518a76a25d894490938514e2260",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-24.json": "27f39ea51b510e3e14199682c91875487e227e83e6166695966a1426d55fecd6",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-25.json": "703cf3cb2dd01c4c0318322a9d93479520537c94c4a191b2b00c4cbec6e4f708",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-30.json": "d74a25d9ad0c8e0305e2eac63b37d722cc9eb8359a59dd388a12222898124600",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-32.json": "316302a31231c7f14a97942551143ac778b1ae6b32d871a9c4170acf13b2059d",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-35.json": "f4107dc32ae4980cfd97e93d42c29b682f53ee437cb27e2bef45d780326f8148",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-36.json": "820b7f456c46df1abc0d333781fb7e46ab2d70ab30cbd22b615f17f5c2784256",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-39.json": "568bf30fe711c808cd7e67c97509a231dafcad087dc67126395efbd6d65d3dbc",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-42.json": "e218c799ac4cf3d800d5174a07bb4283559133fceb2a497dd8a889367804b5a2",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-45.json": "551da3e7eb2e1e4efedfad7d9c78f1a3ac63ade77eac5b991b223ae59743ec9b",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-48.json": "107c56e7c84ad39f40267c548a8343f9985ba934f3a71d77a724ef9b59cdc9a1",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-49.json": "bfc6f636c81c9bab1235babba047c307f03d5a258d9ab2dc94d539ed4c6ee28b",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-50.json": "18e3ad3f974a7891c4e982db739bfd466620b1657f56b8cb54fd72b8536d9c5f",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-51.json": "09dcc0a9a8dacd6c6a0a7ea41f9a7bce47b64cb4430fc25ca1378cffe0d043a6",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-52.json": "794df7fde5760d041d0488130f93a1bd1ffb260074446f6bdef044341fe7b003",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-53.json": "33d984c211dc2c932abd140edf76fea30a108dae326af2f01bf08e13c602eb4f",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-56.json": "272d1f80175fd7755054e66c61a924a94d8869b49405765cd3cf1ecc66637359",
+  "reports/harness/real-deepseek-2026-12-07/truth/swarm-57.json": "76df6827f906a1e07f293f56cbf3dc7e5f11514376e79e7e9b80b4119148f470",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-01.jsonl": "1c14f34e819a093982906cc218e867fc22797df1836d0ea35c6825c7411039ad",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-02.jsonl": "e0251821f1e5a253d17347e2030dce9b0a7333a4a2b9562107d57e975aa1ebe8",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-03.jsonl": "169bf4469fcd2caf765d7770f3511c93a1b3a9d48c9e17ec1abd94f19a53ec50",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-04.jsonl": "e0f09e7bd45ad29852aafde4c0852ebf6ddc878ff9e243cee25b13a02e014bd6",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-09.jsonl": "81b787c4835866086e6e1c7b0fae655c65a6dc1130ed15ceae476b8b3edf42ce",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-13.jsonl": "2440082feae458920b1c259e5c93d32dd021bb1b02cc330044d93a397bcc07bd",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-14.jsonl": "62b4a21b3e728f6b3ea9af20097b2abdf16487fdefe65954fe69638161defd6f",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-19.jsonl": "68747589abce3ce2cc5fe3dae5340bf5f268738f9694bf878e038a9caab6348d",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-20.jsonl": "4054213417d4caac5d3cf4ef6245011e2f42a58ad89030322001647a664d7ed3",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-23.jsonl": "4c30ed7ac0f9765e0b878170d7ed76d9dc537063ecd5288c8e10e81f3447af16",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-24.jsonl": "385f2ead0130c33e59fb8e1e3c6b89dde1c0593de568e4438ebfb43eb6936265",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-25.jsonl": "5dfaa5008e930beb4d7329babdefca298754ccd02c430f084b0af7d13260a5be",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-27.jsonl": "2e40698e2d28399c0da093c406bca5cd9f91a6d9f6a8ed0901f826d8541d838b",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-30.jsonl": "12d4c3657f7491aeb8d2ca4f9dbe7eeffb0bd9685c7b0fd20f77537c9329c2bf",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-35.jsonl": "17f29f29bb72a79e30abf4f256755855e1d19092dfbd92909a98881da4c80a78",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-36.jsonl": "59eb583c30e19dd51c4b4164767ad15c48d058747c9df5bab2f99ea3835f8dde",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-38.jsonl": "8551113db312fcbda42d74585f2f790f439919cad3113ec417306a9c683e6e0c",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-39.jsonl": "f9198dd72f6f3abea7e092277af3e3b7895c89a16bb19061addebe08ca4c402a",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-40.jsonl": "a656422f577c6e189f399e26ee9b0ed462163021227ded0a6825c22518f86d44",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-42.jsonl": "afef2482952c8a3571e44de44d705f0da9032e44335facf4b2a0b8be9a793a49",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-43.jsonl": "136f54d5ac2dbbaea77c2b8b7f5f3f49792bfb659b2c569683f3963b79559fe9",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-45.jsonl": "7a9b56e1a3f7a3ad2984989f239c496ec17bcd3a39d51542245167de9e5bd857",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-49.jsonl": "18a888786d3ae1b7cf684260bf2d15f947353ce3b1f748ddb05a9957a80467d2",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-50.jsonl": "f34ed9d0e09ac606813a54f1119ab97f440feb814810300c1ddd727adaa847e1",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-51.jsonl": "e6d325019c4e8d247d6c6e57a16276384c05ebbfa22ff074fd590bcae4d5d16d",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-53.jsonl": "7ed983e3541feaf6af02e67138b26c153706918f9a8bd8e1ef76bd0f93c85b9c",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-55.jsonl": "879502a528f28f52e672414661a3dc2835c4f7714410386697c6245f6a2e797c",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-56.jsonl": "a092e90ce0c3295673cf7a3f5abf33429aea8939c127fc1e39a2cbd962a0e042",
+  "reports/harness/real-glm-2026-12-07/traces/swarm-57.jsonl": "ef4626cf9a9198e83fbcdf686a311dcdc8278a7298c8037b1a1373335c50dc49",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-01.json": "709f83b85c53ddcedaa6672b5a93ea0f1981f32d203b7c13f19eee983e3e126b",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-02.json": "27722d22b8dee669ad6a6bbd2b75e85127bac6ec3d09652f53eee41c1c84069c",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-03.json": "0981b5968d51ba18025b036e26837c0ec8d70f628ca38063380d09b930104994",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-04.json": "a73af81647d945a1b4a6fe193713e0c14f99afb57b6c81c410c184353cf478be",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-09.json": "c98f7d35090219827c9c536fb26a26244c4be0c5ef2c909ca6a50ca5c8a4ebb0",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-13.json": "a487c7691a7098aaa3e2bb95f9199a6fe73e22380238b3f092d217e7cd41693b",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-14.json": "20965f6dc778232d7526c75b81bc7166039692a2ef3143bf66d61d8ee6fa7455",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-19.json": "904bef80463dbb06ced4bb7082d3b992413d7d9c6a69373ecd56a303daf1a850",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-20.json": "c9a47a379ec188043bf05e31e90a7f541b73aaedcdd2cb1a618676ad236d65b9",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-23.json": "59db1ed91b114849023dec7ca8c590e114a472a0e2b8cee475b95c9fdd0f82d6",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-24.json": "31ecbc3158ebe025b042d9b9356e1aa28d3868e00b4f5bd4fab74ca8a595768a",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-25.json": "d057924bc2ec21bf99d37602a2b2aa5a937017bf6a25c338a4d319558506c68d",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-27.json": "767de2ef692abecfc9470afccea2d3ea413675bf0dc299939805ff8f812a5c26",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-30.json": "64f09b9eaa0bc2bd32f3d114dc3bf65e48f12ac41e67c1bc7f958a5cbbd66952",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-35.json": "c31c8d1ff9a267948caeb8a7514f88831bdd23e335a51018e209bdb2db5093f3",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-36.json": "3f31cf7ebabec1c78be3640e6e547ba112c2d8fb3b94dc7186c711b8e370ed79",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-38.json": "7c94ad98da737e8a7222bfe15c32a6af6f43aa8b9603b3709511f8631a9b747d",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-39.json": "5864a1d32dd3c2ad54b9db9f4f7fe06d3652f50330da9131d08a401030e35ac3",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-40.json": "1f4e7b733021cb54c3f53862068a00f6e9a88e81a1026340f026da27ebd9ec13",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-42.json": "9440b4f38f1eade22217d4cf97ec20f359fc8fa5bd72d0cfa5c62221f624475c",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-43.json": "1d59c593a1b3bf497b525289512e956279fa7b2755543aee82111086f341047a",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-45.json": "29051254cdefa501c31a16e808e55c23ca341b2223b3fc97b800e2fa6085ee27",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-49.json": "01d57c89b843b247cba00d7dc3ee2a77823fbbc5ebc356c22371c840c8892abb",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-50.json": "dd8210c07ff5a18084a8b3f906ed7187ba2d72bd60e26f8489d37cc3e9a722cf",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-51.json": "4277570cfeee3d2d124fff47881cf6bf3628acacad9c0c96bee85124361f78d6",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-53.json": "dd736a45f272a72254a3862f285c035ba91d70f8fe7d254a4cdb299d9162901d",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-55.json": "dcb6bdd67d1a0658b399948148ce80077798714e6900d9c2b2da8c6428f92da2",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-56.json": "dafa9bc1f0e6b2ccfdbfd40f29da441d3e5453a72d11acc16842d95c8483d73c",
+  "reports/harness/real-glm-2026-12-07/truth/swarm-57.json": "96c9739e2feb8df9e32331ac00a8b5f549be8086cadadd97950713fd3015d556"
+ },
+ "run_code_sha256": {
+  "agenttrace/influence.py": "72f7f191cbb480400a552864a3ae362eb0615226ab1e4def9553cf2dd2b282a7",
+  "agenttrace/harness.py": "918fefd972ad5e1045ddc8dea19f5de6a0fba07382fc20c34979cc7d1699cd99",
+  "agenttrace/ai.py": "749ee8bf6ae863a851a3fd58bac12c6595fe2e90e3859f4a02b3174830f95966"
+ },
+ "score_code_sha256": {
+  "agenttrace/harness.py": "918fefd972ad5e1045ddc8dea19f5de6a0fba07382fc20c34979cc7d1699cd99",
+  "agenttrace/messages.py": "d27a06d24cad624be3d93bb9b66c6276bba16b52687f1a686953db7a426e3ae3",
+  "agenttrace/refcount.py": "0cc34f458a93994964abb02ecf4fef5d634254b0dd099171bd02dc208b6bddea",
+  "agenttrace/__init__.py": "8a0965941b0552fd617f19c50a1ba667900e604098bbf1740240e5421290704c",
+  "agenttrace/ai.py": "749ee8bf6ae863a851a3fd58bac12c6595fe2e90e3859f4a02b3174830f95966",
+  "agenttrace/analysis.py": "03a9f25f7ceed2c53592aa4759047236ba1d04788b9a9e5385ceb1df6394394a",
+  "agenttrace/cache.py": "52f870aaba444b54e513c4c689309a44e7ccb3107dffacfe69428123619202d9",
+  "agenttrace/evaluate.py": "5db68be33600f8148af983672f2acb4764d2fc37dc0f693abaa7133dc572cfee",
+  "agenttrace/fx_content.py": "d30f0a75e1c841e3ffd958cd81bd8e604a5d967760879abb61f3842eff64010f",
+  "agenttrace/fx_whatif.py": "d43bdd7116d599fe1233ccc4eb615696acf6d2a3bcaf8e9f87328353524a7cb9",
+  "agenttrace/identity.py": "197bbfb3428bbadb442656384095844525f27133b9f57be990d5f1e85c58698b",
+  "agenttrace/insight.py": "7c89f79c810aff866fb4e4d08aa52f2cb947a80c0731e8a74921381eba49f1ba",
+  "agenttrace/live.py": "b42e4d18058888b87e7d78d4186d939734a03523ef876259eec2b848fe062347",
+  "agenttrace/model.py": "daa6d6486ec71ef8197f48b68f85ae57859ae5ab630ad14cc461b0fa5f598e8a",
+  "agenttrace/packs.py": "f9a7407c27da559ed4e7d06dfe724c2492a2d8bda953d675626aebcb0d127ea8",
+  "agenttrace/readers.py": "9f81a790399e3a38bc129ba0a616abf02cbf8b03371914762751c974953c9047",
+  "agenttrace/readers_failure.py": "7251914d74e47b6a85465c6fbb76ae57b39767e3cabdf8ffacd0977c749617f0",
+  "agenttrace/readers_public.py": "1ccd1b9d06c4ebef8cd18bb35a2adad02bac9244654cb105fbe26d60ed599593",
+  "agenttrace/reconstruct.py": "9217357619d1c7990ee4a81c5154022c238bceffa6d79ab37a9832034ab46791",
+  "agenttrace/safe_regex.py": "3909ad450eb696baee49e4707796089b7900e9ad18e43f2cbbc4751fc4f7e692",
+  "agenttrace/saved.py": "4df0b80bd6d80b44b853b259b91b13d299590c8681d2bdd6c79ea872710f7078",
+  "agenttrace/session.py": "cefd947773515a8fe694356d29ac59d6c0c543a0f192f9d6c09beaf851b9c337",
+  "agenttrace/pair_baselines.py": "b9484b18ea8390732be799b59ea1f182cf7b24973bd701e736d9b33f203462d0",
+  "agenttrace/failure_eval.py": "785bde710a0eeb2fbd355b6ecb4842f95cacef607b71beb0a831e97611311b9e",
+  "agenttrace/external_eval.py": "8b6b3bb6c57561efc9b648ba337e1385e36e69215784d51134fe47367b20208c",
+  "agenttrace/baselines.py": "711ffd87dee51dc584e41be9c8e1c5e65d0fef861bd65d89449b2197d42f8d8e",
+  "agenttrace/earlywarn.py": "adb95ea153080454dadc9aa92c9e2fc26d877a46481055886919e723d04b6a17",
+  "agenttrace/groundtruth.py": "8220ae0323f7670965dc3a2f039094d9a67173c16ae234703c5e394412c5628b",
+  "agenttrace/indepgen.py": "18a411b15ecedf3d8de53fb957b35e141b3f153e689c764b25ea0840b80d280a",
+  "agenttrace/validation.py": "2818c752d7ce6654b8d6dc82a810ffc0a53d161fecf01a804d7bed12863e98e7",
+  "agenttrace/packs/chat.json": "12b6d45483d078c023a5900e1bccd86888cb765d095b41fea852ea5c99450d9f",
+  "agenttrace/packs/code_traces.json": "84914de1d21ab6f7502c4b358108a85dbf68015daa56b6a114ae3b7189b76044",
+  "agenttrace/packs/generic.json": "685d4fdb52a4d5f34cac7912a5e522460142d1b6693c73d442bb4b4fe856197c",
+  "agenttrace/packs/peer_review.json": "d394fd700ac6b50d5947077eab8c8af29a1141f9966114b30e9370284e7b4334",
+  "agenttrace/packs/wiki_swarm.json": "ae9e7dfb9318d3c9169230b35826bbe1ccd14804c4f03c5419959fec17bf84d1"
+ },
+ "known_before": [
+  "the string-check truth of all 368 deliveries, and the scores of the tool and of word overlap against it, were published before this was designed",
+  "the saved answers and written lines were read to write the outcome rules, and the drawn lines to check the CHANGED values; no continuation had been run"
+ ],
+ "limits": [
+  "each hosted model may have changed since the saved run; the rule on repeating the recorded decision is the only check of that",
+  "no sampling setting or seed is sent, so ORIGINAL varies as the provider's default does",
+  "the label is about the submitted answer; a reader that only changes how it gets there counts as NOT USED (the next action is reported, unscored)",
+  "4 continuations per arm show large effects only",
+  "the history before the read is never edited: a reader that had itself written there was told 'line 2 added' and in REMOVED may see one line fewer than that",
+  "the swarms are small, the tasks easy, and the two models ran the same 57 configs: nothing here generalises to other swarms"
+ ]
+}

@@ -16,6 +16,8 @@ reports/*
 !reports/integrity/
 !reports/external/
 !reports/harness/
+!reports/influence/
+reports/influence/run-*/.lock
 reports/integrity/labelkit/
 # the AI review (agenttrace/review.py): the pre-registration, the scores and the judge's decisions are kept; the
 # items, the models' answers and the judge packets hold dataset text and are not
