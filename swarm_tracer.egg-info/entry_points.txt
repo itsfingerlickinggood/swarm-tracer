@@ -1,0 +1,2 @@
+[console_scripts]
+swarm-tracer = agenttrace.cli:main
