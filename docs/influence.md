@@ -39,6 +39,8 @@ sum. The rule sees the answer and the task type. It never sees the written line.
 - "Unknown", or never answering, is the decision NONE.
 - An empty reply, or one cut off at the reply limit, is a failed measurement. It is asked again once. If it fails again
   the continuation is lost and counted, and is not read as a decision.
+- A sum is the number after the last "=", or the largest number of up to three digits. A longer number (a locker, a
+  ticket) is never read as the sum.
 - A reader that only adds two numbers should give the same sum in every arm. Its line then comes out NOT USED.
 
 ## The label
@@ -65,7 +67,14 @@ allows one slip. Simulated rates (20,000 items each):
 | uses it 70% of the time | 73% | 1% | 26% |
 | uses it half the time | 35% | 10% | 55% |
 
+The false-positive rates were also worked out exactly, without simulation, for up to four possible answers. The worst found
+is 4.9%, at four equally likely answers. Losing a reply does not push it above 5%.
+
 So USED means a large effect. A weak influence is mostly missed.
+
+Lost replies lean the count, not the label. If only REMOVED loses replies, a line that is always used comes out UNDECIDED
+instead of USED (5% of such items when a tenth of those replies are lost, 35% when three tenths are). It never comes out
+NOT USED. Lost replies, and turns wasted on a reply that is not an action, are therefore reported for each arm.
 
 **Placebo.** ORIGINAL's first two continuations are compared with its last two. At 2 against 2 the exact test cannot go
 below p = 0.33, so the label rule could never say USED there, and a clean placebo proves nothing about that rule. What is
@@ -118,7 +127,10 @@ python3 -m agenttrace.influence score
 
 A real run refuses unless `reports/influence/prereg.json` is committed unchanged and the code, the saved runs and the
 items still match it. It writes into `reports/influence/run-<model>/` only. The same command resumes a stopped run and
-keeps its counts. For an offline dry run use `--provider fake --out <folder>` and `score --runs <folder> <folder>`.
+keeps its counts. `score` refuses if a rule differs from the registered one or if an answer did not start from the
+registered context, and says so if `influence.py` was changed since.
+
+For an offline dry run use `--provider fake --out <folder>` and `score --runs <folder> <folder>`.
 
 ## What this cannot show
 
@@ -127,6 +139,7 @@ keeps its counts. For an offline dry run use `--provider fake --out <folder>` an
 - The hosted models may have changed since the saved runs. The only check is whether ORIGINAL repeats the recorded answer.
 - Only the submitted answer counts. A line that changes how the reader gets there, but not the answer, is NOT USED. The
   next action is reported and not scored.
-- The history before the read is never edited. A reader that had written there itself was told "line 2 added", and may
-  then see one line fewer in REMOVED.
+- The history before the read is never edited. In 33 of the 100 items (25 of them sums) the reader had written below the
+  line and was told, say, "line 2 added". In REMOVED it then sees one line fewer. CHANGED has no such mismatch. The
+  pre-registration lists these items.
 - The string-check truth, and the methods' scores against it, were known before this was designed.

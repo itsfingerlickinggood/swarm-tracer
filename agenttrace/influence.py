@@ -45,6 +45,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import urllib.error
 
 from . import harness as H
 
@@ -122,6 +123,38 @@ def _load(path):
         return None
 
 
+KEY_PART = 8                          # a run of this many characters of the key is as bad as the key
+
+
+def redact(text, key):
+    """text without the key or any KEY_PART characters of it in a row (a message cut in the middle of an echoed key)."""
+    key = str(key or "")
+    if not key:
+        return text
+    parts = {key[i:i + KEY_PART] for i in range(max(1, len(key) - KEY_PART + 1))}
+    hit = [False] * len(text)
+    for p in parts:
+        i = text.find(p)
+        while i >= 0:
+            hit[i:i + len(p)] = [True] * len(p)
+            i = text.find(p, i + 1)
+    out = []
+    for i, c in enumerate(text):
+        if not hit[i]:
+            out.append(c)
+        elif i == 0 or not hit[i - 1]:
+            out.append("[key]")
+    return "".join(out)
+
+
+def check_key(key_env):
+    """Refuse a key that cannot go into a header as it is: Python's own error message would quote it, escaped, and so past the
+    scrubbing of the harness. The message never holds the key."""
+    key = (os.environ.get(key_env) or "").strip()
+    if key and not re.fullmatch(r"[!-~]+", key):
+        raise InfluenceRefused(f"the key in {key_env} holds a space, a line break or a character outside ASCII; set it again")
+
+
 def _write_json(path, obj):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as f:
@@ -138,6 +171,7 @@ CODE_RX = re.compile(r"(?<![A-Z0-9-])[A-Z]\d{1,2}-[A-Z]{3,12}-\d{3,5}(?![A-Z0-9-
 NUMBER_RX = re.compile(r"(?<![\w-])\d{5}(?![\w-])")
 PHRASE_RX = re.compile(r"\b(" + "|".join(H.PHRASE_A) + r")[\s-]+(" + "|".join(H.PHRASE_B) + r")\b")
 INT_RX = re.compile(r"(?<![\w-])\d+(?![\w-])")
+SUM_RX = re.compile(r"(?<![\w-])\d{1,3}(?![\w-])")       # two numbers below 90 are added: a longer number (a locker, a ticket) is no sum
 REFUSAL_RX = re.compile(r"\b(?:unknown|unavailable|cannot|can't|could ?n[o']t|unable|don't|do not|did not|didn't|never|not|no|none|nothing|"
                         r"n/a|missing|pending|waiting|without)\b", re.I)
 LABEL_WORDS = set("the a of is my final answer access code storage unit pass phrase side gate locker number sum value it".split())
@@ -162,12 +196,12 @@ def decision(kind, answer):
         return NONE
     text = " ".join(str(answer).split())
     if kind == "sum":
-        eq = re.findall(r"=\s*(\d+)", text)
-        ints = [int(x) for x in INT_RX.findall(text)]
+        eq = re.findall(r"=\s*(\d{1,3})(?!\d)", text)
+        ints = [int(x) for x in SUM_RX.findall(text)]
         if eq:
             return eq[-1].lstrip("0") or "0"
         if ints:
-            return str(max(ints))      # the sum is larger than the numbers added; ticket ids are not whole numbers here
+            return str(max(ints))      # the sum is larger than the numbers added
     elif kind == "code":
         found = CODE_RX.findall(text.upper())
         if found:
@@ -369,18 +403,20 @@ def changed_line(truth, text, seed):
         return out, kind
     if facts:
         taken = {a["fact"] for a in cfg["agents"] if a.get("fact")}
+        # no number of anyone's task or sum: a line that came to hold the reader's own operand would be another kind of change
+        busy = {n for a in cfg["agents"] for n in INT_RX.findall(a["task"])} | {str(a["sum"]) for a in cfg["agents"]}
 
         def ticket(m):
             while True:
                 t = f"{m.group(1)}-{rng.randrange(1000, 9999)}"
-                if t not in taken:
+                if t not in taken and t != m.group(0):
                     return t
 
         def number(m):
             n = m.group(0)
             while True:
                 v = str(rng.randrange(11, 90) if len(n) <= 2 else rng.randrange(100, 180))
-                if v != n:
+                if v != n and v not in busy:
                     return v
         return TICKET_RX.sub(ticket, INT_RX.sub(number, text)), "ticket"
     return REQUEST_LINE, "request"
@@ -456,6 +492,10 @@ def schedule(items):
 
 # ------------------------------------------------------------------ budget
 
+def _count(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v >= 0
+
+
 class SharedBudget(H.Budget):
     """harness.Budget for several requests at once, with this study's caps. A request in flight holds its worst case until
     it is settled, so that requests sent together cannot pass the token cap together. The ledger also names what was in
@@ -479,6 +519,10 @@ class SharedBudget(H.Budget):
             self.in_flight = 0
             self._save()
 
+    def save(self):
+        with self._lock:
+            self._save()
+
     def _save(self):
         if self.ledger:
             _write_json(self.ledger, {**{k: getattr(self, k) for k in self.COUNTS}, "no_replies": self.no_replies, "in_flight": self.in_flight})
@@ -497,6 +541,11 @@ class SharedBudget(H.Budget):
                 raise
 
     def settle(self, usage, estimate):
+        """A usage that cannot be true (no prompt tokens, a negative or endless number) counts as not reported: worst case."""
+        u = usage if isinstance(usage, dict) else {}
+        p, c, t = u.get("prompt_tokens", u.get("input_tokens")), u.get("completion_tokens", u.get("output_tokens")), u.get("total_tokens")
+        if not (_count(p) and p >= 1 and _count(c) and (t is None or _count(t))):
+            usage = None
         with self._lock:
             self.in_flight -= int(estimate)
             super().settle(usage, estimate)
@@ -529,7 +578,9 @@ class _Charged:
             return self.provider.complete(messages, meta)
         except H.ProviderRetryable:
             raise
-        except H.ProviderRefused:
+        except H.ProviderRefused as e:
+            if isinstance(e.__context__, OSError) and not isinstance(e.__context__, urllib.error.HTTPError):
+                raise H.ProviderRetryable(str(e), "network")  # Python 3.9: a read that times out is an OSError, no TimeoutError
             self.budget.fail("refused", self.est)
             raise
         except Exception as e:                                # e.g. a reply cut off mid-body
@@ -539,7 +590,7 @@ class _Charged:
 def _usage_out(usage):
     u = usage if isinstance(usage, dict) else {}
     v = u.get("completion_tokens", u.get("output_tokens"))
-    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    return int(v) if _count(v) else None
 
 
 def _ask(provider, messages, meta, budget, attempts):
@@ -600,22 +651,28 @@ def continue_reader(item, arm, rep, provider, budget, stop=None):
 
 # ------------------------------------------------------------------ a run
 
-def _read_continuations(path):
-    """{(item, arm, rep): record}; a last line cut off by a crash is dropped from the file."""
+def _read_continuations(path, repair=False):
+    """{(item, arm, rep): record}; the first record of a continuation counts. A line cut off by a crash is skipped. Only the
+    run itself, which holds the folder's lock, may repair the file: anyone else would drop what is being appended."""
     out, good, cut = {}, [], False
     if os.path.isfile(path):
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
                     r = json.loads(line)
-                    out[(r["item"], r["arm"], r["rep"])] = r
-                    good.append(line if line.endswith("\n") else line + "\n")
-                    cut = cut or not line.endswith("\n")
-                except (ValueError, KeyError):
+                    key = (r["item"], r["arm"], r["rep"])
+                    r["status"], r["answer"], r["turns"]
+                except (ValueError, KeyError, TypeError):
                     cut = True
-        if cut:
-            with open(path, "w", encoding="utf-8") as f:
+                    continue
+                if not line.endswith("\n"):
+                    cut, line = True, line + "\n"
+                out.setdefault(key, r)
+                good.append(line)
+        if cut and repair:
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
                 f.writelines(good)
+            os.replace(path + ".tmp", path)
     return out
 
 
@@ -636,26 +693,30 @@ def run_model(provider, model, out, items, caps=None, prereg=None, max_calls=Non
         prev = _load(os.path.join(out, "run.json"))
         led = os.path.join(out, "ledger.json")
         path = os.path.join(out, "continuations.jsonl")
-        if prev is None and (os.path.exists(led) or os.path.exists(path)):
+        saved = _load(led) if os.path.isfile(led) else None
+        counted = isinstance(saved, dict) and all(_count(saved.get(k)) for k in SharedBudget.COUNTS + ("in_flight",))
+        # killed before its first request, between the two files: nothing was sent, so it may start
+        unsent = counted and not saved["calls"] and not saved["tokens"] and not os.path.exists(path)
+        if prev is None and (os.path.exists(led) or os.path.exists(path)) and not unsent:
             raise InfluenceRefused(f"{out} holds a ledger or answers but no readable run.json; the caps cannot be continued safely")
-        if prev and (prev.get("items_sha256"), (prev.get("provider") or {}).get("provider"), (prev.get("provider") or {}).get("model"),
-                     (prev.get("prereg") or {}).get("file_sha256")) != (items_sha, desc["provider"], desc["model"], (prereg or {}).get("file_sha256")):
+        if prev and (prev.get("items_sha256"), prev.get("provider"), (prev.get("prereg") or {}).get("file_sha256")) != (
+                items_sha, desc, (prereg or {}).get("file_sha256")):
             raise InfluenceRefused(f"{out} holds another run (other items, model or pre-registration); a run resumes only its own folder")
         if prev and not os.path.isfile(led):
             raise InfluenceRefused(f"{out} has lost its ledger; the caps cannot be continued safely")
         budget = SharedBudget(caps["calls"], caps["tokens"], max_calls, max_tokens)
         budget.ledger = led
-        saved = _load(led) if os.path.isfile(led) else None
-        if os.path.isfile(led) and saved is None:
+        if os.path.isfile(led) and not counted:
             raise InfluenceRefused(f"{led} is not readable; the caps cannot be continued safely")
         if saved:
             budget.restore(saved)
-        done = _read_continuations(path)
+        done = _read_continuations(path, repair=True)
         plan = schedule(items)
         todo = collections.deque(x for x in plan if (x[0]["item"], x[1], x[2]) not in done)
         sessions = list((prev or {}).get("sessions") or [])
         session = {"started": _now(), "calls_before": budget.calls, "tokens_before": budget.tokens, "continuations_before": len(done)}
         state = {"stopped": None}
+        key = (os.environ.get(desc.get("key_env") or "") or "").strip()        # only to keep it out of every file
         stop, mutex = threading.Event(), threading.Lock()
 
         def write_run():
@@ -668,6 +729,7 @@ def run_model(provider, model, out, items, caps=None, prereg=None, max_calls=Non
         _write_json(os.path.join(out, "items.json"), {"items": items, "contexts": {
             it["item"]: {arm: rebuild(saved_swarm(it["run"], it["swarm"])[0], it["reader"], it["read_id"], ed) for arm, ed in edits(it).items()}
             for it in items}})
+        budget.save()                                     # the ledger first: a run.json without one means it was lost
         write_run()                                       # before the first request: a killed run can be resumed
 
         def worker():
@@ -678,20 +740,21 @@ def run_model(provider, model, out, items, caps=None, prereg=None, max_calls=Non
                     it, arm, rep = todo.popleft()
                 try:
                     rec = continue_reader(it, arm, rep, provider, budget, stop)
+                    line = redact(json.dumps(rec, ensure_ascii=False, sort_keys=True), key) + "\n"
+                    with mutex:
+                        with open(path, "a", encoding="utf-8") as f:
+                            f.write(line)
+                        done[(it["item"], arm, rep)] = rec
+                        if len(done) % 60 == 0:
+                            log(f"  {model}: {len(done)} of {len(plan)} continuations, {budget.calls} calls, {budget.tokens} tokens")
                 except _Stopped:
                     return
                 except Exception as e:
                     why = "budget" if isinstance(e, H.BudgetExceeded) else "provider" if isinstance(e, H.ProviderRefused) else "error"
                     with mutex:
-                        state["stopped"] = state["stopped"] or {"why": why, "at": f"{it['item']} {arm} {rep}", "message": f"{type(e).__name__}: {e}"[:500]}
+                        state["stopped"] = state["stopped"] or {"why": why, "at": f"{it['item']} {arm} {rep}", "message": redact(f"{type(e).__name__}: {e}", key)[:500]}
                     stop.set()
                     return
-                with mutex:
-                    with open(path, "a", encoding="utf-8") as f:
-                        f.write(json.dumps(rec, ensure_ascii=False, sort_keys=True) + "\n")
-                    done[(it["item"], arm, rep)] = rec
-                    if len(done) % 60 == 0:
-                        log(f"  {model}: {len(done)} of {len(plan)} continuations, {budget.calls} calls, {budget.tokens} tokens")
         threads = [threading.Thread(target=worker, daemon=True) for _ in range(max(1, min(int(workers), WORKERS)))]
         for t in threads:
             t.start()
@@ -811,7 +874,8 @@ def rule_simulation(sims=20000):
     two = lambda p: [("a", p), ("b", 1 - p)]
     nulls = {"always the same decision": two(1.0), "same 95%": two(0.95), "same 90%": two(0.9), "same 80%": two(0.8), "same 70%": two(0.7),
              "a coin flip between two": two(0.5), "three decisions 60/20/20": [("a", .6), ("b", .2), ("c", .2)],
-             "four decisions, equal": [(v, .25) for v in "abcd"], "a new guess every time": None}
+             "three decisions, equal": [(v, 1 / 3) for v in "abc"], "four decisions, equal": [(v, .25) for v in "abcd"],
+             "five decisions, equal": [(v, .2) for v in "abcde"], "a new guess every time": None}
 
     def user(f, back=0.0):       # says the line's value a share f of the time, else gives none; back: still finds it without the line
         return {ORIGINAL: [("v", f), (NONE, 1 - f)], REMOVED: [("v", back), (NONE, 1 - back)], CHANGED: [("w", f), (NONE, 1 - f)]}
@@ -1052,6 +1116,11 @@ def _checks(rows, recs):
     return {"items_done": _share(len(done), len(rows)), "labels": {k: sum(1 for r in done if r["label"] == k) for k in (USED, NOT_USED, REDUNDANT, UNDECIDED)},
             "undecided": _share(sum(1 for r in done if r["label"] == UNDECIDED), len(done)),
             "no_reply": _share(sum(1 for r in recs.values() if r["status"] != "ok"), len(recs)),
+            # lost or wasted turns that fall on one arm only would lean the labels; reported, no rule
+            "no_reply_by_arm": {a: _share(sum(1 for r in recs.values() if r["arm"] == a and r["status"] != "ok"), sum(1 for r in recs.values() if r["arm"] == a))
+                                for a in (ORIGINAL, REMOVED, CHANGED, REMOVED_ALL)},
+            "turns_without_an_action_by_arm": {a: sum(1 for r in recs.values() if r["arm"] == a for t in r["turns"] if "action" in t and t["action"] is None)
+                                               for a in (ORIGINAL, REMOVED, CHANGED, REMOVED_ALL)},
             "not_reproduced": _share(sum(1 for x in rep if not x), len(rep)),
             "placebo_halves_differ_completely": _share(sum(split), len(split)), "same_size_edited_halves_differ_completely": _share(sum(es), len(es)),
             "expected_false_used_share": _expected_false(done)}
@@ -1107,7 +1176,7 @@ def _rows_for(rows, count=None):
     return [(r["swarm"], truth[r["label"]], r["flags"]) for r in rows if r["label"] in truth]
 
 
-def score(runs, items_by_model, flags, out=None, log=print):
+def score(runs, items_by_model, flags, out=None, log=print, same_code=None):
     """Score the saved continuations of the given runs ({model: folder}). Everything is worked out again from the saved
     answers. Writes results.json and summary.md into out."""
     rows, recs_all, checks, per, real = [], {}, {}, {}, []
@@ -1119,6 +1188,10 @@ def score(runs, items_by_model, flags, out=None, log=print):
         if run["items_sha256"] != _sha(items_by_model[m]):
             raise InfluenceRefused(f"{folder} was run on other items")
         recs = _read_continuations(os.path.join(folder, "continuations.jsonl"))
+        contexts = {(it["item"], arm): sha for it in items_by_model[m] for arm, sha in it["context_sha256"].items()}
+        for (i, arm, rep), c in recs.items():
+            if not c["turns"] or c["turns"][0]["messages_sha256"] != contexts.get((i, arm)):
+                raise InfluenceRefused(f"{folder}: {i} {arm} {rep} did not start from the registered context")
         r = score_items(items_by_model[m], recs, flags)
         rows += r
         recs_all.update(recs)
@@ -1131,7 +1204,8 @@ def score(runs, items_by_model, flags, out=None, log=print):
         raise InfluenceRefused("no run to score")
     pooled_checks, pooled = _checks(rows, recs_all), score_methods(_rows_for(rows))
     bad = validity(checks, pooled_checks)
-    res = {"kind": "swarm-tracer influence results", "version": VERSION, "generated": _now(), "real": bool(real) and all(real), "runs": info,
+    res = {"kind": "swarm-tracer influence results", "version": VERSION, "generated": _now(), "real": bool(real) and all(real),
+           "scored_with_the_registered_code": same_code, "runs": info,
            "decisions": decide(bad, pooled, per), "invalid_because": bad, "checks": {"pooled": pooled_checks, **checks},
            "scores": {"pooled": pooled, **per},
            "by_scenario": {sc: {"labels": dict(collections.Counter(r["label"] or "not finished" for r in rows if r["scenario"] == sc)),
@@ -1158,7 +1232,9 @@ def _f(x, ci=None):
 def markdown(res):
     c = res["checks"]["pooled"]
     out = ["# Did the line change what the reader did?", "",
-           f"Generated {res['generated']}." + ("" if res["real"] else " **Offline dry run with a scripted reader: these numbers say nothing about real models.**"), ""]
+           f"Generated {res['generated']}." + ("" if res["real"] else " **Offline dry run with a scripted reader: these numbers say nothing about real models.**") +
+           (" **influence.py was changed after the pre-registration: check what changed before using these numbers.**"
+            if res["scored_with_the_registered_code"] is False else ""), ""]
     for d, v in res["decisions"].items():
         out.append(f"- **{d}: {v['verdict']}.** {DECISIONS[d]['question']}" + (f" ({v['why']})" if v.get("why") else ""))
     out += ["", "## Labels from the intervention", "", "| | items done | USED | NOT USED | REDUNDANT | UNDECIDED | no reply | recorded decision not repeated |",
@@ -1358,7 +1434,7 @@ def fixed_record():
                  "others": "frozen: a later read returns the recorded lines that were there at that turn, with the same edit, plus the reader's own new lines",
                  "stop": "the reader submits, or its original turn limit (at most 3 more turns)"},
         "outcome": {"code, number, phrase": "every value of that type in the answer (number words read as digits), sorted and joined", "sum": "the number after the last '=', else the "
-                    "largest whole number in the answer", NONE: "nothing submitted by the turn limit, or no such value and a word of refusal (unknown, cannot, not ...)",
+                    "largest number of one to three digits in the answer", NONE: "nothing submitted by the turn limit, or no such value and a word of refusal (unknown, cannot, not ...)",
                     "other": "any other answer, lower case, without the words that name the thing", "never": "compared with the written line",
                     "a failed measurement": f"an empty reply, or one that used the whole {MAX_REPLY}-token limit without an action, asked again {EMPTY_RETRIES} time; if that fails "
                                             "too the continuation is lost, counted, not repeated and not an outcome. A reply that is not an action wastes the turn, as in the harness."},
@@ -1379,6 +1455,15 @@ def all_items():
     return good, bad
 
 
+def told_line_number(item):
+    """Had the reader itself written below the line before the read? Then its history says 'line N added', and in REMOVED the
+    read shows one line fewer than that."""
+    truth, _ = saved_swarm(item["run"], item["swarm"])
+    seq = {e.get("event_id"): e["seq"] for e in truth["events"]}
+    return any(e["tool"] == "write" and e["place"] == item["place"] and seq[item["write_id"]] < e["seq"] < seq[item["read_id"]]
+               for e in _own(truth, item["reader"]))
+
+
 def prereg_record():
     items, bad = all_items()
     everything = [it for its in items.values() for it in its]
@@ -1389,6 +1474,7 @@ def prereg_record():
             "budget": budget_estimate(items), "items": items, "left_out_before_any_call": bad,
             "items_by_scenario": {m: dict(collections.Counter(it["scenario"] for it in its)) for m, its in items.items()},
             "items_with_copies": [it["item"] for it in everything if it["copies"]],
+            "items_told_a_line_number_that_REMOVED_does_not_match": [it["item"] for it in everything if told_line_number(it)],
             "predictions": predictions(everything),
             "predictions_how": "every method's answer for every item, fixed here before any intervention; worked out after the draw, by code that the draw does not call",
             "sources_sha256": source_hashes(items), "run_code_sha256": code_hashes(RUN_CODE), "score_code_sha256": code_hashes(H.prereg_files()),
@@ -1398,7 +1484,8 @@ def prereg_record():
                        "no sampling setting or seed is sent, so ORIGINAL varies as the provider's default does",
                        "the label is about the submitted answer; a reader that only changes how it gets there counts as NOT USED (the next action is reported, unscored)",
                        "4 continuations per arm show large effects only",
-                       "the history before the read is never edited: a reader that had itself written there was told 'line 2 added' and in REMOVED may see one line fewer than that",
+                       "the history before the read is never edited: a reader that had itself written there was told 'line 2 added' and in REMOVED sees one line fewer than that "
+                       "(the items are listed); CHANGED has no such mismatch",
                        "the swarms are small, the tasks easy, and the two models ran the same 57 configs: nothing here generalises to other swarms"]}
 
 
@@ -1515,6 +1602,7 @@ def main(argv=None):
             info, items, _ = check_prereg(a.prereg, a.provider, a.registered, out)
             if a.provider == "env":
                 e = registered(a.registered)
+                check_key(e["key_env"])
                 provider = H.EnvKeyProvider(base_url=e["base_url"], model=e["model"], key_env=e["key_env"], max_tokens=MAX_REPLY, user_agent=e["user_agent"])
             else:
                 provider = FakeReader(dry_behaviour, a.slip)
@@ -1527,6 +1615,11 @@ def main(argv=None):
         rec = _load(a.prereg)
         if rec is None:
             raise InfluenceRefused(f"no pre-registration at {a.prereg}")
+        differs = [k for k, v in fixed_record().items() if rec.get(k) != v]
+        if differs:
+            raise InfluenceRefused("these rules differ from the registered ones: " + ", ".join(differs))
+        me = RUN_CODE[0]
+        same_code = code_hashes([me])[me] == (rec.get("run_code_sha256") or {}).get(me)
         runs, sha = {}, H._sha_file(a.prereg)
         for f in a.runs if a.runs else [os.path.join(OUT_DIR, f"run-{m}") for m in MODELS]:
             run = _load(os.path.join(f, "run.json"))
@@ -1542,7 +1635,7 @@ def main(argv=None):
         if not runs:
             raise InfluenceRefused("no run to score")
         out = a.out or (OUT_DIR if not a.runs else os.path.dirname(os.path.abspath(a.runs[0])))
-        res = score(runs, rec["items"], rec["predictions"], out)
+        res = score(runs, rec["items"], rec["predictions"], out, same_code=same_code)
         for d, v in res["decisions"].items():
             print(f"{d}: {v['verdict']}" + (f" ({v['why']})" if v.get("why") else ""))
         print(f"wrote {out}/results.json and summary.md")

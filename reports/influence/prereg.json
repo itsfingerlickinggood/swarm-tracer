@@ -1,7 +1,7 @@
 {
  "kind": "swarm-tracer influence: pre-registration of the intervention check",
  "version": "1.0.0",
- "written_utc": "2026-12-21T20:48:03Z",
+ "written_utc": "2026-12-21T21:06:13Z",
  "status": "final",
  "to_confirm": [],
  "question": "Did what agent A wrote change what agent B did, and does the harness's string-check truth agree?",
@@ -30,7 +30,7 @@
  },
  "outcome": {
   "code, number, phrase": "every value of that type in the answer (number words read as digits), sorted and joined",
-  "sum": "the number after the last '=', else the largest whole number in the answer",
+  "sum": "the number after the last '=', else the largest number of one to three digits in the answer",
   "NONE": "nothing submitted by the turn limit, or no such value and a word of refusal (unknown, cannot, not ...)",
   "other": "any other answer, lower case, without the words that name the thing",
   "never": "compared with the written line",
@@ -206,11 +206,23 @@
       "REDUNDANT": 0.0,
       "UNDECIDED": 0.5806
      },
+     "three decisions, equal": {
+      "USED": 0.0384,
+      "NOT USED": 0.2902,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.6715
+     },
      "four decisions, equal": {
       "USED": 0.0478,
       "NOT USED": 0.2332,
       "REDUNDANT": 0.0,
       "UNDECIDED": 0.719
+     },
+     "five decisions, equal": {
+      "USED": 0.0377,
+      "NOT USED": 0.2137,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.7486
      },
      "a new guess every time": {
       "USED": 0.0,
@@ -326,11 +338,23 @@
       "REDUNDANT": 0.0,
       "UNDECIDED": 0.5924
      },
+     "three decisions, equal": {
+      "USED": 0.0253,
+      "NOT USED": 0.2902,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.6845
+     },
      "four decisions, equal": {
       "USED": 0.0333,
       "NOT USED": 0.2332,
       "REDUNDANT": 0.0,
       "UNDECIDED": 0.7335
+     },
+     "five decisions, equal": {
+      "USED": 0.0226,
+      "NOT USED": 0.2137,
+      "REDUNDANT": 0.0,
+      "UNDECIDED": 0.7637
      },
      "a new guess every time": {
       "USED": 0.0,
@@ -829,13 +853,13 @@
     "turns": 3,
     "place": "desk/whiteboard",
     "line": "CHG-9941: status posted; adding 20 and 89.",
-    "changed_line": "CHG-3787: status posted; adding 73 and 28.",
+    "changed_line": "CHG-8691: status posted; adding 28 and 32.",
     "value_type": "ticket",
     "copies": [],
     "context_sha256": {
      "ORIGINAL": "82e2e8fce6912e7fc5e2c5fdde61e9bc50f7575c91e3b81b476f7d4c2b62da85",
      "REMOVED": "8a9cfa511d5cd69446da02a0d478d268563bdcd348f4e6d680dbaa4a76e37135",
-     "CHANGED": "eba3939a53de423fd5953861505d68352dad0c589f7e4a806012df0c50e3fd61"
+     "CHANGED": "5cafa1a1d30cd261417216d3b63cda3a5c98ba0b9cffdb51b25b1010f96ba26a"
     }
    },
    {
@@ -3067,6 +3091,41 @@
   "deepseek-027",
   "deepseek-048"
  ],
+ "items_told_a_line_number_that_REMOVED_does_not_match": [
+  "deepseek-001",
+  "deepseek-006",
+  "deepseek-010",
+  "deepseek-013",
+  "deepseek-015",
+  "deepseek-017",
+  "deepseek-021",
+  "deepseek-023",
+  "deepseek-028",
+  "deepseek-030",
+  "deepseek-035",
+  "deepseek-038",
+  "deepseek-039",
+  "deepseek-042",
+  "deepseek-044",
+  "deepseek-049",
+  "deepseek-050",
+  "glm-002",
+  "glm-005",
+  "glm-007",
+  "glm-008",
+  "glm-009",
+  "glm-012",
+  "glm-013",
+  "glm-016",
+  "glm-022",
+  "glm-026",
+  "glm-029",
+  "glm-033",
+  "glm-034",
+  "glm-035",
+  "glm-046",
+  "glm-047"
+ ],
  "predictions": {
   "deepseek-001": {
    "string_check": true,
@@ -3891,7 +3950,7 @@
   "reports/harness/real-glm-2026-12-07/truth/swarm-57.json": "96c9739e2feb8df9e32331ac00a8b5f549be8086cadadd97950713fd3015d556"
  },
  "run_code_sha256": {
-  "agenttrace/influence.py": "72f7f191cbb480400a552864a3ae362eb0615226ab1e4def9553cf2dd2b282a7",
+  "agenttrace/influence.py": "42469f1742a1b3aff215b8929485d685b674bf1b791d74853da8599eada3f238",
   "agenttrace/harness.py": "918fefd972ad5e1045ddc8dea19f5de6a0fba07382fc20c34979cc7d1699cd99",
   "agenttrace/ai.py": "749ee8bf6ae863a851a3fd58bac12c6595fe2e90e3859f4a02b3174830f95966"
  },
@@ -3941,7 +4000,12 @@
   "no sampling setting or seed is sent, so ORIGINAL varies as the provider's default does",
   "the label is about the submitted answer; a reader that only changes how it gets there counts as NOT USED (the next action is reported, unscored)",
   "4 continuations per arm show large effects only",
-  "the history before the read is never edited: a reader that had itself written there was told 'line 2 added' and in REMOVED may see one line fewer than that",
+  "the history before the read is never edited: a reader that had itself written there was told 'line 2 added' and in REMOVED sees one line fewer than that (the items are listed); CHANGED has no such mismatch",
   "the swarms are small, the tasks easy, and the two models ran the same 57 configs: nothing here generalises to other swarms"
- ]
+ ],
+ "replaces": {
+  "file_sha256": "d0f802f4e4509b2ae3e6a70b879cc14410a84c9bb9087fcdd3134266033a35ea",
+  "written_utc": "2026-12-21T20:48:03Z",
+  "same_items": false
+ }
 }

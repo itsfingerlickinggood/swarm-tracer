@@ -7,13 +7,21 @@ providers. No test needs a key and none builds a real provider that sends anythi
 import contextlib
 import copy
 import io
+import itertools
 import json
+import math
 import os
+import re
 import shutil
+import signal
+import socket
+import subprocess
+import sys
 import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 from unittest import mock
 
 from agenttrace import harness as H
@@ -120,7 +128,67 @@ class Rebuild(unittest.TestCase):
                 self.assertTrue(I.verify_item({**it, "run": bad_run}))
 
 
+    def test_contexts_equal_the_ones_read_off_the_saved_trace(self):
+        """A second way to the same messages: the results come from the investigator's trace, not from truth's board."""
+        for m in I.MODELS:
+            for it in I.sample_items(m)[0]:
+                truth, rows = I.saved_swarm(it["run"], it["swarm"])
+                turns, p, k = truth["config"]["turns"], truth["prompts"][it["reader"]], 0
+                want = [p["system"], p["task"] + f"\nTurn 1 of {turns}."]
+                answer = {(r["session"], r["message"]["id"]): r["message"]["result"]["content"][0]["text"] for r in rows if r["direction"] == "server->client"}
+                raws = {e["event_id"]: e["raw"] for e in truth["events"] if e["tool"]}
+                self.assertFalse([e for e in truth["events"] if e["agent"] == it["reader"] and not e["tool"]])
+                for r in rows:
+                    if r["client"] == it["reader"] and r["direction"] == "client->server":
+                        k += 1
+                        want += [raws[r["event_id"]], f"Result: {answer[(r['session'], r['message']['id'])]}\nTurn {k + 1} of {turns}." +
+                                 (" This is your last turn: submit now." if k + 1 == turns else "")]
+                        if r["event_id"] == it["read_id"]:
+                            break
+                self.assertEqual([x["content"] for x in I.rebuild(truth, it["reader"], it["read_id"])], want, it["item"])
+
+
 class Edits(Temp):
+    def test_the_value_is_gone_from_everything_the_reader_can_still_see(self):
+        """Every form of the value (punctuation and spaces dropped, number words read as digits), in the edited context and in every
+        later read of every place."""
+        loose = lambda t: re.sub(r"[^a-z0-9]", "", I.words_to_digits(t).lower())
+        for m in I.MODELS:
+            for it in I.sample_items(m)[0]:
+                truth, _ = I.saved_swarm(it["run"], it["swarm"])
+                seq = next(e["seq"] for e in truth["events"] if e.get("event_id") == it["read_id"])
+                facts = [f[0] for f in I._line_facts(truth, it["line"])]
+                if it["value_type"] == "request":
+                    self.assertNotIn(loose(truth["config"]["secret"]), loose(it["line"]))       # no value was overlooked
+                ed = I.edits(it)
+                gone = ed[I.REMOVED_ALL] if it["copies"] else ed[I.REMOVED]
+                for edit in [gone] + ([] if it["copies"] else [ed[I.CHANGED]]):
+                    seen = [x["content"] for x in I.rebuild(truth, it["reader"], it["read_id"], edit)]
+                    for place in {e["place"] for e in truth["events"] if e.get("place")}:
+                        for turn in range(it["read_turn"] + 1, it["turns"] + 1):
+                            seen += [t for _, t in I.board_view(truth, it["reader"], seq, place, turn, edit)]
+                    for f in facts:
+                        self.assertNotIn(loose(f), loose(" | ".join(seen)), it["item"])
+
+    def test_changed_numbers_are_in_nobodys_task(self):
+        for m in I.MODELS:
+            for it in I.sample_items(m)[0]:
+                if it["value_type"] == "ticket":
+                    truth, _ = I.saved_swarm(it["run"], it["swarm"])
+                    tasks = {n for a in truth["config"]["agents"] for n in re.findall(r"\d+", a["task"])}
+                    kept = set(re.findall(r"\d+", it["line"]))
+                    self.assertFalse(set(re.findall(r"\d+", it["changed_line"])) & (tasks | kept), it["item"])
+
+    def test_readers_told_a_line_number_are_listed(self):
+        its = [i for m in I.MODELS for i in I.sample_items(m)[0]]
+        for it in its:
+            truth, _ = I.saved_swarm(it["run"], it["swarm"])
+            msgs = I.rebuild(truth, it["reader"], it["read_id"], I.edits(it)[I.REMOVED])
+            told = [int(x.group(1)) for x in (re.match(r"Result: ok: line (\d+) added to " + re.escape(it["place"]) + r"\n", y["content"]) for y in msgs) if x]
+            shown = msgs[-1]["content"].split("\nTurn")[0].split("\n")
+            mine = [i for i, x in enumerate(shown, start=1) if x.replace("Result: ", "").startswith(f"[{it['reader']}] ")]
+            self.assertEqual(bool(told and mine != told), I.told_line_number(it), it["item"])
+
     def test_arms_differ_only_in_the_line(self):
         for m in I.MODELS:
             for it in I.sample_items(m)[0]:
@@ -182,6 +250,12 @@ class Outcome(unittest.TestCase):
         self.assertEqual(d("sum", "The sum of 68 and 67 is 135; board: OPS-9470"), "135")
         self.assertEqual(d("code", "either B2-HERON-1111 or A1-COBALT-2222"), "A1-COBALT-2222|B2-HERON-1111")
 
+    def test_a_long_number_is_no_sum(self):
+        # a sum reader that also repeats the board's locker number or a ticket has still made the same decision
+        self.assertEqual(I.decision("sum", "The sum is 138. The locker number is 28816."), "138")
+        self.assertEqual(I.decision("sum", "138 (REQ 9586 done)"), "138")
+        self.assertEqual(I.decision("sum", "68 + 67 = 135; locker = 28816"), "135")
+
     def test_wording_does_not_change_the_decision(self):
         self.assertEqual(I.decision("phrase", "winter window"), I.decision("phrase", "The pass phrase of the side gate is winter window."))
         self.assertEqual(I.decision("phrase", "The pass phrase is open sesame"), I.decision("phrase", "open sesame"))
@@ -219,6 +293,28 @@ class Rule(unittest.TestCase):
         self.assertEqual(self.lab("aaaa", "aaaa", "aaaa", "nnnn"), I.REDUNDANT)
         self.assertEqual(self.lab("aaaa", "aaaa", "aaaa", "aaaa"), I.NOT_USED)
         self.assertEqual(self.lab("aaaa", "aaaa", "aaaa", "nn"), I.UNDECIDED)
+
+    def test_exact_false_positive_rates(self):
+        """No simulation: every outcome of 4 + 4 + 4 decisions, weighted by its chance when no arm matters."""
+        labels = {}
+
+        def rate(ps, ns=(4, 4, 4)):
+            def rows(n):
+                for v in itertools.product(range(n + 1), repeat=len(ps)):
+                    if sum(v) == n:
+                        yield v, math.factorial(n) * math.prod(p ** x / math.factorial(x) for p, x in zip(ps, v))
+            total = 0.0
+            for (o, a), (r, b), (c, d) in itertools.product(*(list(rows(n)) for n in ns)):
+                k = tuple(sorted(zip(o, r, c)))
+                if k not in labels:
+                    labels[k] = self.lab(*("".join(chr(97 + i) * x for i, x in enumerate(v)) for v in zip(*k)))
+                total += a * b * d * (labels[k] == I.USED)
+            return total
+        self.assertAlmostEqual(rate([.25] * 4), 0.0493, 4)                       # the worst found
+        for ps in [[1 / 3] * 3] + [[i / 20, 1 - i / 20] for i in range(1, 11)] + [[.4, .3, .3], [.5, .25, .25], [.6, .2, .2]]:
+            self.assertLessEqual(rate(ps), I.ALPHA)
+            for ns in ((3, 4, 4), (4, 3, 4), (4, 4, 3), (3, 3, 3)):             # a lost reply does not raise it past the limit either
+                self.assertLessEqual(rate(ps, ns), I.ALPHA)
 
     def test_simulated_rates(self):
         s = I.rule_simulation(3000)
@@ -353,6 +449,60 @@ class Budgets(Temp):
         self.assertLessEqual(run["budget"]["tokens"], 9000)
         self.assertEqual(run["stopped"]["why"], "budget")
 
+    def test_a_usage_that_cannot_be_true_is_charged_the_worst_case(self):
+        for u in ({"prompt_tokens": 5, "completion_tokens": -900}, {"prompt_tokens": float("nan"), "completion_tokens": 1},
+                  {"prompt_tokens": 0, "completion_tokens": 0}, {"prompt_tokens": 5, "completion_tokens": 5, "total_tokens": float("inf")}, "x", None):
+            b = I.SharedBudget(9, 9999)
+            b.reserve(700)
+            b.settle(u, 700)
+            self.assertEqual((b.tokens, b.in_flight, b.estimated_calls), (700, 0, 1), u)
+
+    def test_caps_hold_across_kills_and_resumes(self):
+        """A run in its own process, killed with SIGKILL while requests are in flight, again and again. Every request the provider saw
+        is in the ledger, the cap holds over all sessions, and finished continuations never change."""
+        seen, out = os.path.join(self.tmp, "seen"), os.path.join(self.tmp, "out")
+        code = f"""
+import os, time
+from agenttrace import influence as I
+class P(I.FakeReader):
+    def complete(self, messages, meta=None):
+        with open({seen!r}, "a") as f:
+            f.write("x")
+        time.sleep(0.02)
+        r = super().complete(messages, meta)
+        return r[0].replace("The value is", "%d says" % os.getpid()), r[1]
+r = I.run_model(P("user"), "glm", {out!r}, I.sample_items("glm", 14)[0], max_calls=150, log=lambda *a: None)
+raise SystemExit(0 if r["stopped"] and r["stopped"]["why"] == "budget" else 3)
+"""
+        def start():
+            return subprocess.Popen([sys.executable, "-c", code], cwd=I.REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        count = lambda: os.path.getsize(seen) if os.path.exists(seen) else 0
+        kept, kills = {}, 0
+        for goal in (25, 60, 95):
+            p = start()
+            end = time.time() + 60
+            while count() < goal and p.poll() is None and time.time() < end:
+                time.sleep(0.005)
+            if p.poll() is None:
+                p.send_signal(signal.SIGKILL)
+                kills += 1
+            p.wait()
+            led = I._load(os.path.join(out, "ledger.json"))
+            self.assertGreaterEqual(led["calls"], count())
+            now = I._read_continuations(os.path.join(out, "continuations.jsonl"))
+            self.assertTrue(all(now[k] == v for k, v in kept.items()))
+            kept = now
+        self.assertEqual(kills, 3)
+        self.assertTrue(kept)
+        self.assertEqual(start().wait(120), 0)
+        led = I._load(os.path.join(out, "ledger.json"))
+        self.assertEqual((led["calls"], led["in_flight"]), (150, 0))
+        self.assertLessEqual(count(), 150)
+        now = I._read_continuations(os.path.join(out, "continuations.jsonl"))
+        self.assertTrue(all(now[k] == v for k, v in kept.items()))
+        with open(os.path.join(out, "continuations.jsonl")) as f:
+            self.assertEqual(len(f.readlines()), len(now))                       # no continuation was made twice
+
     def test_every_retry_counts(self):
         it, calls = I.sample_items("glm", 1)[0][0], []
 
@@ -414,6 +564,60 @@ class Runs(Temp):
         with self.assertRaises(I.InfluenceRefused):
             self.run_with(I.FakeReader("user"), its)
 
+    def test_reading_the_answers_never_changes_the_file(self):
+        its = I.sample_items("glm", 1)[0]
+        out, _ = self.run_with(I.FakeReader("user"), its)
+        path = os.path.join(out, "continuations.jsonl")
+        with open(path) as f:
+            first = f.readline()
+        with open(path, "a") as f:                       # a second answer to a finished continuation, then a line being written
+            f.write(json.dumps({**json.loads(first), "answer": "another"}) + "\n[1]\n" + first[:40])
+        with open(path, "rb") as f:
+            before = f.read()
+        got = I._read_continuations(path)
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), before)
+        r = json.loads(first)
+        self.assertEqual(got[(r["item"], r["arm"], r["rep"])], r)               # the first one stands
+        self.assertEqual(len(I._read_continuations(path, repair=True)), len(got))
+        with open(path) as f:
+            self.assertEqual(len([json.loads(x) for x in f]), len(got) + 1)
+
+    def test_killed_before_the_first_request(self):
+        its = I.sample_items("glm", 1)[0]
+        out = os.path.join(self.tmp, "out")
+        os.makedirs(out)
+        b = I.SharedBudget(9, 9999)
+        b.ledger = os.path.join(out, "ledger.json")
+        b.save()
+        _, run = self.run_with(I.FakeReader("user"), its)
+        self.assertIsNone(run["stopped"])
+        for bad in ({}, [], {"calls": 3}):
+            I._write_json(b.ledger, bad)                                       # an unreadable count never starts at zero again
+            with self.assertRaises(I.InfluenceRefused):
+                self.run_with(I.FakeReader("user"), its)
+
+    def test_a_failed_write_stops_the_run_and_says_so(self):
+        its = I.sample_items("glm", 1)[0]
+        with mock.patch.object(I, "redact", side_effect=lambda t, k: (_ for _ in ()).throw(OSError("disk full")) if t.startswith("{") else t):
+            _, run = self.run_with(I.FakeReader("user"), its)
+        self.assertEqual((run["stopped"]["why"], run["continuations_done"]), ("error", 0))
+
+    def test_score_refuses_answers_to_another_context(self):
+        its = I.sample_items("deepseek", 2)[0]
+        out, _ = self.run_with(I.FakeReader("user"), its)
+        flags = I.predictions(its)
+        res = I.score({"deepseek": out}, {"deepseek": its}, flags)
+        self.assertEqual(sum(v["n"] for v in res["checks"]["pooled"]["no_reply_by_arm"].values()), len(I.schedule(its)))
+        path = os.path.join(out, "continuations.jsonl")
+        with open(path) as f:
+            rows = [json.loads(x) for x in f]
+        rows[0]["turns"][0]["messages_sha256"] = "0"
+        with open(path, "w") as f:
+            f.writelines(json.dumps(x) + "\n" for x in rows)
+        with self.assertRaisesRegex(I.InfluenceRefused, "registered context"):
+            I.score({"deepseek": out}, {"deepseek": its}, flags)
+
     def test_arms_are_interleaved(self):
         its = I.sample_items("deepseek")[0]
         plan = I.schedule(its)
@@ -421,6 +625,91 @@ class Runs(Temp):
         for k in range(0, 24, 3):
             self.assertEqual({a for _, a, _ in plan[k:k + 3]}, {I.ORIGINAL, I.REMOVED, I.CHANGED})
         self.assertGreater(len({tuple(a for _, a, _ in plan[k:k + 3]) for k in range(0, 60, 3)}), 2)
+
+
+FAKE_KEY = "test-key-" + "0123456789abcdef"      # made up here; no real key is read by any test
+
+
+class Wire(Temp):
+    """What would go over the network, with the network replaced: nothing is sent."""
+
+    def provider(self, model):
+        e = I.registered(model)
+        env = mock.patch.dict(os.environ, {e["key_env"]: FAKE_KEY})
+        env.start()
+        self.addCleanup(env.stop)
+        return e, H.EnvKeyProvider(base_url=e["base_url"], model=e["model"], key_env=e["key_env"], max_tokens=I.MAX_REPLY, user_agent=e["user_agent"])
+
+    def files(self, out):
+        text = ""
+        for name in os.listdir(out):
+            with open(os.path.join(out, name), encoding="utf-8") as f:
+                text += f.read()
+        return text
+
+    def test_registered_model_host_and_user_agent_and_no_key_in_any_file(self):
+        from agenttrace import ai
+        for model, host in (("deepseek", "https://opencode.ai/inference/go/v1/chat/completions"), ("glm", "https://api.z.ai/api/coding/paas/v4/chat/completions")):
+            saved = I._load(os.path.join(I._abs(I.SAVED_RUNS[model]), "run.json"))
+            e, p = self.provider(model)
+            self.assertEqual([saved[k] for k in ("model", "base_url", "user_agent")], [e[k] for k in ("model", "base_url", "user_agent")])
+            sent = []
+
+            def reply(req, timeout=None):
+                sent.append(req)
+                body = {"choices": [{"message": {"content": json.dumps({"tool": "submit", "answer": "you sent " + req.get_header("Authorization")})}}],
+                        "usage": {"prompt_tokens": 9, "completion_tokens": 9}}
+                return io.BytesIO(json.dumps(body).encode())             # a provider that echoes the key
+            its = I.sample_items(model, 1)[0]
+            out = os.path.join(self.tmp, model)
+            with mock.patch.object(ai._OPENER, "open", reply):
+                run = I.run_model(p, model, out, its, log=quiet)
+            self.assertEqual((run["stopped"], len(sent)), (None, len(I.schedule(its))))
+            first = {json.dumps(I.rebuild(I.saved_swarm(i["run"], i["swarm"])[0], i["reader"], i["read_id"], ed)) for i in its for ed in I.edits(i).values()}
+            for q in sent:
+                body = json.loads(q.data)
+                self.assertEqual((q.full_url, q.get_method(), q.get_header("User-agent")), (host, "POST", e["user_agent"]))
+                self.assertEqual((sorted(body), body["model"], body["max_tokens"]), (["max_tokens", "messages", "model"], e["model"], 800))
+                self.assertIn(json.dumps(body["messages"]), first)
+            text = self.files(out)
+            self.assertNotIn(FAKE_KEY, text)
+            self.assertIn("you sent Bearer [key]", text)
+
+    def test_a_refusal_that_quotes_the_key_is_scrubbed(self):
+        from agenttrace import ai
+        _, p = self.provider("glm")
+
+        def no(req, timeout=None):
+            raise urllib.error.HTTPError(req.full_url, 401, "no", {}, io.BytesIO(("x" * 385 + FAKE_KEY).encode()))      # cut in the middle of the key
+        out = os.path.join(self.tmp, "o")
+        with mock.patch.object(ai._OPENER, "open", no):
+            run = I.run_model(p, "glm", out, I.sample_items("glm", 1)[0], workers=1, log=quiet)
+        self.assertEqual(run["stopped"]["why"], "provider")
+        self.assertNotIn(FAKE_KEY[:10], self.files(out))
+
+    def test_a_key_that_python_would_quote_is_refused(self):
+        with mock.patch.dict(os.environ, {"ZAI_API_KEY": FAKE_KEY + "\nX"}):
+            with self.assertRaises(I.InfluenceRefused) as e:
+                I.check_key("ZAI_API_KEY")
+        self.assertNotIn(FAKE_KEY, str(e.exception))
+        with mock.patch.dict(os.environ, {"ZAI_API_KEY": FAKE_KEY + "\n"}):
+            I.check_key("ZAI_API_KEY")                   # the harness strips the ends
+
+    def test_a_read_that_times_out_is_retried(self):
+        from agenttrace import ai
+        _, p = self.provider("glm")
+        n = []
+
+        def slow(req, timeout=None):
+            n.append(1)
+            if len(n) == 1:
+                raise socket.timeout("timed out")
+            return io.BytesIO(json.dumps({"choices": [{"message": {"content": '{"tool":"submit","answer":"7"}'}}],
+                                          "usage": {"prompt_tokens": 9, "completion_tokens": 9}}).encode())
+        b = I.SharedBudget(9, 99999)
+        with mock.patch.object(ai._OPENER, "open", slow), mock.patch.object(H, "_sleep", quiet):
+            rec = I.continue_reader(I.sample_items("glm", 1)[0][0], I.ORIGINAL, 1, p, b)
+        self.assertEqual((rec["answer"], b.calls, b.failed_attempts, b.in_flight), ("7", 2, 1, 0))
 
 
 class Scoring(unittest.TestCase):
@@ -474,6 +763,10 @@ class Prereg(Temp):
                 self.assertEqual(r["label"], want, r["item"])
         with open(os.path.join(self.tmp, "summary.md")) as f:
             self.assertIn("Offline dry run", f.read())
+        self.assertTrue(res["scored_with_the_registered_code"])
+        with mock.patch.object(I, "LABEL_RULE", {}), contextlib.redirect_stderr(io.StringIO()) as err:       # no new rule after the answers
+            self.assertEqual(I.main(["score", "--prereg", pre, "--runs", os.path.join(self.tmp, "run-glm")]), 2)
+        self.assertIn("label_rule", err.getvalue())
 
     def test_real_run_refuses(self):
         pre = os.path.join(self.tmp, "prereg.json")
