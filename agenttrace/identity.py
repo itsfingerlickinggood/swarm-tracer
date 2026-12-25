@@ -35,6 +35,11 @@ pair stays low, because shared places, handoffs, shared programs and names also 
 different agents that coordinate (see docs/validation.md).
 Agent groups join every pair that is high or accepted (and never a rejected pair). The estimate
 range: low end also joins medium pairs; high end joins only accepted pairs.
+
+The thread tier (thread_tier; new keys only, see THREAD_TIER) lists the pairs of credentials that share
+a small thread apart from the other proposals, split by whether one of the two was seen as data before
+its first use. It is a heuristic label for the investigator: it changes no score, no confidence and
+not the estimate, and it joins nothing unless a pair is accepted.
 """
 import json
 import os
@@ -72,6 +77,35 @@ RULES = [
     {"key": "parallel", "points": "-2", "what": "Active at the same time (overlap 30%+ of the shorter active time), never inside one record."},
     {"key": "different_names", "points": "-1", "what": "Both write self-chosen names in their code, none in common."},
 ]
+
+
+# The thread tier (additive: it changes no score, no confidence label and not the estimate). A pair of credentials
+# that the same_thread rule fires on is split by one more thing the trace holds: was one of the two seen as data
+# in a record before its first use as an identity (reconstruct's seen_then_used), other than in what the
+# credential view reads as the credential's own code (fx_lineage's own_code_before_use, a heuristic)?
+# The wording a user reads is here; the measured counts are in docs/known-issues.md, not in code.
+CHANGED, USED = "changed_credential", "credential_used_in_thread"
+THREAD_TIER_MAX = 200
+TOKEN_KINDS = frozenset({"token", "token_via_thread"})     # how messages.actor_of names an actor read from an identity pattern
+THREAD_TIER = {
+    "what": f"Pairs of credentials used inside one small thread (named actors in it: {SMALL_THREAD} at most) and never inside one record. "
+            "Both must be tokens the pack read from an identity pattern: an actor named by an actor field or a handle is "
+            "never listed. The tool reads a thread (records chained by their parent field) as the work of one agent; it "
+            "cannot check that. A heuristic, checked only on staged and simulated traces, where a thread is one agent by "
+            "construction: nothing here is joined into the estimate unless you accept it.",
+    CHANGED: "Neither credential was seen as data in a record before its first use, apart from sightings the credential view "
+             "reads as the credential's own code (itself a heuristic on the record's text): probably one agent that changed "
+             "its credential.",
+    USED: "One credential was seen as data in a record before its first use, and not only in what reads as its own code; it "
+          "was then used inside this actor's thread. Within the thread one agent acted under both, but others may hold "
+          "that credential too, so it is not offered for joining.",
+    "count": "The counts before and after accepting use the joins of the Count-by switch: high-confidence and accepted "
+             "pairs, and the key-sweep rule.",
+    "caveat": "Real threads can mix agents. A credential that reached the agent outside the trace, or in a form the pack "
+              "does not read as data, looks like a change of credential here. Which sightings count as a credential's own "
+              "code is a rule written after the staged run 3 while looking at it: a fit to one staged run, not a test. "
+              "The counts are in docs/known-issues.md.",
+}
 
 
 # ------------------------------------------------------------------ helpers
@@ -395,6 +429,107 @@ def sweep_self_pairs(base):
     return out
 
 
+def thread_tier(s):
+    """The thread tier (cached per session): {"pairs": {(a, b): tier}, "changed": [rows], "used": [rows],
+    "left_out": {...}}.
+
+    A pair is in the tier when the same_thread rule fires on it (both in a thread with at most SMALL_THREAD named
+    actors, no record uses both), no key-sweep record names both, and both actors are credentials: every record of
+    each is named by a token the pack read from an identity pattern (TOKEN_KINDS), never by an actor field or a
+    handle. Two agents of an ordinary multi-agent log that work in one trace are therefore never listed. With a pack
+    that reads no token as data (no info_patterns) the split below cannot be made and the tier is empty.
+
+    "Seen first": the token is in s.rec["seen_then_used"] (seen as data in a dated record before its first dated use)
+    and the credential view does not read every such sighting as the token's own code (own_code_before_use of
+    fx_lineage.credentials, a heuristic on the record's text). A pair is "used" when either token was seen first,
+    else "changed". Rows are sorted, so the output does not depend on the hash seed. Scores and confidence labels
+    are read, never changed."""
+    cached = getattr(s, "_identity_tier", None)
+    if cached is not None:
+        return cached
+    base = _base(s)
+    cands = [(k, p) for k, p in sorted(base["pairs"].items()) if p.threads and not p.same_record and not p.sweep_records]
+    # why the lists can be empty: the pack reads no token as data (then nothing is listed and the second count stays 0),
+    # and how many thread pairs were left out because one of the two is not a credential
+    left_out = {"no_info_patterns": not s.pack.info_patterns, "not_both_credentials": 0}
+    if left_out["no_info_patterns"]:
+        cands = []
+    if cands:
+        in_pairs = {t for k, _ in cands for t in k}
+        kinds = defaultdict(set)
+        for e in s.events:
+            a, ak = s.actor[e.id]
+            if a in in_pairs:
+                kinds[a].add(ak)
+        both = [(k, p) for k, p in cands if kinds[k[0]] <= TOKEN_KINDS and kinds[k[1]] <= TOKEN_KINDS]
+        left_out["not_both_credentials"] = len(cands) - len(both)
+        cands = both
+    stu = {x["item"]: x for x in s.rec.get("seen_then_used", [])}
+    in_pairs = {t for k, _ in cands for t in k}
+    own_code, how, exposed = set(), {}, {}
+    if any(t in stu for t in in_pairs):
+        # the credential view's classes (sightings.py); imported only when a listed credential was seen as data, so
+        # that a trace without one never builds that view's index
+        from . import fx_lineage, sightings
+        rows = {r["token"]: r for r in fx_lineage.credentials(s)["tokens"]}
+        fx_lineage.prime_own_ids(s, [t for t in in_pairs if t in stu])
+        for t in in_pairs:
+            if t in stu:
+                if rows.get(t, {}).get("own_code_before_use"):
+                    own_code.add(t)
+                h = fx_lineage.sighting_of(s, stu[t]["first_seen_id"], t)
+                how[t] = (h, sightings.LABEL.get(h))
+                exposed[t] = bool(rows.get(t, {}).get("exposed_before_use"))
+    seen = {t: x for t, x in stu.items() if t not in own_code}
+    scored = {(x["a"], x["b"]): x for x in base["scored"]}
+    root = s.res["_root"]
+    roots_of = {t: Counter(root[r] for r in s.by_actor.get(t, [])) for t in in_pairs if t in seen}   # thread -> its records under t
+    pairs, changed, users, used_roots = {}, [], defaultdict(list), defaultdict(set)
+    for (a, b), p in cands:
+        x = scored.get((a, b)) or _score(s, base, a, b, p)      # under 2 points (evidence against): not proposed, still listed
+        roots = sorted(p.threads, key=lambda r: (s.order.get(r, 0), r))
+        first_seen = [t for t in (a, b) if t in seen]
+        pairs[(a, b)] = USED if first_seen else CHANGED
+        if not first_seen:
+            changed.append({"a": a, "b": b, "score": x["score"], "confidence": x["confidence"], "threads": len(roots),
+                            "thread_records": roots[:6], "against": [e["key"] for e in x["against"]],
+                            "seen_in_own_code": [t for t in (a, b) if t in own_code]})
+        for t in first_seen:
+            used_roots[t].update(roots)
+            users[t].append({"actor": b if t == a else a, "threads": len(roots), "records": sum(roots_of[t][r] for r in roots),
+                             "thread_records": roots[:3]})
+    used = []
+    for t, us in sorted(users.items()):
+        us.sort(key=lambda u: (-u["records"], u["actor"]))
+        sx = seen[t]
+        used.append({"credential": t, "first_seen_record": sx["first_seen_id"], "first_seen": sx["first_seen"],
+                     "first_seen_actor": s.actor[sx["first_seen_id"]][0] if sx["first_seen_id"] in s.actor else None,
+                     "first_seen_how": how[t][0], "first_seen_how_label": how[t][1], "exposed_before_use": exposed[t],
+                     "first_used": sx["first_used"], "lead_hours": sx["lead_hours"], "records": len(s.by_actor.get(t, [])),
+                     "records_in_no_other_actors_thread": sum(n for r, n in roots_of[t].items() if r not in used_roots[t]),
+                     "users": us, "users_total": len(us)})      # identity() shows the first 12 users
+    used.sort(key=lambda r: (-r["users_total"], -r["records"], r["credential"]))
+    out = {"pairs": pairs, "changed": changed, "used": used, "left_out": left_out}
+    s._identity_tier = out
+    return out
+
+
+def _unit_edges(base, dec):
+    """The joins the Count-by switch uses (fx_whatif._agent_map with the rule "estimate", which units.py serves):
+    high-confidence pairs that are not rejected, accepted pairs, and the key-sweep pairs that are not rejected.
+    The estimate of identity() leaves the key-sweep pairs out, so the two counts can differ."""
+    named = base["named"]
+    edges = []
+    for x in base["scored"]:
+        k = (x["a"], x["b"]) if x["a"] < x["b"] else (x["b"], x["a"])
+        v = dec.get(k)
+        if v == "accept" or (v != "reject" and x["confidence"] == "high"):
+            edges.append(k)
+    edges += [k for k in sorted(sweep_self_pairs(base)) if dec.get(k) != "reject"]
+    edges += [k for k, v in sorted(dec.items()) if v == "accept" and k[0] in named and k[1] in named]
+    return edges
+
+
 def _decision_path(s):
     name = re.sub(r"[^A-Za-z0-9_.-]+", "_", s.name or "dataset")[:80]
     return os.path.join(DECISIONS_DIR, f"decisions-{name}.json")
@@ -452,15 +587,17 @@ def identity(s, actor=None, limit=MAX_PROPOSALS):
     base = _base(s)
     dec = _decisions(s)
     named = base["named"]
+    tt = thread_tier(s)
     props = []
     for x in base["scored"]:
         d = dec.get((x["a"], x["b"]) if x["a"] < x["b"] else (x["b"], x["a"]))
-        props.append({**x, "decision": d})
+        props.append({**x, "decision": d, "tier": tt["pairs"].get((x["a"], x["b"]))})
     scored_keys = {(x["a"], x["b"]) for x in props}
     # accepted pairs the rules did not propose still count
     for (a, b), d in dec.items():
         if (a, b) not in scored_keys and a in named and b in named:
-            props.append({"a": a, "b": b, "score": 0, "confidence": None, "evidence": [], "against": [], "kinds": 0, "decision": d})
+            props.append({"a": a, "b": b, "score": 0, "confidence": None, "evidence": [], "against": [], "kinds": 0, "decision": d,
+                          "tier": tt["pairs"].get((a, b))})
 
     def merged(levels):
         return [(x["a"], x["b"]) for x in props
@@ -495,16 +632,30 @@ def identity(s, actor=None, limit=MAX_PROPOSALS):
            "rejected": sum(1 for v in dec.values() if v == "reject")}
     name_families = sorted(({"stem": k, "names": len(v), "actors": v[:12]} for k, v in base["stems"].items()),
                            key=lambda r: -r["names"])[:30]
+    # the thread tier: new keys only; nothing above reads it
+    changed = [{**r, "decision": dec.get((r["a"], r["b"]))} for r in tt["changed"]]
+    used = [{**r, "users": r["users"][:12]} for r in tt["used"]]
     if actor:
+        tier = {"changed": [r for r in changed if actor in (r["a"], r["b"])][:20],
+                "used_as": next((r for r in used if r["credential"] == actor), None),
+                "uses": [{"credential": r["credential"], **u} for r in tt["used"] for u in r["users"] if u["actor"] == actor][:20]}
         mine = [x for x in props if actor in (x["a"], x["b"])]
         mine.sort(key=lambda x: (x["decision"] != "accept", x["decision"] == "reject", -x["score"]))
         grp = next((g for g in groups if actor in g["actors"]), None)
         return {"actor": actor, "proposals": mine[:20], "proposals_total": len(mine), "group": grp,
-                "role": roles(s)["by_actor"].get(actor)}
+                "role": roles(s)["by_actor"].get(actor), "thread_tier": tier}
+    edges = _unit_edges(base, dec)      # the same joins units.py counts by, so the two numbers below match the Count-by switch
+    now = len(_components(named, edges))
+    if_accepted = len(_components(named, edges + [(r["a"], r["b"]) for r in changed if r["decision"] != "reject"]))
+    tier = {"changed": changed[:THREAD_TIER_MAX], "changed_total": len(changed),
+            "changed_undecided": sum(1 for r in changed if r["decision"] is None),
+            "used": used[:THREAD_TIER_MAX], "used_total": len(used),
+            "estimated_agents_now": now, "estimated_agents_if_changed_accepted": if_accepted,
+            "fewer_if_changed_accepted": now - if_accepted, "left_out": tt["left_out"], "rule": THREAD_TIER}
     return {"estimate": est, "proposals": props[:limit], "proposals_total": len(props), "groups": groups[:100],
             "groups_total": len(groups), "name_families": name_families, "rules": RULES,
             "thresholds": {"high": HIGH, "medium": MEDIUM, "low": LOW},
-            "decisions_file": _decision_path(s) if SAVE_DECISIONS else None}
+            "decisions_file": _decision_path(s) if SAVE_DECISIONS else None, "thread_tier": tier}
 
 
 def decide(s, a, b, decision):
