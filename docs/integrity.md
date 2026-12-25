@@ -279,6 +279,27 @@ fixed.
   keyboard (charts drawn in SVG are not covered), nor anything about a screen reader: roles and labels are
   checked for the search results only, and nobody has listened to the app.
 
+- **What the page keeps between loads** (`python3 -m agenttrace.tools.interact`, the block "loads, top bar,
+  order-only clock" of its report, `state_checks` in the code; also part of `--quick`). A run without `--keyboard`,
+  `--no-scripted` or `--tabs` starts a second server of its own, with its own state folder, and loads files into
+  it through the app's Load panel. It checks: that a second file of the same name is another dataset (the
+  Forensics filters, the Events filter, the open conversation, the selected record, the Inspector, the search box,
+  the Network window, the Early flag replay position and the What-if rule start as on a fresh load), while the same
+  load refreshed keeps them and the Inspector offers to read its item again; that the top bar is never wider than
+  the window at 1280x800 and 390x844, with no mark (the demo swarm, where at 390 px both counted items must be
+  whole), with the pack coverage mark (run-3 world w-88cd) and with both marks; and that an undated trace read with
+  the order-only clock says so above every tab and Forensics section, in the top bar at 1000 px and 390 px, on a
+  record's hover card and in the Events CSV, with no "UTC" beside a time of the trace. Where
+  `reports/harness/incident-replica/run-3` is missing it says so on stdout, checks the top bar on the demo swarm
+  only and draws the coverage mark itself. Result on this tree: 21 of 21 checks pass (about 35 seconds); the seven
+  added in the last round fail on the app as it was before that round. **It does not prove** anything about the
+  views it does not set a choice in (it sets one in Network, Early flag and What-if, not in every Forensics
+  section), about a live file growing on disk (the refresh is made by calling the page's own function with the
+  same load), or about the Live drawer. The Inspector's thread sentences and the Spread tab's sighting cell are
+  not driven by this tool; the first is run under node by a unit test that is skipped where node is not installed.
+  **Every run writes its result to `reports/integrity/interact.json`**, also with `--quick`, so the working copy
+  is changed after each run: pass `--json ""` to write nothing, or `--json PATH` to write elsewhere.
+
 ## What still needs a person
 
 - **A second labeller.** The audit's labels are one reader's, the authors' AI assistant, and a reviewer disagreed with 11 to 13 of its 18 "true" labels at v2.1.0. The kit makes a second reading cheap; it does not

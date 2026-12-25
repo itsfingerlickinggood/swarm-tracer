@@ -196,7 +196,7 @@
     svg += `<text x="10" y="${(yT + yB) / 2}" font-size="10" fill="${QUIET}" transform="rotate(-90 10 ${(yT + yB) / 2})" text-anchor="middle">records per hour</text>`;
     // the incident's own turning points
     let lastEnd = -1e9, row = 0;
-    (S.summary?.phases || []).filter((p) => ["surge", "peak", "stop"].includes(p.key)).forEach((p) => {
+    phasesShown(S.summary?.phases).filter((p) => ["surge", "peak", "stop"].includes(p.key)).forEach((p) => {
       const x = X(toTime(p.time)), label = { surge: "surge begins", peak: "busiest hour (all actions)", stop: "falls below 15%" }[p.key];   // the turning points are counted over every action, not over the records drawn here
       row = x < lastEnd + 4 ? row + 1 : 0;           // a label that would touch the last one goes on the next line
       lastEnd = x + 3 + textWidth(label, "9.5px -apple-system, system-ui, sans-serif");

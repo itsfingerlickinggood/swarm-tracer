@@ -194,7 +194,7 @@
     });
     // the data's own moments
     let lastLx = -99, lrow = 0;
-    (s.phases || []).filter((p) => ["surge", "peak", "stop"].includes(p.key)).forEach((p) => {
+    phasesShown(s.phases).filter((p) => ["surge", "peak", "stop"].includes(p.key)).forEach((p) => {
       const x = X(toTime(p.time));
       lrow = x - lastLx < 34 ? lrow + 1 : 0; lastLx = x;
       svg += `<line x1="${x}" x2="${x}" y1="${yT}" y2="${yB}" stroke="${INK}" stroke-dasharray="3 3" stroke-opacity=".45"/><text x="${x + 3}" y="${yT + 10 + lrow * 11}" font-size="10" fill="${INK}" fill-opacity=".75">${esc({ surge: "surge begins", peak: "busiest hour", stop: "falls below 15% of peak" }[p.key])}<title>${esc(p.name)} ${esc(p.time)}${p.why ? ": " + esc(p.why) : ""}</title></text>`;
@@ -319,7 +319,7 @@
       (f.encoding ? `<br><span class="small warnc">${esc(f.encoding)}</span>` : "") +
       (f.unreadable_lines ? `<br><span class="small warnc">${fmt(f.unreadable_lines)} line${f.unreadable_lines === 1 ? "" : "s"} could not be read as JSON and were left out (line ${f.unreadable_line_numbers.map(fmt).join(", ")}${f.unreadable_lines > f.unreadable_line_numbers.length ? ", …" : ""})</span>` : "")]))}
     <h4>Time</h4>
-    <p class="small">${fmt(s.timed)} of ${fmt(s.records)} records have a time (${Object.entries(s.time_test.source || {}).map(([k, v]) => `${esc(human(k))} ${fmt(v)}`).join(", ") || "none"}). ${s.time_test.span ? (orderClock() ? `The span shown, ${esc(s.time_test.span[0])} to ${esc(s.time_test.span[1])}, is the first and last position in the file written as clock times (order-only clock), not a real span.` : `Span ${esc(s.time_test.span[0])} to ${esc(s.time_test.span[1])} UTC.`) : ""} Where records have no time field, unix timestamps written in the code are fitted to file order within each block of one kind; a block is dated only if the fit passes a rank-correlation and error check.</p>
+    <p class="small">${orderClock() ? `${fmt(s.timed)} of ${fmt(s.records)} records were placed by their position in the file; none carries a time. ` : `${fmt(s.timed)} of ${fmt(s.records)} records have a time (${Object.entries(s.time_test.source || {}).map(([k, v]) => `${esc(human(k))} ${fmt(v)}`).join(", ") || "none"}). `}${s.time_test.span ? (orderClock() ? `The span shown, ${esc(s.time_test.span[0])} to ${esc(s.time_test.span[1])}, is the first and last position in the file written as clock times (order-only clock), not a real span.` : `Span ${esc(s.time_test.span[0])} to ${esc(s.time_test.span[1])} UTC.`) : ""} Where records have no time field, unix timestamps written in the code are fitted to file order within each block of one kind; a block is dated only if the fit passes a rank-correlation and error check.</p>
     ${table(["kind", "first", "last", "records", "timestamps", "rank corr.", "dated", "median err (h)"],
       (s.time_test.blocks || []).map((b) => [esc(b.kind), ent.rec(b.first_id), ent.rec(b.last_id), fmt(b.records), fmt(b.timestamp_points), esc(b.spearman), b.timed ? "yes" : `no${b.rejected ? " (" + esc(b.rejected) + ")" : ""}`, esc(b.fit_error_hours_median ?? "")]))}
     <h4>Identity</h4>

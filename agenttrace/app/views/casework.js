@@ -6,7 +6,13 @@
 "use strict";
 const KINDS = ["record", "actor", "place", "conversation"];
 const KIND_TITLE = { record: "Records", actor: "Actors", place: "Places", conversation: "Conversations" };
-const CW = { name: null, case: null, loading: null, saveT: null, prec: null, gt: null };
+const CW = { name: null, case: null, loading: null, saveT: null, prec: null, gt: null, missing: new Set() };
+// The case file is kept under the dataset's file name (agenttrace/casework.py, case_path), so a second, different file
+// of the same name is shown the pins of the first. The server says which pinned records, actors and places the loaded
+// dataset does not hold (reply key "missing"); the drawer marks them and says why they can be there.
+const missKey = (kind, key) => kind + "\u0001" + key;
+const noteMissing = (r) => { CW.missing = new Set((r?.missing || []).map((m) => missKey(m.kind, m.key))); };
+const isMissing = (it) => CW.missing.has(missKey(it.kind, it.key));
 const lsKey = () => "swarm-tracer-case:" + (S.summary?.name || "");
 
 GLOSSARY.case_file = ["Case file", "Your own list of pinned records, actors, places and conversations, each with a note. It is kept on this machine (~/.swarm-tracer/cases) per dataset and exports as a printable dossier."];
@@ -23,7 +29,7 @@ async function ensure() {
   CW.name = S.summary.name;
   CW.loading = (async () => {
     let c = null;
-    try { c = (await api("/api/x/case")).case; } catch (e) { console.warn("case file: server copy unavailable", e); }
+    try { const r = await api("/api/x/case"); c = r.case; noteMissing(r); } catch (e) { CW.missing = new Set(); console.warn("case file: server copy unavailable", e); }
     let local = null;
     try { local = JSON.parse(localStorage.getItem(lsKey()) || "null"); } catch { local = null; }
     // the server copy wins; the browser copy fills in when the server has none (or is unreachable)
@@ -40,7 +46,7 @@ function save(now) {
   mirror(); count();
   clearTimeout(CW.saveT);
   const go = () => api("/api/x/case", { method: "POST", body: JSON.stringify(CW.case) })
-    .then((r) => { CW.case.updated = r.case.updated; mirror(); })
+    .then((r) => { CW.case.updated = r.case.updated; noteMissing(r); mirror(); })
     .catch((e) => status("Case file kept in this browser only: " + e.message, true));
   if (now) return go();
   CW.saveT = setTimeout(go, 500);
@@ -237,6 +243,7 @@ function drawRender() {
       <label class="cw-lab">Investigator <span class="muted">(optional; recorded on each pin and in the export)</span><input class="cw-inv" value="${esc(c.investigator || "")}" placeholder="Your name or initials" maxlength="200"></label>
       <label class="cw-lab">Your notes<textarea class="cw-notes" rows="4" placeholder="What you think happened, open questions, next steps…">${esc(c.notes || "")}</textarea></label>
       <div class="cw-btns"><button type="button" class="cw-vlink">Copy link to this view</button> <button type="button" class="primary cw-exh">Export case file (HTML)</button> <button type="button" class="cw-exj">(JSON)</button></div>
+      ${missingNote(c)}
       ${groups.length ? groups.map(([k, l]) => `<h4 class="cw-gh">${KIND_TITLE[k]} <span class="muted">${fmt(l.length)}</span></h4>${l.map((it) => itemRow(it)).join("")}`).join("")
         : '<p class="muted cw-empty">Nothing pinned yet. Open any record, actor or place in the Inspector and press <b>Pin to case file</b>; a conversation has its own pin button.</p>'}
       <p class="small muted cw-cust">${term("custody", "Chain of custody")}: input hashes, build and pack go into the export. <button type="button" class="link cw-custlink">See it</button></p>
@@ -269,9 +276,14 @@ function drawRender() {
   });
   drawSide();
 }
+function missingNote(c) {
+  const n = c.items.filter(isMissing).length;
+  if (!n) return "";
+  return `<p class="warn small cw-missing">${fmt(n)} of ${plural(c.items.length, "pinned item")} ${n === 1 ? "is" : "are"} not in the dataset now loaded (marked below). The case file is kept under the file name <b>${esc(S.summary.name)}</b>, not the file's content: ${n === 1 ? "it was" : "they were"} pinned on a dataset of this name that held ${n === 1 ? "it" : "them"}: another file of that name, or this one read differently (another pack, or an earlier state of the file). The what-if decisions and your labels are kept by the file name too.</p>`;
+}
 function itemRow(it) {
   const i = CW.case.items.indexOf(it);
-  return `<div class="cw-item" data-i="${i}"><div class="cw-irow"><span class="cw-chip">${chip(it.kind, it.key)}</span>
+  return `<div class="cw-item${isMissing(it) ? " cw-gone" : ""}" data-i="${i}"><div class="cw-irow"><span class="cw-chip">${chip(it.kind, it.key)}</span>${isMissing(it) ? '<span class="cw-miss small" title="The loaded dataset has no such record, actor or place. The case file goes by the file name, so this pin can come from another file of the same name.">not in the loaded dataset</span>' : ""}
     <span class="cw-ibtns"><button type="button" class="link" data-act="open">open</button><button type="button" class="link" data-act="link">copy link</button><button type="button" data-act="up" title="Move up" aria-label="Move up">↑</button><button type="button" data-act="down" title="Move down" aria-label="Move down">↓</button><button type="button" data-act="rm" title="Remove from the case file" aria-label="Remove from the case file">✕</button></span></div>
     <textarea class="cw-inote" rows="2" placeholder="Note">${esc(it.note || "")}</textarea><div class="small faint">pinned ${esc(it.added || "")}${it.by ? ` by ${esc(it.by)}` : ""}</div></div>`;
 }

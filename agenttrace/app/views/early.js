@@ -8,6 +8,9 @@
 (() => {
   const ST = { i: null, playing: false, speed: 380, N: 2, timer: null, data: null };
   let RUN = 0;
+  // another trace: the replay opens where a fresh load opens it (the end, or the hour in the address), not at the hour
+  // number picked on the trace before; a replay that was playing stops
+  document.addEventListener("datasetchange", () => { clearInterval(ST.timer); Object.assign(ST, { i: null, playing: false, timer: null, data: null }); });
   const HR = 3600;
   const KIND = { harm: "harmful action", token: "token moved", carried: "carried token", place: "shared place", message: "message",
     group: "linked group", two_way: "two-way exchange", program: "shared program", baseline: "volume, 12 h history", alarm: "simple alarm" };
@@ -499,7 +502,7 @@
     if (!host) return;
     const items = [];
     D.sigs.filter((g) => g.t < now).forEach((g) => items.push({ t: g.t, html: `<span class="efnum sm" style="background:${famColor(g)};color:#fff">${g.num}</span><div><b>${esc(g.name)}</b> <span class="muted small">${esc(famLabel(g))}</span><div class="small">${esc(plain(g.why))}.${g.harm_share_after != null ? ` <b>${pct(g.harm_share_after)}</b> of the harm was still to come.` : ""}${g.kind === "token" ? ` <span class="muted">${esc(g.note ? TOKEN_NOTE + " " + g.note : TOKEN_NOTE)}</span>` : ""}</div><div class="chips">${(g.actors || []).filter((a) => a && !/ carried /.test(a)).slice(0, 4).map((a) => ent.actor(a)).join(" ")} ${refChip(g)}</div></div>` }));
-    (D.sim.phases || []).forEach((p) => { const t = toTime(p.time) / 1000; if (t < now) items.push({ t, range: true, html: `<span class="efnum sm ph">◷</span><div><b>${esc(p.name)}</b> <span class="muted small">(in the hour ${esc(hourRange(t * 1000))})</span><div class="small muted">${esc(p.why || PHASE_WHY[p.key] || "")}</div></div>` }); });
+    phasesShown(D.sim.phases).forEach((p) => { const t = toTime(p.time) / 1000; if (t < now) items.push({ t, range: true, html: `<span class="efnum sm ph">◷</span><div><b>${esc(p.name)}</b>${p.clock ? "" : ` <span class="muted small">(in the hour ${esc(hourRange(t * 1000))})</span>`}<div class="small muted">${esc(p.why || PHASE_WHY[p.key] || "")}</div></div>` }); });
     if (r.watch && r.watch.t < now) items.push({ t: r.watch.t + 0.1, html: `<span class="efnum sm lv1">!</span><div><b>Old rule: watch</b> <span class="muted small">context</span><div class="small">A harmful action of a known kind appeared (${esc(r.watch.name.toLowerCase())}). One actor acting alone.</div></div>` });
     if (r.alert && r.alert.t < now) items.push({ t: r.alert.t + 0.2, html: `<span class="efnum sm lv2">!!</span><div><b>Old rule: alert</b> <span class="muted small">context, not an early warning</span><div class="small">${plural(r.alert.kinds.length, "kind")} of coordination now seen: ${esc(r.alert.kinds.map((k) => KIND[k] || k).join(", "))}. ${pct(r.alert.harm_share_after)} of the timed harm was still to come.</div></div>` });
     r.main.forEach((g, k) => { if (g.t < now) items.push({ t: g.t + 0.3, html: `<span class="efnum sm ${k ? "lv2" : "lv1"}">${k ? "!!" : "!"}</span><div><b>Tracer: ${k ? `main alarm ${k + 1}` : "first main alarm"}</b><div class="small">${esc(g.name)}. ${g.harm_share_after != null ? `${pct(g.harm_share_after)} of the timed harm was still to come.` : ""}</div></div>` }); });

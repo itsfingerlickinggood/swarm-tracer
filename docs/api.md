@@ -152,8 +152,8 @@ The app talks to its own server on `127.0.0.1` only. Requests must come from the
 
 | Route | Parameters | What it gives |
 |---|---|---|
-| `GET /api/x/case` |  | The case file of this dataset: pinned items and notes. |
-| `POST /api/x/case` | body: `the case object, or {"case": {...}}` | Save the case file. |
+| `GET /api/x/case` |  | The case file of this dataset: pinned items and notes. It is kept under the dataset's file name, not its content: another file of the same name gets the same case file. Reply fields: `missing` the pinned records, actors and places the loaded dataset does not hold, each as kind and key (empty when it holds them all); `kept_by` one sentence: the case file goes by the file name. |
+| `POST /api/x/case` | body: `the case object, or {"case": {...}}` | Save the case file. The reply has the same keys as the GET. |
 | `GET /api/x/case_export` | `format` html (default) or json; `base` address of the app, for links in the dossier | The case file as a printable dossier. Reply fields: `dossier.data_notes` only with format=json and when the trace has reading notes: those notes; `dossier.order_clock` only with format=json and the order-only clock: true. |
 | `GET /api/x/time_range` | `id` record id | The likely time range of a record that has no time field. With the order-only clock: source order_clock, and text gives the record's position in the file and says it is not a real time. |
 | `POST /api/x/label` | body: `{"id": record id (write>read for a message), "tag": text, "label": text, "preview": text}` | Record your judgement of one reading. |

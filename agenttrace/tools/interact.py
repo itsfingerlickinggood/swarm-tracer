@@ -1506,12 +1506,19 @@ def state_checks(quick=False, verbose=False):
                         Load panel: the Forensics filters typed for the first are gone for the second (the app told
                         "another dataset" by the file name, and every world of a staged run is called trace.jsonl),
                         while a refresh of the same load keeps them
+      one load's state  the Events filter, the open conversation and the Inspector are kept while the same load is
+                        refreshed (a live trace that grows), where the Inspector then offers to read its item again;
+                        another dataset resets them, and with them the Network window and focus, the Early flag
+                        replay position, the What-if rule, the selected record and the text in the search box
       the top bar       at 1280x800 and 390x844 the page is never wider than the window, Load data is inside it and
-                        the first counted item is whole, with the pack coverage mark (run-3 world w-88cd read with
+                        the first counted item is whole, with no mark (the demo swarm, where at 390 px both counted
+                        items must be whole), with the pack coverage mark (run-3 world w-88cd read with
                         code_traces.json, when the repository holds it) and with both marks (the same trace, undated)
       order-only clock  on an undated trace read with the order-only clock every tab and Forensics section says so
-                        above its pane and no pane says UTC beside a time of the trace; the Events CSV does not head
-                        its column time_utc; a trace with times shows none of this
+                        above its pane and no pane says UTC beside a time of the trace; the top bar keeps its
+                        order-clock item at 1000 px and at 390 px; a record's hover card says its time is a file
+                        position; the Events CSV does not head its column time_utc; a trace with times shows none
+                        of this
     """
     import shutil
     import tempfile
@@ -1579,12 +1586,14 @@ def state_checks(quick=False, verbose=False):
             br.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False})
             br.pump(0.5)
 
-        def topbar(label, want_note, want_cover):
+        def topbar(label, want_note, want_cover, narrow_whole=False):
             for w, h in WINDOWS:
                 size(w, h)
                 m = js(TOPBAR_JS)
                 ok = (m["wider"] <= 0 and m["load_right"] <= m["width"] and bool(m["keys"]) and m["keys"][0] == 100
-                      and (not want_note or m["note"] == 100) and (not want_cover or m["cover"] == 100))
+                      and (not want_note or m["note"] == 100) and (not want_cover or m["cover"] == 100)
+                      # below 760 px the bar wraps, so no counted item may be cut there (the second was, at 40 %)
+                      and (not narrow_whole or w >= 760 or all(k == 100 for k in m["keys"])))
                 check(f"top bar at {w}x{h}, {label}: the page is no wider than the window and nothing asked for is cut", ok,
                       f"page wider by {m['wider']} px; Load data ends at {m['load_right']} of {m['width']}; counted key items inside the bar {m['keys']} %; "
                       f"note {m['note']} %, coverage mark {m['cover']} %")
@@ -1628,8 +1637,74 @@ def state_checks(quick=False, verbose=False):
         else:
             check("another dataset of the same file name: the Credential-lifecycle filter starts empty", False,
                   f"not checked as meant: first load ok {ok}, credential filter there {has}")
+        # ---- what belongs to one load: kept while that load is refreshed, gone when another dataset is loaded
+        okf, _ = load(first)
+        pair = js("((S.summary.flow || {}).top_pairs || [])[0] || null")
+        rid = js("(S.summary.flow.first_named_delivery || {}).read_id || ''") if okf else ""
+        if okf and pair and rid:
+            js(f"goEvents({{ q: 'fetch' }}); selectEvent({json.dumps(rid)}); null")
+            settle()
+            br.wait_until(f"document.getElementById('traceid').textContent.includes({json.dumps(rid)}) && !/Loading/.test(document.getElementById('trace').innerText)", timeout=20)
+            js(f"S.conv = {{ a: {json.dumps(pair['from'])}, b: {json.dumps(pair['to'])} }}; null")
+            state_js = ("({ q: S.ev.q, fq: (document.getElementById('fq') || {}).value, conv: S.conv ? S.conv.a + '|' + S.conv.b : null, selected: S.selected, "
+                        "ins: document.getElementById('traceid').textContent, again: !!document.getElementById('insStale'), omni: document.getElementById('omni').value, "
+                        "body: document.getElementById('trace').innerText.length })")
+            before = js(state_js)
+            js("setSummary(Object.assign({}, S.summary)); null")            # the same load again, as when a live trace grows
+            settle()
+            kept = js(state_js)
+            check("the same load refreshed (a live trace that grows): the Events filter, the open conversation and the Inspector are kept",
+                  kept["q"] == "fetch" and kept["fq"] == "fetch" and kept["conv"] == f"{pair['from']}|{pair['to']}" and kept["selected"] == rid
+                  and rid in kept["ins"] and kept["body"] == before["body"] and kept["again"] and not before["again"],
+                  f"filter {kept['q']!r} (box {kept['fq']!r}); conversation {kept['conv']!r}; selected {kept['selected']!r}; Inspector {kept['ins'][:60]!r}, "
+                  f"its text {before['body']} then {kept['body']} characters; offers to read again {kept['again']}")
+            # choices that name a time, a record or a rule of this dataset, in the views that keep them between visits
+            go("tab=network")
+            if br.wait_until("!!document.getElementById('nwF')", timeout=30):
+                js("(() => { for (const [id, v] of [['nwT', 700], ['nwF', 600]]) { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } })(); null")
+                br.pump(0.3)
+            go("tab=early")
+            if br.wait_until("!!document.getElementById('efSlider')", timeout=30):
+                js("(() => { const el = document.getElementById('efSlider'); el.value = 1; el.dispatchEvent(new Event('input', { bubbles: true })); })(); null")
+                br.pump(0.2)
+            go("tab=forensics&fx=whatif")
+            if br.wait_until("!!document.querySelector('#left [data-rule=\"accepted\"]')", timeout=30):
+                js("document.querySelector('#left [data-rule=\"accepted\"]').click(); null")
+                br.wait_until("!!document.querySelector('#left [data-rule=\"accepted\"].on')", timeout=15)
+            js("document.getElementById('omni').value = 'R1'; null")
+            views_js = ("({ nwF: (document.getElementById('nwF') || {}).value, nwT: (document.getElementById('nwT') || {}).value, "
+                        "ef: (() => { const el = document.getElementById('efSlider'); return el ? [el.value, el.max] : null; })(), "
+                        "rule: (document.querySelector('#left [data-rule].on') || { dataset: {} }).dataset.rule || null })")
+            set_ = {}
+            for tab in ("network", "early", "forensics&fx=whatif"):
+                go("tab=" + tab)
+                br.wait_until("!!document.getElementById('nwF') || !!document.getElementById('efSlider') || !!document.querySelector('#left [data-rule].on')", timeout=30)
+                set_.update({k: v for k, v in js(views_js).items() if v is not None})
+            ok2, _ = load(second)
+            after = js(state_js)
+            got = {}
+            for tab in ("network", "early", "forensics&fx=whatif"):
+                go("tab=" + tab)
+                br.wait_until("!!document.getElementById('nwF') || !!document.getElementById('efSlider') || !!document.querySelector('#left [data-rule].on')", timeout=30)
+                got.update({k: v for k, v in js(views_js).items() if v is not None})
+            was_set = set_.get("nwF") == "600" and (set_.get("ef") or [""])[0] == "1" and set_.get("rule") == "accepted"
+            check("another dataset: the Events filter, the conversation, the selected record, the Inspector and the search box start empty",
+                  ok2 and after["q"] == "" and after["conv"] is None and after["selected"] is None and rid not in after["ins"] and after["omni"] == "" and not after["again"],
+                  f"filter {after['q']!r}; conversation {after['conv']!r}; selected {after['selected']!r}; Inspector {after['ins'][:50]!r}; search box {after['omni']!r}")
+            check("another dataset: the Network window, the Early flag replay and the What-if rule start as on a fresh load",
+                  ok2 and was_set and got.get("nwF") == "0" and got.get("nwT") == "1000" and got.get("ef") and got["ef"][0] == got["ef"][1] and got.get("rule") == "estimate",
+                  f"set on the first: window from {set_.get('nwF')} to {set_.get('nwT')}, replay at {set_.get('ef')}, rule {set_.get('rule')!r}; "
+                  f"on the second: window from {got.get('nwF')} to {got.get('nwT')}, replay at {got.get('ef')}, rule {got.get('rule')!r}")
+        else:
+            check("the same load refreshed (a live trace that grows): the Events filter, the open conversation and the Inspector are kept", False,
+                  f"not checked as meant: first load ok {okf}, a pair with messages {bool(pair)}, a first message {rid!r}")
         # ---- a trace with times: none of the order-clock marks, though the server allows the clock
         load(second)
+        go("tab=overview")
+        if not js("(S.summary.warnings || []).length || (S.summary.coverage || {}).level === 'poor'"):
+            topbar("the demo swarm (no mark)", False, False, narrow_whole=True)
+        else:
+            check("top bar: the demo swarm is drawn with no mark", False, "the demo swarm has a reading note or the coverage mark: the bar without a mark was not checked")
         go("tab=early")
         dated = js(f"Object.assign({PANE_JS}, {{ clock: !!S.summary.order_clock, strip2: !!(document.getElementById('clockstrip2') || {{ hidden: true }}).hidden === false }})")
         check("a trace with times: no order-clock line above the panes, and the Early flag still says its times are UTC",
@@ -1675,6 +1750,22 @@ def state_checks(quick=False, verbose=False):
                     bad.append(f"{name}: says UTC ({r['utc'][0][:80]!r})")
         check("order-only clock: every tab and Forensics section says so, and none says UTC beside a time of the trace", seen >= len(TABS) and not bad,
               f"{seen} panes looked at" + ("; " + "; ".join(bad[:4]) if bad else ""))
+        # the top bar's own order-clock item is kept where the other items that are no counts are dropped (below 1100 px)
+        go("tab=events")
+        for w, h in ((1000, 800), (390, 844)):
+            size(w, h)
+            m = js("(() => { const el = document.querySelector('#ribbon .rbclock'), rb = document.getElementById('ribbon').getBoundingClientRect(); if (!el) return null; "
+                   "const r = el.getBoundingClientRect(); return { shown: r.width > 0 && r.height > 0, inside: r.left >= rb.left - 1 && r.right <= Math.min(rb.right, innerWidth) + 1 && r.bottom <= rb.bottom + 1, "
+                   "text: el.innerText.replace(/\\s+/g, ' '), wider: document.documentElement.scrollWidth - innerWidth }; })()")
+            check(f"order-only clock: the top bar says so at {w}x{h}", bool(m) and m["shown"] and m["inside"] and "order-only clock" in m["text"].lower() and m["wider"] <= 0,
+                  f"the item: {m}")
+        size(1440, 900)
+        # a hover card stands outside both panes: the time on a record's card is followed by the Inspector's words
+        rec = js("(document.querySelector('#left .ent.rec') || { dataset: {} }).dataset.id || ''")
+        if rec:
+            card = js(f"cached('/api/event?lite=1&id=' + encodeURIComponent({json.dumps(rec)})).then((t) => {{ const d = document.createElement('div'); d.innerHTML = recordCard(t); return d.innerText.replace(/\\s+/g, ' ').slice(0, 200); }})",
+                      await_promise=True) or ""
+            check("order-only clock: a record's hover card says its time is a file position", "(file position, not a time)" in card, f"card: {card[:120]!r}")
         # the Inspector's line, on an actor card
         go("tab=agents")
         actor = js("(document.querySelector('#left .ent.actor') || { dataset: {} }).dataset.actor || ''")
@@ -1770,7 +1861,8 @@ def main(argv=None):
     ap.add_argument("--tabs", nargs="*", help="pages to visit: tab names, forensics:<section>, top, inspector, 'live drawer', 'case file', glossary")
     ap.add_argument("--no-scripted", action="store_true", help="skip the history, keyboard and Count-by checks")
     ap.add_argument("--keyboard", action="store_true", help="only the keyboard-access pass (Tab, Enter, Space, Escape, focus outline), on the demo swarm")
-    ap.add_argument("--json", default=os.path.join(ROOT, "reports", "integrity", "interact.json"))
+    ap.add_argument("--json", default=os.path.join(ROOT, "reports", "integrity", "interact.json"),
+                    help='where the result is written (default reports/integrity/interact.json, rewritten by every run); "" writes nothing')
     ap.add_argument("-v", "--verbose", action="store_true", help="one line per element exercised")
     a = ap.parse_args(argv)
     results, skipped, srv = [], [], None
@@ -1801,7 +1893,7 @@ def main(argv=None):
     if a.keyboard and a.json == ap.get_default("json"):
         a.json = None                    # a keyboard-only run does not replace the report of a whole run
     if a.json:
-        os.makedirs(os.path.dirname(a.json), exist_ok=True)
+        os.makedirs(os.path.dirname(os.path.abspath(a.json)), exist_ok=True)     # a bare file name has no folder part
         with open(a.json, "w") as f:
             json.dump({"generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "failures": fails, "skipped_datasets": skipped,
                        "datasets": [dict(ds, kinds=totals(ds)) for ds in results]}, f, indent=1)

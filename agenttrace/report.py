@@ -76,8 +76,12 @@ def render(res, pack_name, title, prec=None, rec=None, note=None, coverage_note=
                    esc(b["spearman"]), "yes" if b["timed"] else "no",
                    esc(b.get("fit_error_hours_median", "")), esc(b.get("clamped_to_range_end", ""))] for b in blocks]
     src = tt.get("source", {})
-    time_line = (f"{timed:,} of {n:,} records have a time ({', '.join(f'{k.replace(chr(95), chr(32))} {v:,}' for k, v in src.items())}). "
-                 # with the banner's note (the order-only clock) the two ends are positions in the file: no "UTC" beside them
+    # with the banner's note (the order-only clock) no record carries a time: "850 of 850 records have a time (time
+    # field 850)" counted the positions in the file as times read from a time field. summary.time_test.source is left
+    # as the reader gives it; only this sentence changes, and only under the clock.
+    time_line = ((f"{timed:,} of {n:,} records were placed by their position in the file; none carries a time. " if note else
+                  f"{timed:,} of {n:,} records have a time ({', '.join(f'{k.replace(chr(95), chr(32))} {v:,}' for k, v in src.items())}). ")
+                 # the two ends are then positions in the file too: no "UTC" beside them
                  + ((f"Span {esc(tt['span'][0])} to {esc(tt['span'][1])} (positions in the file, not times)." if note
                      else f"Span {esc(tt['span'][0])} to {esc(tt['span'][1])} UTC.") if tt.get("span") else ""))
     id_line = (f"{it.get('with_one_role_90pct', 0)} of {it.get('tokens_used_5_plus', 0)} identity tokens used five or more times "
