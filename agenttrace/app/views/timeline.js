@@ -94,7 +94,7 @@
     const allNamed = AGM ? S.units.agents : s.actions?.named_actors;
     const runLane = lanes.actors.find((a) => a.kind === "runs");
     const days = (T1 - T0) / (24 * HR);
-    $("tlLead").innerHTML = `${fmt(actions)} ${term("dated", "dated")} ${term("action", "actions")} over ${days >= 2 ? days.toFixed(1) + " days" : hoursWord(days * 24)}, ${esc(when(T0))} to ${esc(when(T1))} (${timesWord("UTC, estimated times")}). ` +
+    $("tlLead").innerHTML = `${fmt(actions)} ${term("dated", "dated")} ${term("action", "actions")} over ${days >= 2 ? days.toFixed(1) + " days" : hoursWord(days * 24)}, ${esc(when(T0))} to ${esc(when(T1))} ${orderClock() ? `(${timesWord()})` : "UTC (estimated times)"}. ` +
       `${AGM ? `${allNamed ? `${fmt(nNamed)} of the ${fmt(allNamed)}` : fmt(nNamed)} ${term("agent", "estimated agents")} ${estMark()}${hasMerges() && nTokDated !== nNamed ? ` (${fmt(nTokDated)} tokens)` : ""}` : `${allNamed ? `${fmt(nNamed)} of the ${fmt(allNamed)}` : fmt(nNamed)} ${term("named", "named actors")}`} have dated actions${runLane ? `, and ${fmt(runLane.total)} dated actions come from ${term("run", "anonymous runs")}` : ""}. The busiest hour was ${esc(when(toTime(peak)))}–${esc(clock(toTime(peak) + HR))} with ${fmt(tot[peak])} actions.` +
       (namedMsgs.length ? (() => {
         const ex = namedMsgs.filter((m) => !m.merged), mg = namedMsgs.length - ex.length;
@@ -159,7 +159,7 @@
       laneX[ln] = x;
       const cy = ySig + ln * 11 + 4, c = FAMILY[g.family]?.color || SINGLE;
       svg += `<line x1="${x}" x2="${x}" y1="${cy}" y2="${yB}" stroke="${c}" stroke-opacity=".18"/>`;
-      svg += `<circle class="node" ${refAttr(g)} cx="${x}" cy="${cy}" r="4.5" fill="${g.family === "baseline" ? "#fff" : c}" stroke="${c}" stroke-width="${g.family === "baseline" ? 1.6 : 1}"><title>${esc(g.name)} · ${esc(g.time)} UTC\n${esc(g.why || "")}${g.harm_share_after != null ? `\n${pct(g.harm_share_after)} of harmful actions still to come` : ""}</title></circle>`;
+      svg += `<circle class="node" ${refAttr(g)} cx="${x}" cy="${cy}" r="4.5" fill="${g.family === "baseline" ? "#fff" : c}" stroke="${c}" stroke-width="${g.family === "baseline" ? 1.6 : 1}"><title>${esc(g.name)} · ${esc(g.time)} ${utcWord()}\n${esc(g.why || "")}${g.harm_share_after != null ? `\n${pct(g.harm_share_after)} of harmful actions still to come` : ""}</title></circle>`;
     });
     // the data's own moments
     svg += `<text x="4" y="${yMom + 9}" font-size="10.5" fill="${QUIET}" font-weight="600">Data</text>`;
@@ -171,7 +171,7 @@
       let row = 0; while (placed.some((q) => q.row === row && lx < q.x1 + 6 && lx + w > q.x0 - 6) && row < 1) row++;
       placed.push({ x0: lx, x1: lx + w, row });
       const yy = yMom + row * 13;
-      svg += `<g><title>${esc(p.name)} · the hour ${esc(when(t))}–${esc(clock(t + HR))} UTC${p.why ? " · " + esc(p.why) : ""}</title><text x="${lx}" y="${yy + 9}" font-size="10.5" fill="#3d4a58">${esc(label)}</text>
+      svg += `<g><title>${esc(p.name)} · the hour ${esc(when(t))}–${esc(clock(t + HR))} ${utcWord()}${p.why ? " · " + esc(p.why) : ""}</title><text x="${lx}" y="${yy + 9}" font-size="10.5" fill="#3d4a58">${esc(label)}</text>
         <line x1="${x}" x2="${x}" y1="${yy + 12}" y2="${yB}" stroke="#7d8790" stroke-dasharray="2 3" stroke-opacity=".7"/></g>`;
     });
     // bars

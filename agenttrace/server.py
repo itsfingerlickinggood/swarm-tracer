@@ -22,14 +22,20 @@ Safety (agenttrace/tests/test_security.py):
 - request bodies are capped: uploads at MAX_UPLOAD (2 GB, SWARM_TRACER_MAX_UPLOAD), JSON at 1 MB
   (a few routes that take a file more, see X_BODY_LIMITS);
 - an upload's body is received before the load lock is taken, so a slow or stalled sender holds its own connection
-  and nothing else; a body with no byte for BODY_IDLE_S seconds (120, SWARM_TRACER_UPLOAD_IDLE; 0 waits for ever)
-  is given up with a 400;
+  and nothing else; a request body with no byte for BODY_IDLE_S seconds (120, SWARM_TRACER_UPLOAD_IDLE, read as a
+  whole number from 0 to 86,400; 0 or less waits for ever) is given up: an upload or a staged file with a 400, a JSON
+  body with a 400, and a body declared larger than the route's limit with the 413 that names the limit. The limit is
+  on silence, not on the whole body: a sender that keeps sending a byte now and then is not given up;
+- at most MAX_RECEIVING bodies (4, SWARM_TRACER_MAX_RECEIVING, 1 to 64) of /api/upload and /api/stage are received
+  at once; one more is read and dropped, never stored, and answered with a 409, so the bodies still arriving take at
+  most that many times the upload limit on disk. Folder batches already staged are not counted by it;
 - bad input is a 4xx with a message, never a traceback; the request log has no query strings and
   the AI key is never logged;
 - every response says X-Content-Type-Options: nosniff; the app's pages get a Content-Security-Policy. The AI endpoint forwards the brief, selected event traces and the chat to the
 provider the user configures; the API key is used for that one request and not stored.
 """
 import atexit
+import contextlib
 import json
 import mimetypes
 import os
@@ -40,6 +46,7 @@ import stat
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -51,11 +58,18 @@ PKG_DIR = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = os.path.join(PKG_DIR, "app")
 
 
-def _env_int(name, default):
+def _env_int(name, default, lo=None, hi=None):
+    """A whole number from the environment. Unset, empty or not a number: the default. With lo and hi, a value
+    outside them is read as the nearest one inside (a huge idle limit made every upload fail with an overflow)."""
     try:
-        return int(os.environ.get(name) or default)
+        n = int(os.environ.get(name) or default)
     except ValueError:
-        return default
+        n = default
+    if lo is not None:
+        n = max(lo, n)
+    if hi is not None:
+        n = min(hi, n)
+    return n
 
 
 MAX_UPLOAD = _env_int("SWARM_TRACER_MAX_UPLOAD", 2 * 1024 ** 3)   # 2 GB per upload (and per staged folder)
@@ -82,7 +96,40 @@ STATE = {"session": Session(), "busy": False, "error": None, "lock": threading.L
 RECEIVING = set()
 STATE["receiving"] = RECEIVING
 _RECEIVING_GUARD = threading.Lock()   # held to make an upload folder and note it, and to sweep the others: never across a read
-BODY_IDLE_S = _env_int("SWARM_TRACER_UPLOAD_IDLE", 120)   # seconds without a byte before a request body is given up; 0: wait for ever
+# seconds without a byte before a request body is given up. 0 (or less, read as 0): wait for ever. More than a day is read as a day
+BODY_IDLE_S = _env_int("SWARM_TRACER_UPLOAD_IDLE", 120, 0, 86400)
+# Bodies of /api/upload and /api/stage that may be arriving at once. One more is refused (409) before a byte of it is
+# stored, so the bodies still arriving take at most MAX_RECEIVING x MAX_UPLOAD on disk. STAGING holds one token for each
+# /api/stage body on its way (they are not in RECEIVING: live mode waits for uploads only, as before).
+MAX_RECEIVING = _env_int("SWARM_TRACER_MAX_RECEIVING", 4, 1, 64)
+STAGING = set()
+TOO_MANY = ("{n} uploads are still arriving, and this server receives at most {cap} at once (SWARM_TRACER_MAX_RECEIVING). "
+            "Nothing of this one was stored. Send it again when one of them has ended; an upload that has stalled is given up "
+            "after its idle limit (SWARM_TRACER_UPLOAD_IDLE).")
+# Every dataset the server loads gets the next number (run_load). The app tells "another dataset was loaded" by it, not
+# by the file's name: two files of one name are two loads. Live mode's re-reads of the trace it watches keep their number
+# (live._load_once), so a trace that grows is still the same dataset to the page. The count starts at the server's start
+# time in milliseconds, not at 1: a page left open while the server is restarted with another file of the same name
+# then sees another number too.
+_LOADS = {"n": int(time.time() * 1000)}
+_LOADS_GUARD = threading.Lock()
+
+
+def load_id(sess, new=False):
+    """The load number of a session, giving it the next one when it has none (or when new is true)."""
+    with _LOADS_GUARD:
+        if new or getattr(sess, "load_id", None) is None:
+            _LOADS["n"] += 1
+            sess.load_id = _LOADS["n"]
+        return sess.load_id
+
+
+def loaded_reply(sess):
+    """What /api/state, /api/upload and /api/analyze answer for a loaded dataset: its summary, with the load number
+    added as summary.load_id (the summary itself, which the analyze command also writes to a file, does not hold it)."""
+    return {"loaded": True, "summary": dict(sess.summary(), load_id=load_id(sess))}
+
+
 UPLOAD_MARKER = ".swarm-tracer-uploads"   # a folder is this tool's only if it carries this file (and is ours)
 UPLOAD_PREFIX = "swarmtracer-"
 STALE_UPLOAD_S = 24 * 3600
@@ -329,6 +376,7 @@ def route_lock(name):
 def run_load(path, pack, mapping, name):
     sess = Session()
     sess.load(path, pack, mapping, name)
+    load_id(sess, new=True)             # also over a number that came back with a session from the disk cache
     STATE["session"] = sess
     # the program index behind "the same program elsewhere" takes seconds on a large trace: build it
     # now in the background, so the first record the investigator opens does not wait for it
@@ -371,39 +419,73 @@ class Handler(BaseHTTPRequestHandler):
             raise TooLarge(f"the request body is {n:,} bytes; the limit here is {limit:,} bytes")
         return n
 
-    def _drain(self, n, cap=8 * 1024 ** 3):
-        n = min(n, cap)
-        while n > 0:
-            chunk = self.rfile.read(min(n, 1 << 20))
-            if not chunk:
-                break
-            n -= len(chunk)
-
-    def read_body(self, limit=None):
-        return self.rfile.read(self._length(MAX_JSON if limit is None else limit))
-
-    def save_body(self, path, limit=None):
-        """Stream the body to a file (an upload need not fit in memory). Returns the bytes written."""
-        n = left = self._length(MAX_UPLOAD if limit is None else limit)
+    @contextlib.contextmanager
+    def _idle_limit(self):
+        """While a request body is read, the connection gives up after BODY_IDLE_S seconds without a byte. Every
+        read of a body goes through this: the upload and the staged file (save_body), a JSON body (read_body) and
+        the body thrown away because it was declared too large (_drain). The reader then raises TimeoutError or
+        socket.timeout: two names, one class only from Python 3.10 on."""
         was = self.connection.gettimeout()
         if BODY_IDLE_S > 0:
             self.connection.settimeout(BODY_IDLE_S)
         try:
-            with open(path, "wb") as f:
+            yield
+        finally:
+            try:
+                self.connection.settimeout(was)
+            except OSError:
+                pass
+
+    def _too_many(self, arriving):
+        """The 409 for a body that came while MAX_RECEIVING others were arriving. Its body is read and dropped first
+        and never stored: answered before its body was read, a sender of 50 MB saw a broken connection and not the
+        sentence. A sender that falls silent is given up after the idle limit, and gets the 409 then."""
+        self.close_connection = True
+        try:
+            n = max(0, int(self.headers.get("Content-Length") or 0))
+        except ValueError:
+            n = 0
+        self._drain(n)
+        self.send_json({"error": TOO_MANY.format(n=arriving, cap=MAX_RECEIVING)}, 409)
+
+    def _drain(self, n, cap=8 * 1024 ** 3):
+        """Read and drop a body that will not be used. A sender that falls silent is given up after the idle limit
+        (it used to be waited for without end, holding its thread and, for an upload, its folder): the caller
+        then answers as it would have, and the connection is closed."""
+        n = min(n, cap)
+        try:
+            with self._idle_limit():
+                while n > 0:
+                    chunk = self.rfile.read(min(n, 1 << 20))
+                    if not chunk:
+                        break
+                    n -= len(chunk)
+        except (TimeoutError, socket.timeout):
+            self.close_connection = True     # a reader that timed out cannot be read again
+
+    def read_body(self, limit=None):
+        n = self._length(MAX_JSON if limit is None else limit)
+        try:
+            with self._idle_limit():
+                return self.rfile.read(n)
+        except (TimeoutError, socket.timeout):
+            self.close_connection = True
+            raise ValueError(f"the request body stalled: no data arrived for {BODY_IDLE_S} s, so it was given up") from None
+
+    def save_body(self, path, limit=None):
+        """Stream the body to a file (an upload need not fit in memory). Returns the bytes written."""
+        n = left = self._length(MAX_UPLOAD if limit is None else limit)
+        try:
+            with self._idle_limit(), open(path, "wb") as f:
                 while left > 0:
                     chunk = self.rfile.read(min(left, 1 << 20))
                     if not chunk:
                         break
                     f.write(chunk)
                     left -= len(chunk)
-        except (TimeoutError, socket.timeout):   # two names: socket.timeout is TimeoutError only from Python 3.10 on
+        except (TimeoutError, socket.timeout):
             self.close_connection = True     # a reader that timed out cannot be read again
             raise ValueError(f"the upload stalled: no data arrived for {BODY_IDLE_S} s, so it was given up") from None
-        finally:
-            try:
-                self.connection.settimeout(was)
-            except OSError:
-                pass
         if left:
             raise ValueError("the upload ended early")
         return n
@@ -446,7 +528,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"loaded": False, "busy": True})
                 if not s.loaded:
                     return self.send_json({"loaded": False, "error": STATE["error"]})
-                return self.send_json({"loaded": True, "summary": s.summary()})
+                return self.send_json(loaded_reply(s))
             if u.path == "/api/events":
                 s = self.need_session()
                 return self.send_json(s.search(q.get("q", ""), q.get("kind", ""), q.get("actor", ""), q.get("intent", ""),
@@ -605,9 +687,13 @@ class Handler(BaseHTTPRequestHandler):
             name = re.split(r"[\\/]", q.get("filename") or "upload.csv")[-1] or "upload.csv"
             ext = os.path.splitext(name)[1].lower()
             with _RECEIVING_GUARD:       # made and noted in one step: a load that ends meanwhile must not sweep it away
-                d = tempfile.mkdtemp(prefix="up-", dir=UPLOAD_DIR)
-                receiving = os.path.realpath(d)
-                RECEIVING.add(receiving)
+                arriving = len(RECEIVING) + len(STAGING)
+                if arriving < MAX_RECEIVING:
+                    d = tempfile.mkdtemp(prefix="up-", dir=UPLOAD_DIR)
+                    receiving = os.path.realpath(d)
+                    RECEIVING.add(receiving)
+            if d is None:                # too many bodies are arriving: refused before a folder is made or a byte is stored
+                return self._too_many(arriving)
             # keep the file's own name, so the overview's read report names the file that was uploaded
             path = os.path.join(d, safe_filename(os.path.splitext(name)[0]) + (ext if ext in TRACE_EXTS else ".csv"))
             # the body is received BEFORE the load lock is taken: a slow or stalled sender holds its own
@@ -626,7 +712,7 @@ class Handler(BaseHTTPRequestHandler):
                 RECEIVING.discard(receiving)
                 _replace_upload_dir(d)
                 d = None
-                out, code = {"loaded": True, "summary": STATE["session"].summary()}, 200
+                out, code = loaded_reply(STATE["session"]), 200
         except (BrokenPipeError, ConnectionResetError):
             raise                        # the sender went away mid-body: do_POST ends the request, the folder goes below
         except Exception as e:
@@ -654,16 +740,24 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("missing batch id")
         raw = re.split(r"[\\/]", q.get("filename") or "")[-1]
         name = safe_filename(raw, "file")
-        d = os.path.join(UPLOAD_DIR, "batch-" + batch)
-        os.makedirs(d, exist_ok=True)
-        files = os.listdir(d)
-        used = sum(os.path.getsize(os.path.join(d, f)) for f in files)
-        if len(files) >= MAX_BATCH_FILES and name not in files:
-            self._drain(self._length(MAX_UPLOAD))
-            raise TooLarge(f"a folder upload may hold at most {MAX_BATCH_FILES:,} files")
-        # always read the whole body before answering: replying first resets the browser's connection
-        tmp = os.path.join(d, ".part-" + name)
+        token = object()
+        with _RECEIVING_GUARD:          # the same count as /api/upload: bodies that are arriving, whichever route takes them
+            arriving = len(RECEIVING) + len(STAGING)
+            if arriving < MAX_RECEIVING:
+                STAGING.add(token)
+        if token not in STAGING:        # refused before the batch folder is made or a byte is stored
+            return self._too_many(arriving)
+        tmp = None
         try:
+            d = os.path.join(UPLOAD_DIR, "batch-" + batch)
+            os.makedirs(d, exist_ok=True)
+            files = os.listdir(d)
+            used = sum(os.path.getsize(os.path.join(d, f)) for f in files)
+            if len(files) >= MAX_BATCH_FILES and name not in files:
+                self._drain(self._length(MAX_UPLOAD))
+                raise TooLarge(f"a folder upload may hold at most {MAX_BATCH_FILES:,} files")
+            # always read the whole body before answering: replying first resets the browser's connection
+            tmp = os.path.join(d, ".part-" + name)
             n = self.save_body(tmp, max(0, MAX_UPLOAD - used))
             if os.path.splitext(raw)[1].lower() not in TRACE_EXTS or raw.startswith(".") or not raw:
                 out = {"skipped": raw, "reason": "not a trace file (.jsonl, .json, .csv, .tsv, .txt, .log)"}
@@ -671,7 +765,8 @@ class Handler(BaseHTTPRequestHandler):
                 os.replace(tmp, os.path.join(d, name))
                 out = {"staged": name, "bytes": n}
         finally:
-            if os.path.exists(tmp):
+            STAGING.discard(token)
+            if tmp and os.path.exists(tmp):
                 os.remove(tmp)
         self.send_json(out)             # after the clean-up, so the folder is final when the app hears back
 
@@ -689,7 +784,7 @@ class Handler(BaseHTTPRequestHandler):
             n = len(os.listdir(d))
             run_load(d, check_pack(q.get("pack")), self._mapping(q), (q.get("name") or f"{n} files")[:200])
             _replace_upload_dir(d)       # a failed analysis keeps the batch, so it can be tried again
-            out, code = {"loaded": True, "summary": STATE["session"].summary()}, 200
+            out, code = loaded_reply(STATE["session"]), 200
         except Exception as e:
             out, code = self._load_error(e)
         except SystemExit as e:

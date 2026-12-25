@@ -22,9 +22,9 @@ The app talks to its own server on `127.0.0.1` only. Requests must come from the
 |---|---|---|
 | `GET /api/routes` | `q` only routes whose method, path, group or description contains this text | This list: every route, what it gives and the query parameters it reads. Needs no dataset. |
 | `GET /api/packs` |  | Every pack file in the packs folder (file, name, description) with auto first, and the AI defaults. |
-| `GET /api/state` |  | The loaded dataset's summary, or {"loaded": false} (with busy: true while an analysis runs). Reply fields: `summary.pack_description` the loaded pack's own description, or null; `summary.pack_actor_note` the pack's caveat on what an actor is, or null; `summary.coverage` the report of /api/x/coverage without the record lists (a heuristic); counted when the summary is first asked for, not inside the load; `summary.order_clock` true when the trace was read with the order-only clock: its times are positions in the file. |
-| `POST /api/upload` | `filename` the file's name (its extension picks the reader); `pack` a pack file name, or auto; `map` JSON object {role: column}; body: `the raw file` | Analyze one trace file and return the summary. Replaces the dataset now loaded. The body is received before the analysis lock is taken; a body with no byte for the idle limit (120 s unless SWARM_TRACER_UPLOAD_IDLE says otherwise) is given up with a 400, and a 409 says an analysis is already running. |
-| `POST /api/stage` | `batch` an id you choose for the folder (letters and digits); `filename` the file's name; body: `the raw file` | Receive one file of a folder upload (the same idle limit as /api/upload). Follow with /api/analyze. |
+| `GET /api/state` |  | The loaded dataset's summary, or {"loaded": false} (with busy: true while an analysis runs). summary.load_id tells one load from the next, also when both files have the same name. Reply fields: `summary.pack_description` the loaded pack's own description, or null; `summary.pack_actor_note` the pack's caveat on what an actor is, or null; `summary.coverage` the report of /api/x/coverage without the record lists (a heuristic); counted when the summary is first asked for, not inside the load; `summary.order_clock` true when the trace was read with the order-only clock: its times are positions in the file; `summary.load_id` a number that is new for every load on this server (an upload, a staged folder, a load by path, live mode's first analysis) and kept by live mode's re-reads; the same on /api/upload and /api/analyze. Not in the summary the analyze command writes. |
+| `POST /api/upload` | `filename` the file's name (its extension picks the reader); `pack` a pack file name, or auto; `map` JSON object {role: column}; body: `the raw file` | Analyze one trace file and return the summary. Replaces the dataset now loaded. The body is received before the analysis lock is taken; a body with no byte for the idle limit (120 s unless SWARM_TRACER_UPLOAD_IDLE says otherwise, 0 to 86,400; 0 or less is no limit) is given up with a 400, or with the 413 when it was declared larger than the upload limit. A 409 says an analysis is already running, or that as many bodies are arriving as the server takes at once (4 unless SWARM_TRACER_MAX_RECEIVING says otherwise, 1 to 64; uploads and staged files counted together); the body is then read and dropped, and nothing is stored. |
+| `POST /api/stage` | `batch` an id you choose for the folder (letters and digits); `filename` the file's name; body: `the raw file` | Receive one file of a folder upload (the same idle limit and the same cap on bodies arriving at once as /api/upload, with the same 400, 413 and 409). Follow with /api/analyze. |
 | `POST /api/analyze` | `batch` the id used with /api/stage; `pack` a pack file name, or auto; `map` JSON object {role: column}; `name` a name to show for the dataset | Analyze the files staged under one batch id as one dataset. |
 
 ## Records, actors and places
@@ -53,7 +53,7 @@ The app talks to its own server on `127.0.0.1` only. Requests must come from the
 |---|---|---|
 | `GET /api/x/formats` |  | The trace formats the reader detects. |
 | `POST /api/x/pack_suggest` | `filename` the sample's name; body: `the raw sample file (200 MB at most)` | Propose a pack from a sample of a trace. |
-| `POST /api/x/pack_save` | `overwrite` 1, true or yes: replace a pack of the same name that you saved; body: `the pack as JSON` | Save a pack into the packs folder. Refused with a 400: the file name generic, chat, code_traces, code_traces_wide or wiki_swarm (shipped packs; also with overwrite), an existing name without overwrite, and a pack that states no rule. |
+| `POST /api/x/pack_save` | `overwrite` 1, true or yes: replace a pack of the same name that you saved; body: `the pack as JSON` | Save a pack into the packs folder. Refused with a 400: the file name of any shipped pack (chat, code_traces, code_traces_wide, generic, peer_review, wiki_swarm; also with overwrite), an existing name without overwrite, a pack that states no rule (blank entries such as an empty handle or an empty place object are not rules), and a place rule that cannot be compiled. |
 
 ## Agents: identity, roles, attribution
 
@@ -93,7 +93,7 @@ The app talks to its own server on `127.0.0.1` only. Requests must come from the
 | `GET /api/x/fx_c2` |  | Writes and reads on command files, boards and any place with two or more readers, and what the readers did in the hour after. |
 | `GET /api/x/fx_c2_place` | `ch` place name | One such place: every write, who picked it up, and what they did next. |
 | `GET /api/x/fx_drops` | `limit` rows to return (default 2,000) | Dead-drop ledger: places written by one actor, who picked them up and after how long. |
-| `GET /api/x/fx_drops_csv` |  | The dead-drop ledger as CSV text. |
+| `GET /api/x/fx_drops_csv` |  | The dead-drop ledger as CSV text. With the order-only clock every line ends with a time_source column that says order_clock. Reply fields: `order_clock` only with the order-only clock: true, with note; the times in the CSV are then positions in the file and every line says so in time_source. |
 | `GET /api/x/fx_search` | `q` text; `kind` record kind; `intent` intent label; `actor` actor name; `hour` one hour (YYYY-MM-DD HH) or a range (lo..hi); `offset` rows to skip (default 0); `limit` rows to return (default 100, at most 1,000) | Boolean and regular-expression search over record text, with filters. |
 | `GET /api/x/fx_like` | `id` record id; `top` how many (default 10, at most 50) | Records like this one: same program, same start of code, same places, same tokens. |
 
@@ -155,7 +155,7 @@ The app talks to its own server on `127.0.0.1` only. Requests must come from the
 | `GET /api/x/case` |  | The case file of this dataset: pinned items and notes. |
 | `POST /api/x/case` | body: `the case object, or {"case": {...}}` | Save the case file. |
 | `GET /api/x/case_export` | `format` html (default) or json; `base` address of the app, for links in the dossier | The case file as a printable dossier. Reply fields: `dossier.data_notes` only with format=json and when the trace has reading notes: those notes; `dossier.order_clock` only with format=json and the order-only clock: true. |
-| `GET /api/x/time_range` | `id` record id | The likely time range of a record that has no time field. |
+| `GET /api/x/time_range` | `id` record id | The likely time range of a record that has no time field. With the order-only clock: source order_clock, and text gives the record's position in the file and says it is not a real time. |
 | `POST /api/x/label` | body: `{"id": record id (write>read for a message), "tag": text, "label": text, "preview": text}` | Record your judgement of one reading. |
 | `GET /api/x/labels` | `id` record id | Your labels on one record. |
 | `GET /api/x/precision` |  | Precision of each pattern from your labels, with its Wilson range. |

@@ -20,7 +20,7 @@
     </div>
     <div class="evsaved small" id="evsaved"></div>
     <div class="evtop">
-      ${card("When", '<div id="evhist"></div>', { sub: `Matching records per hour, stacked by what they do (UTC; most times are ${term("dated", "estimated")}). Hover an hour for its breakdown; click it to keep only that hour, or drag across hours to keep a range.` })}
+      ${card("When", '<div id="evhist"></div>', { sub: `Matching records per hour, stacked by what they do (${orderClock() ? timesWord() : `UTC; most times are ${term("dated", "estimated")}`}). Hover an hour for its breakdown; click it to keep only that hour, or drag across hours to keep a range.` })}
       ${card("What they are", '<div id="evfacets"></div>', { sub: "Click a part to filter." })}
     </div>
     <div id="evlist" class="muted">Loading…</div>`;
@@ -77,8 +77,11 @@
         if (off + 500 >= r.total) break;
       }
       const q = (v) => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };   // a leading quote keeps a spreadsheet from running record text as a formula (the server's CSV exports do the same)
-      const head = ["id", "time_utc", "actor", "actor_kind", "kind", "intent", "tags", "messages_in", "messages_out", "places_touched", "preview"];
-      const lines = [head.join(",")].concat(rows.map((x) => [x.id, x.time, x.actor, x.actor_kind, x.kind, x.intent, (x.tags || []).join(" "), x.in, x.out, x.ops, x.preview].map(q).join(",")));
+      // the order-only clock: the column holds each record's position in the file written as a clock time, so it is not
+      // headed time_utc, and a last column says order_clock on every line (as records.csv and deliveries.csv do)
+      const clocked = orderClock();
+      const head = ["id", clocked ? "position_in_file_not_a_time" : "time_utc", "actor", "actor_kind", "kind", "intent", "tags", "messages_in", "messages_out", "places_touched", "preview"].concat(clocked ? ["time_source"] : []);
+      const lines = [head.join(",")].concat(rows.map((x) => [x.id, x.time, x.actor, x.actor_kind, x.kind, x.intent, (x.tags || []).join(" "), x.in, x.out, x.ops, x.preview].concat(clocked ? ["order_clock"] : []).map(q).join(",")));
       const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob); a.download = `events-${(S.summary?.name || "trace").replace(/[^\w.-]+/g, "_")}.csv`;
@@ -148,7 +151,7 @@
       const rows = r.rows;
       host.className = "";
       host.innerHTML = rows.length ? `<div class="evrows">${rows.map((x, i) => `<div class="evrow" data-i="${i}">
-          <div class="c1"><span class="tm" title="${esc(x.time ? x.time + " UTC" : "no time")}">${esc(x.time ? when(toTime(x.time)) : "no time")}</span>${ent.rec(x.id)}<span class="badge">${esc(x.kind)}</span></div>
+          <div class="c1"><span class="tm" title="${esc(x.time ? x.time + " " + utcWord() : "no time")}">${esc(x.time ? when(toTime(x.time)) : "no time")}</span>${ent.rec(x.id)}<span class="badge">${esc(x.kind)}</span></div>
           <div class="c2">${unitChip(x.actor)} ${ent.intent(x.intent)} ${x.tags.slice(0, 3).map((t) => `<span class="chip" title="${esc(tagName(t))}">${esc(human(t))}</span>`).join("")}${x.tags.length > 3 ? `<span class="muted small">+${x.tags.length - 3}</span>` : ""}
             <span class="io">${x.in ? `<span class="in" title="messages in: read what another actor wrote">↘ ${x.in}</span>` : ""}${x.out ? `<span class="out" title="messages out: another actor read what this wrote">↗ ${x.out}</span>` : ""}${x.ops ? `<span class="ops" title="places touched">◧ ${x.ops}</span>` : ""}</span></div>
           <div class="c3 mono">${esc(x.preview.slice(0, 160))}</div></div>`).join("")}</div>` : '<p class="muted">No event matches these filters.</p>';
@@ -209,7 +212,7 @@
       });
       if (on) svg += `<rect x="${(x - 0.5).toFixed(1)}" y="${yT}" width="${(bw + 1).toFixed(2)}" height="${yB - yT}" fill="${ACCENT}" fill-opacity=".07" pointer-events="none"/>`;
       const parts = keys.filter((key) => c[key]).map((key) => `${sliceName(key)}: ${fmt(c[key])}`).join("\n");
-      svg += `<rect class="hhit" data-h="${esc(k)}" x="${x.toFixed(1)}" y="${yT}" width="${Math.max(bw, 2).toFixed(2)}" height="${yB - yT}" fill="transparent"><title>${esc(when(t))}–${esc(clock(t + HOUR))} UTC: ${fmt(v)} records\n${esc(parts)}\nClick to keep only this hour; drag to keep a range.</title></rect>`;
+      svg += `<rect class="hhit" data-h="${esc(k)}" x="${x.toFixed(1)}" y="${yT}" width="${Math.max(bw, 2).toFixed(2)}" height="${yB - yT}" fill="transparent"><title>${esc(when(t))}–${esc(clock(t + HOUR))} ${utcWord()}: ${fmt(v)} records\n${esc(parts)}\nClick to keep only this hour; drag to keep a range.</title></rect>`;
     });
     svg += `<line x1="${x0}" x2="${x1}" y1="${yB}" y2="${yB}" stroke="${AXIS}"/>`;
     timeTicks(t0, t1, Math.max(3, Math.floor((x1 - x0) / 80))).forEach((k) => { svg += `<line x1="${X(k.t)}" x2="${X(k.t)}" y1="${yB}" y2="${yB + 4}" stroke="${AXIS}"/><text x="${X(k.t)}" y="${yB + 16}" text-anchor="middle" font-size="10" fill="${QUIET}">${esc(k.label)}</text>`; });
@@ -218,7 +221,7 @@
     const rest = keys.slice(14).reduce((a, k) => a + totals[k], 0);
     host.innerHTML = svg + "</svg>" +
       `<div class="legend evleg">${shown.map((k) => `<span${k.startsWith("kind:") ? "" : ` class="lk" data-li="${esc(k)}" title="Keep only: ${esc(intentName(k))}"`}><i style="background:${sliceColor(k, kindOrder)}"></i>${esc(sliceName(k))} <b>${fmt(totals[k])}</b></span>`).join("")}${rest ? `<span class="muted">+ ${fmt(rest)} more</span>` : ""}</div>` +
-      `<p class="small muted evhnote">Counts in the key are the matching records that have a time. Peak: ${esc(when(toTime(peak[0])))} UTC, ${fmt(peak[1])} records.${sel ? ` Showing ${sel.includes("..") ? `${esc(when(toTime(selA)))} to ${esc(when(toTime(selB) + HOUR))}` : `the hour from ${esc(when(toTime(selA)))}`}. <button type="button" class="link" id="evhclear">show every hour</button>` : ""}</p>`;
+      `<p class="small muted evhnote">Counts in the key are the matching records that ${orderClock() ? "were placed by file order" : "have a time"}. Peak: ${esc(when(toTime(peak[0])))} ${utcWord()}, ${fmt(peak[1])} records.${sel ? ` Showing ${sel.includes("..") ? `${esc(when(toTime(selA)))} to ${esc(when(toTime(selB) + HOUR))}` : `the hour from ${esc(when(toTime(selA)))}`}. <button type="button" class="link" id="evhclear">show every hour</button>` : ""}</p>`;
     host.querySelectorAll("[data-li]").forEach((el) => el.addEventListener("click", () => { S.ev.intent = el.dataset.li; $("fi").value = el.dataset.li; S.ev.offset = 0; loadEvents(); }));
     if ($("evhclear")) $("evhclear").addEventListener("click", () => { S.ev.hour = ""; S.ev.offset = 0; loadEvents(); });
     // click an hour to keep it; drag across hours to keep a range

@@ -353,7 +353,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
         const x = X(tOf(m.hour)) + bw / 2;
         const order = ["harm", "message", "burst", "intent", "place"];
         const k = order.find((o) => ks.some((q) => q.kind === o));
-        s += `<g class="fxbmark" data-actor-hour="${esc(m.hour)}" data-a="${esc(a.actor)}" style="cursor:pointer">${shape(k, x, y + rowH / 2, k === "place" ? 3.2 : 4.5)}<title>${esc(short(a.actor))} · ${esc(m.hour)}:00 UTC\n${esc(markText({ kinds: ks }))}\nClick to list the events</title></g>`;
+        s += `<g class="fxbmark" data-actor-hour="${esc(m.hour)}" data-a="${esc(a.actor)}" style="cursor:pointer">${shape(k, x, y + rowH / 2, k === "place" ? 3.2 : 4.5)}<title>${esc(short(a.actor))} · ${esc(m.hour)}:00 ${utcWord()}\n${esc(markText({ kinds: ks }))}\nClick to list the events</title></g>`;
       });
     });
     s += axis(t0, t1, X, H - 22, padL, W - padR);

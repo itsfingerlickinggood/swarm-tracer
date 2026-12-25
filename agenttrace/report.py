@@ -77,7 +77,9 @@ def render(res, pack_name, title, prec=None, rec=None, note=None, coverage_note=
                    esc(b.get("fit_error_hours_median", "")), esc(b.get("clamped_to_range_end", ""))] for b in blocks]
     src = tt.get("source", {})
     time_line = (f"{timed:,} of {n:,} records have a time ({', '.join(f'{k.replace(chr(95), chr(32))} {v:,}' for k, v in src.items())}). "
-                 + (f"Span {esc(tt['span'][0])} to {esc(tt['span'][1])} UTC." if tt.get("span") else ""))
+                 # with the banner's note (the order-only clock) the two ends are positions in the file: no "UTC" beside them
+                 + ((f"Span {esc(tt['span'][0])} to {esc(tt['span'][1])} (positions in the file, not times)." if note
+                     else f"Span {esc(tt['span'][0])} to {esc(tt['span'][1])} UTC.") if tt.get("span") else ""))
     id_line = (f"{it.get('with_one_role_90pct', 0)} of {it.get('tokens_used_5_plus', 0)} identity tokens used five or more times "
                f"keep one role in at least 90% of uses." if it.get("tokens_used_5_plus") else
                "No identity tokens repeat often enough to test stability.")

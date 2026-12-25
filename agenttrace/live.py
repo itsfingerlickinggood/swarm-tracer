@@ -790,6 +790,10 @@ def _load_once(state, rows=None, stop=None):
                 if _stale(stop):
                     return False
                 _diff(prev, f, sess, now, before)
+                # the same trace, grown: it keeps the load number the server gave its first analysis (server.load_id), so the
+                # page does not take it for another dataset and drop its filters. The first analysis, and the first one
+                # of a file that replaced the watched one, has none and gets the next
+                sess.load_id = getattr(prev_s, "load_id", None) if prev is not None else None
                 state["session"] = sess
                 state["error"] = None
                 LIVE["session"] = sess

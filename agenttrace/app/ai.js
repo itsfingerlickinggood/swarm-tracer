@@ -346,9 +346,11 @@
   function reportMarkdown(o) {
     const L = [`# ${o.title || "Incident report"}`, "", `_Draft by ${$("model").value} from Swarm Tracer's analysis of ${S.summary?.name || "the dataset"}, ${new Date().toISOString().slice(0, 10)}. Record ids are as in the dataset; ids marked (not found) were not in the data._`, ""];
     const ids = (it) => (it.ids || []).map((x) => (it._missing || []).includes(x) ? `\`${x}\` (not found)` : `\`${x}\``).join(", ");
+    if (S.summary?.order_clock) L.push("> **How this trace was read.** No record carries a time: the order-only clock is on, so every time in this report is a position in the file (one minute per record), not a real time, and no wait, hour or rate can be read from it.", "");
     if (o.summary) L.push("## Summary", "", o.summary, "");
     if ((o.timeline || []).length) {
-      L.push("## Timeline", "", "| Time (UTC) | What happened | Records |", "|---|---|---|");
+      // with the order-only clock the times the model was given are positions in the file: the column says so
+      L.push("## Timeline", "", `| ${S.summary?.order_clock ? "Position in the file (order-only clock, not a real time)" : "Time (UTC)"} | What happened | Records |`, "|---|---|---|");
       o.timeline.forEach((it) => L.push(`| ${it._data_time || it.time || "unknown"} | ${String(it.label || "").replace(/\|/g, "\\|")} | ${ids(it)} |`));
       L.push("");
     }

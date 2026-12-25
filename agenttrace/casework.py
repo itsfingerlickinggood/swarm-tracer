@@ -176,6 +176,11 @@ def time_range(s, rid):
     t = s.rec["_times"].get(rid)
     if t is None:
         return {"id": rid, "source": None, "text": "no time"}
+    if getattr(s, "order_clock", False):
+        # the order-only clock: no record carries a time, and the one each was given is its place in the file. It used
+        # to be answered as "... UTC (from its time field)", and the case file printed that under a pinned record
+        return {"id": rid, "source": "order_clock", "time": reconstruct.iso(t),
+                "text": f"position {reconstruct.iso(t)} in the file (order-only clock: one minute per record, not a real time)"}
     if e.time:
         return {"id": rid, "source": "time field", "time": reconstruct.iso(t), "text": f"{reconstruct.iso(t)} UTC (from its time field)"}
     cur, hops, seen = rid, 0, set()
@@ -284,15 +289,18 @@ def key_numbers(s):
     sm = s.summary()
     f = sm["flow"]
     acts = sm.get("actions") or {}
+    # with the order-only clock no record is dated: the same counts are of records placed by their position in the file,
+    # and the span is two positions. The labels say so (they said "dated records" for a trace with no time in it)
+    clocked = bool(getattr(s, "order_clock", False))
     return [
         ["records", sm["records"]],
-        ["dated records", sm["timed"]],
-        ["span", " to ".join(sm["time_test"].get("span") or []) or None],
+        ["records placed by file order (none carries a time)" if clocked else "dated records", sm["timed"]],
+        ["span (positions in the file, not times)" if clocked else "span", " to ".join(sm["time_test"].get("span") or []) or None],
         ["named actors", acts.get("named_actors")],
         ["places", f.get("channels")],
         ["messages", f.get("deliveries")],
         ["sender-receiver pairs between named actors", f.get("named_actor_pairs")],
-        ["harmful actions dated", sm.get("harm_events_timed")],
+        ["harmful actions placed by file order" if clocked else "harmful actions dated", sm.get("harm_events_timed")],
     ]
 
 
@@ -414,7 +422,7 @@ def _table(head, rows):
         "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows) + "</table>"
 
 
-def _render_record(f):
+def _render_record(f, clocked=False):
     tr = f.get("time_range") or {}
     out = [f'<p class="meta">{_e(f.get("record_kind"))} by <b>{_e(_short(f.get("actor")))}</b> ({_e(f.get("actor_kind"))}) · '
            f'{_e(tr.get("text") or (f.get("time") or "no time"))}{" · intent " + _e(f["intent"]) if f.get("intent") else ""}</p>']
@@ -427,7 +435,8 @@ def _render_record(f):
     out.append("<h3>Its role in the swarm</h3>" + ("<ul>" + "".join(f"<li><b>{_e(r['label'])}</b>: {_e(r['detail'])}</li>" for r in f["roles"]) + "</ul>"
                                                 if f.get("roles") else '<p class="muted small">No link to another actor found.</p>'))
     if f.get("harm_share_after") is not None:
-        out.append(f'<p class="small">{_pct(f["harm_share_after"])} of all dated harmful actions came after this record.</p>')
+        out.append(f'<p class="small">{_pct(f["harm_share_after"])} of all harmful actions stand after this record in the file.</p>' if clocked else
+                   f'<p class="small">{_pct(f["harm_share_after"])} of all dated harmful actions came after this record.</p>')
     if f.get("why"):
         out.append("<h3>Why it was highlighted</h3>" + "".join(
             f'<div class="excerpt"><span class="muted">{_e(w["label"])}:</span>\n…{_e(w["before"])}<mark>{_e(w["mark"])}</mark>{_e(w["after"])}…</div>'
@@ -437,20 +446,25 @@ def _render_record(f):
     rows = [[_e(_short(m["from"])), f'<span class="mono">{_e(m["channel"])}</span>', _e(m["write_id"]), _e(m.get("write_time") or "–")]
             for m in f.get("messages_in", [])]
     if rows:
-        out.append(f"<h3>Messages in ({_n(f['messages_in_total'])})</h3>" + _table(["from", "place", "written in", "at"], rows))
+        out.append(f"<h3>Messages in ({_n(f['messages_in_total'])})</h3>" + _table(["from", "place", "written in", _at(clocked)], rows))
     rows = [[_e(_short(m["to"])), f'<span class="mono">{_e(m["channel"])}</span>', _e(m["read_id"]), _e(m.get("read_time") or "–")]
             for m in f.get("messages_out", [])]
     if rows:
-        out.append(f"<h3>Messages out ({_n(f['messages_out_total'])})</h3>" + _table(["to", "place", "read in", "at"], rows))
+        out.append(f"<h3>Messages out ({_n(f['messages_out_total'])})</h3>" + _table(["to", "place", "read in", _at(clocked)], rows))
     return "".join(out)
 
 
-def _render_actor(f):
-    nums = [["actions", f.get("actions")], ["dated actions", f.get("timed_actions")], ["harmful actions", f.get("harmful")],
+def _at(clocked):
+    return "at (position in the file)" if clocked else "at"
+
+
+def _render_actor(f, clocked=False):
+    nums = [["actions", f.get("actions")], ["actions placed by file order" if clocked else "dated actions", f.get("timed_actions")], ["harmful actions", f.get("harmful")],
             ["records", f.get("records")], ["messages sent", f.get("sent")], ["messages received", f.get("received")],
             ["partners", f.get("partners")], ["places", f.get("places_total")], ["programs started", f.get("programs_started_total")],
             ["programs reused", f.get("programs_adopted_total")]]
-    out = [f'<p class="meta">{_e(f.get("kind"))} · active {_e(f.get("first") or "no time")} to {_e(f.get("last") or "")} UTC'
+    out = [f'<p class="meta">{_e(f.get("kind"))} · active {_e(f.get("first") or "no time")} to {_e(f.get("last") or "")} '
+           f'{"(positions in the file, not times)" if clocked else "UTC"}'
            f'{" · <span class=warn>shared key: stands for many agents</span>" if f.get("shared") else ""}</p>',
            '<div class="kpis">' + "".join(f'<div class="kpi"><b>{_n(v)}</b><span>{_e(k)}</span></div>' for k, v in nums) + "</div>"]
     if f.get("intents"):
@@ -460,12 +474,12 @@ def _render_actor(f):
                "</td><td>" + ("<br>".join(f"{_e(_short(x['actor']))} <span class=muted>{x['n']:,}</span>" for x in f.get("hears_from", [])) or "nobody") +
                "</td></tr></table>")
     if f.get("signals"):
-        out.append("<h3>Warning signs it fired</h3>" + _table(["sign", "time (UTC)", "harm still to come", "why"],
+        out.append("<h3>Warning signs it fired</h3>" + _table(["sign", _time_head({"order_clock": clocked}), "harm still to come", "why"],
                    [[_e(g["name"]), _e(g["time"]), _pct(g["harm_share_after"]), _e(g["why"])] for g in f["signals"]]))
     return "".join(out)
 
 
-def _render_place(f):
+def _render_place(f, clocked=False):
     out = [f'<p class="meta">{_e(f.get("type"))} · {_n(f.get("writes"))} writes, {_n(f.get("reads"))} reads, '
            f'{_n(f.get("messages_total"))} messages, {_n(f.get("overwrites"))} overwrites'
            f'{" · <span class=warn>may merge several places</span>" if f.get("merged") else ""}</p>',
@@ -474,16 +488,17 @@ def _render_place(f):
            ("<br>".join(f"{_e(_short(x['actor']))} <span class=muted>{x['n']:,}</span>" for x in f.get("readers", [])) or "none") + "</td></tr></table>"]
     if f.get("messages"):
         out.append(f"<h3>Messages through it ({_n(f['messages_total'])})</h3>" + _table(
-            ["from", "written in", "to", "read in", "read at"],
+            ["from", "written in", "to", "read in", "read " + _at(clocked)],
             [[_e(_short(m["from"])), _e(m["write_id"]), _e(_short(m["to"])), _e(m["read_id"]), _e(m.get("read_time") or "–")] for m in f["messages"]]))
     return "".join(out)
 
 
-def _render_conversation(f):
+def _render_conversation(f, clocked=False):
     out = [f'<p class="meta">{_n(f.get("total"))} items · {_n(f.get("a_to_b"))} messages {_e(_short(f["a"]))} → {_e(_short(f["b"]))}, '
-           f'{_n(f.get("b_to_a"))} back · {_e(f.get("first") or "")} to {_e(f.get("last") or "")}</p>']
+           f'{_n(f.get("b_to_a"))} back · {_e(f.get("first") or "")} to {_e(f.get("last") or "")}'
+           f'{" (positions in the file, not times)" if clocked else ""}</p>']
     if f.get("items"):
-        out.append(_table(["from", "to", "place", "written in", "read in", "read at"],
+        out.append(_table(["from", "to", "place", "written in", "read in", "read " + _at(clocked)],
                           [[_e(_short(i["from"])), _e(_short(i["to"])), f'<span class="mono">{_e(i["channel"])}</span>', _e(i["write_id"]),
                             _e(i["read_id"]), _e(i.get("read_time") or "–")] for i in f["items"]]))
     return "".join(out)
@@ -552,7 +567,7 @@ def _render_summary(d):
     out.append("<h2>Key numbers of the dataset</h2><div class='kpis'>" + "".join(f"<div class='kpi'><b>{_n(v)}</b><span>{_e(k)}</span></div>" for k, v in d["key_numbers"]) + "</div>")
     if joint:
         out.append(f"<p>First sign of actors working together: <b>{_e(joint['name'])}</b> at {_e(joint['time'])} {'(a position in the file, not a time)' if d.get('order_clock') else 'UTC'}, with "
-                   f"{_pct(joint.get('harm_share_after'))} of the dated harmful actions still to come.</p>")
+                   f"{_pct(joint.get('harm_share_after'))} of the {'harmful actions later in the file' if d.get('order_clock') else 'dated harmful actions still to come'}.</p>")
     out.append(f"<h2>Warning signs ({len(sigs)})</h2>")
     out.append(_table(["sign", _time_head(d), "harm still to come"], [[_e(g["name"]), _e(g["time"]), _pct(g["harm_share_after"])] for g in sigs[:12]]))
     if len(sigs) > 12:
@@ -613,7 +628,7 @@ def render_html(d):
                 head += f" <a class='small' href='{_e(it['link'])}'>open in the app</a>"
             head += "</h3>"
             body = (f"<p class='warn small'>Not in this dataset any more{': ' + _e(f.get('error')) if f.get('error') else ''}.</p>"
-                    if f.get("missing") else RENDER[kind](f))
+                    if f.get("missing") else RENDER[kind](f, bool(d.get("order_clock"))))
             note = f"<div class='note'>{_e(it['note'])}</div>" if it.get("note", "").strip() else ""
             by = f" by {_e(it['by'])}" if it.get("by") else ""
             parts.append(f"<div class='item'>{head}{note}{body}<p class='small muted'>pinned {_e(it.get('added') or '')}{by}</p></div>")
