@@ -27,7 +27,9 @@ from . import smoke
 
 VOLATILE = {"seconds", "seconds_attribute", "load_seconds", "file", "path", "generated", "cache", "seconds_total", "elapsed",
             "took", "ms", "time_ms", "timing", "timings", "computed_in", "duration_s", "records_per_s", "peak_mb", "now",
-            "mtime", "age_s", "since", "busy", "generated_at", "loaded_at", "date", "elapsed_s", "elapsed", "created", "updated"}
+            "mtime", "age_s", "since", "busy", "generated_at", "loaded_at", "date", "elapsed_s", "elapsed", "created", "updated",
+            # the load number the server gives each analysis (server.load_id) starts at the server's start time
+            "load_id"}
 
 
 def clean(x):

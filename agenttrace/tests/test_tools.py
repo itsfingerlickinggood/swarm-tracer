@@ -208,6 +208,14 @@ class RoutesPendingTests(unittest.TestCase):
         for data in ({"pending": False, "rows": []}, {"pending": "yes"}, [1], "text", {"pending_records": 3}):
             self.assertEqual(routes.settled("http://x", "/p", wait=5, pause=0, get=lambda b, p, timeout=0, d=data: (200, d, 0.0)), (200, data))
 
+    def test_the_load_number_is_not_part_of_a_route_hash(self):
+        """server.load_id counts from the server's start time, so two servers give one trace two numbers."""
+        from agenttrace.tools import routes
+        a = {"loaded": True, "summary": {"records": 3, "load_id": 1798233086536}}
+        b = {"loaded": True, "summary": {"records": 3, "load_id": 1798233087225}}
+        self.assertEqual(routes.digest(a), routes.digest(b))
+        self.assertNotEqual(routes.digest(a), routes.digest({"loaded": True, "summary": {"records": 4, "load_id": 1798233086536}}))
+
 
 if __name__ == "__main__":
     unittest.main()
