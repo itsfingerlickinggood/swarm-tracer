@@ -49,7 +49,7 @@ swarm-tracer demo                         # a simulated swarm with known answers
 swarm-tracer serve --input my-swarm.jsonl # then open http://127.0.0.1:8010
 ```
 
-Working from a script: the app's server answers JSON on 127.0.0.1. `swarm-tracer routes` lists every route with its parameters (a running server gives the same list at `/api/routes`); see [docs/api.md](docs/api.md). Lists come in pages: `/api/events` gives at most 500 rows a call, so page with `offset` until you hold `total` rows.
+Working from a script: the app's server answers JSON on 127.0.0.1. `swarm-tracer routes` lists every route with its parameters (a running server gives the same list at `/api/routes`); see [docs/api.md](docs/api.md). Lists come in pages: `/api/events` gives at most 500 rows a call, so page with `offset` until you hold `total` rows. Four optional settings are read from the environment besides the older ones: `SWARM_TRACER_RULES_PRESET=quiet` (the quiet rule set, when no rules are saved), `SWARM_TRACER_ONLINE_KEEP_VOTES=1` (the streaming monitor keeps taking a thread's token votes), `SWARM_TRACER_UPLOAD_IDLE` (seconds before a stalled upload is given up, default 120) and `SWARM_TRACER_MAX_RECEIVING` (uploads received at once, default 4); see [docs/cli.md](docs/cli.md).
 
 From a clone, `python3 -m agenttrace …` is the same command. Reproduce the report:
 
@@ -62,12 +62,12 @@ python3 -m agenttrace.tools.check                                      # tests, 
 
 ## What it does
 
-- **Any swarm.** JSONL, JSON, CSV/TSV, plain-text logs and folders, plus OpenTelemetry GenAI spans, LangSmith, Langfuse, AutoGen, CrewAI, OpenAI Agents SDK and MCP tool-call traces, detected from their shape. Logged agent-to-agent messages count directly; contact through shared places is inferred as a write then a later read (a delivery), which shows the content was available, not that it was used. A pack adapts the tool to a new kind of swarm, and the pack builder proposes one from a sample.
+- **Any swarm.** JSONL, JSON, CSV/TSV, plain-text logs and folders, plus OpenTelemetry GenAI spans, LangSmith, Langfuse, AutoGen, CrewAI, OpenAI Agents SDK and MCP tool-call traces, detected from their shape. Logged agent-to-agent messages count directly; contact through shared places is inferred as a write then a later read (a delivery), which shows the content was available, not that it was used. A pack adapts the tool to a new kind of swarm, and the pack builder proposes one from a sample. One pack is opt-in: `code_traces_wide.json` reads more forms of a board write and follows a credential held in a variable, and in exchange reads fewer reads as reads; `auto` never picks it and no published number was computed with it ([docs/packs.md](docs/packs.md#the-wide-pack-for-code-traces)). When a tenth or more of a trace's records are likely read wrongly or not at all, a mark in the top bar says so: a heuristic count that corrects no number.
 - **Start here:** a guided first investigation of any loaded trace, built from its own numbers.
-- **Who talked to whom:** the graph of every delivery, a time slider, the full matrix, and every conversation with its record ids.
-- **Spread:** programs and tokens that moved between agents.
-- **Early flag:** an hour-by-hour replay with the four main alarms, the signs of shared control as context, editable alert rules, and **live mode** that reads only the new lines of a growing trace.
-- **Agents:** a token is not an agent. Proposals that identities are one agent, with evidence and confidence, and roles.
+- **Who talked to whom:** the graph of every delivery, a time slider, the full matrix, and every conversation with its record ids. A delivery into a record that reads a place and writes it back is not counted; such deliveries are listed apart as possible, never counted (the What's missing tab, `possible_write_back.csv`).
+- **Spread:** programs that more than one agent ran, and tokens seen as data and then used. That is not always a hand-over: an agent's own credential held in a variable looks the same, and the view says which kind each sighting looks like (a heuristic).
+- **Early flag:** an hour-by-hour replay with the four main alarms, each with what it rests on and a note on how far to trust it, the signs of shared control as context, editable alert rules, and **live mode** that reads only the new lines of a growing trace and announces the main alarms in its feed. Two of the four alarms fired on honest work in every control world of the one staged run they were checked on, and the notes say so. A quiet rule set can be chosen in place of the default rules; it was fitted on that one staged run and is not a tested detector.
+- **Agents:** a token is not an agent. Proposals that identities are one agent, with evidence and confidence, and roles. Pairs of credentials used inside one thread are listed apart for you to accept or reject (a heuristic; nothing is joined by itself).
 - **Inspector:** any record explained, with the code that set each reading highlighted; estimated times with their likely range.
 - **Your decisions count:** accept or reject any message or warning sign where it is shown; the what-if recount follows.
 - **Case file:** pins, notes, and an exported dossier. Labels in the app give live precision for each pattern.
