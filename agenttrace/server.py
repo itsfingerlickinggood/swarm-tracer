@@ -7,6 +7,8 @@ Serves the app from agenttrace/app/ and a JSON API on 127.0.0.1 only:
     GET  /api/state                     summary of the loaded dataset (or {"loaded": false})
     POST /api/upload?filename=&pack=&map=   raw file body; analyzes it and returns the summary
     GET  /api/events?q=&kind=&actor=&intent=&tag=&channels=1&offset=&limit=
+                                        at most 500 rows a call (pairs 500, list 1,000), whatever limit says:
+                                        page with offset until the rows add up to "total"
     GET  /api/event?id=                 full trace of one record
     GET  /api/pairs?q=&all=1&offset=&limit=   every sender-receiver pair (named only unless all=1)
     GET  /api/conversation?a=&b=        all messages between two actors, both directions, with record ids
@@ -656,6 +658,11 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("selectedId must be a record id (text)")
         if body.get("selected") is not None and not isinstance(body["selected"], dict):
             raise ValueError("selected must be an object")
+        conv = body.get("conversation")
+        if conv is not None and not (isinstance(conv, dict) and all(conv.get(k) is None or isinstance(conv.get(k), str) for k in ("a", "b"))):
+            raise ValueError('conversation must be an object naming two actors: {"a": text, "b": text}')
+        if body.get("sessionId") is not None and not isinstance(body["sessionId"], str):
+            raise ValueError("sessionId must be text")
         try:
             return self._ai_chat(body, s, key)
         except (LookupError, ValueError):

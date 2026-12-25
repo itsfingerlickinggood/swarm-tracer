@@ -9,6 +9,7 @@ with the value it must give now.
     evaluate             crashed on a trace with no times, and on one with no dated harmful action
 """
 import contextlib
+import csv
 import datetime as dt
 import io
 import json
@@ -156,6 +157,39 @@ class OrderClockTests(TmpCase):
         with open(os.path.join(self.d, "o1", "flow.json"), encoding="utf-8") as f:
             flow = json.load(f)
         self.assertEqual((flow["deliveries"], flow["order_clock"]), (2, True))
+
+    def clocked_and_not(self, command, page):
+        """The page and the folder of one command, with the order-only clock on (an undated trace) and off (a dated one)."""
+        dated = [dict(r, time=f"2026-07-03T1{i}:00:00Z") for i, r in enumerate(UNDATED)]
+        out = {}
+        for name, rows, flags in (("clock", UNDATED, ["--order-clock"]), ("dated", dated, [])):
+            p = write(self.d, name + ".jsonl", jsonl(rows))
+            try:
+                code, _, err = self.run_cli(command, p, "--pack", "generic.json", "--out", os.path.join(self.d, name), *flags)
+            finally:
+                os.environ.pop(model.ORDER_CLOCK_ENV, None)
+            self.assertEqual(code, 0, err)
+            with open(os.path.join(self.d, name, page), encoding="utf-8") as f:
+                out[name] = f.read()
+        return out["clock"], out["dated"]
+
+    def test_the_flow_page_and_its_csv_say_when_times_are_not_real(self):
+        # the page listed "2000-01-01 00:01" as the time of a read, and the csv a latency of 0.02 h, with no word that both are invented
+        clock, dated = self.clocked_and_not("flow", "index.html")
+        self.assertIn("Times on this page are not real.", clock)
+        self.assertIn("one record = 60 s, starting 2000-01-01", clock)
+        self.assertNotIn("not real", dated)
+        for name, want in (("clock", "order_clock"), ("dated", "trace")):
+            with open(os.path.join(self.d, name, "deliveries.csv"), encoding="utf-8", newline="") as f:
+                rows = list(csv.DictReader(f))
+            self.assertEqual([r["time_source"] for r in rows], [want, want])
+            self.assertEqual(sorted((r["from"], r["to"]) for r in rows), [("alice", "bob"), ("alice", "carol")])
+
+    def test_the_analyze_report_says_when_times_are_not_real(self):
+        clock, dated = self.clocked_and_not("analyze", "report.html")
+        self.assertIn("Times in this report are not real.", clock)
+        self.assertIn("one record = 60 s, starting 2000-01-01", clock)
+        self.assertNotIn("not real", dated)
 
 
 def reference_alarm_hour(counts, k=3.0, min_history=12):
@@ -380,6 +414,73 @@ class StrayTimeNoteTests(unittest.TestCase):
         self.assertIn("2 record(s)", note)
         self.assertIn("1970-01-01 00:00", note)
         self.assertIn("span 57 years", note)
+
+
+class PagedRouteTests(TmpCase):
+    """The events route gives at most 500 rows a call. A scoring script that asked for limit=200000 got the first 500 of
+    1,930 records and counted the rest as "not labelled by the tool": the cap is documented now, and pinned here."""
+
+    def test_events_are_capped_at_500_a_call_and_paging_reaches_every_record(self):
+        import threading
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        from agenttrace import server
+        rows = [{"id": f"r{i:04d}", "actor": f"a{i % 7}", "time": f"2026-07-03T{10 + i // 3600:02d}:{i // 60 % 60:02d}:{i % 60:02d}Z",
+                 "kind": "action", "text": "print('work')"} for i in range(1203)]
+        path = write(self.d, "many.jsonl", jsonl(rows))
+        keep = dict(server.STATE)
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{httpd.server_address[1]}"
+        try:
+            with open(path, "rb") as f:
+                req = urllib.request.Request(base + "/api/upload?filename=many.jsonl&pack=generic.json", data=f.read(), method="POST")
+            with urllib.request.urlopen(req) as r:
+                self.assertEqual(json.loads(r.read())["summary"]["records"], 1203)
+
+            def get(q):
+                with urllib.request.urlopen(base + "/api/events?" + q) as r:
+                    return json.loads(r.read())
+            big = get("limit=200000")
+            self.assertEqual((big["total"], len(big["rows"]), big["offset"]), (1203, 500, 0))
+            seen = []
+            while len(seen) < big["total"]:
+                page = get(f"limit=500&offset={len(seen)}")
+                self.assertTrue(page["rows"])
+                seen += [r["id"] for r in page["rows"]]
+            self.assertEqual((len(seen), len(set(seen))), (1203, 1203))
+            with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "docs", "api.md")) as f:
+                self.assertIn("At most 500 rows a call", f.read())
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            server.STATE.clear()
+            server.STATE.update(keep)
+
+
+class RulesFileTests(unittest.TestCase):
+    def test_the_rules_file_follows_the_home_folder(self):
+        from agenttrace import live
+        clean = {k: v for k, v in os.environ.items() if k not in ("SWARM_TRACER_HOME", "SWARM_TRACER_RULES")}
+        with mock.patch.dict(os.environ, clean, clear=True):
+            self.assertEqual(live.rules_path(), os.path.join(os.path.expanduser("~"), ".swarm-tracer", "rules.json"))
+        with mock.patch.dict(os.environ, dict(clean, SWARM_TRACER_HOME="/tmp/st-home"), clear=True):
+            self.assertEqual(live.rules_path(), "/tmp/st-home/rules.json")              # it stayed in ~/.swarm-tracer
+        with mock.patch.dict(os.environ, dict(clean, SWARM_TRACER_HOME="/tmp/st-home", SWARM_TRACER_RULES="/tmp/r.json"), clear=True):
+            self.assertEqual(live.rules_path(), "/tmp/r.json")
+
+
+class CaseFileTests(TmpCase):
+    def test_a_case_that_cannot_be_written_leaves_no_temporary_file(self):
+        from agenttrace import casework
+        path = os.path.join(self.d, "cases", "c1.json")
+        casework._write_json(path, {"notes": "first"})
+        with self.assertRaises(ValueError) as cm:
+            casework._write_json(path, {"notes": "half a pair: \ud800"})
+        self.assertIn("nothing was saved", str(cm.exception))
+        self.assertEqual(os.listdir(os.path.dirname(path)), ["c1.json"])           # it left c1.json.<pid>.tmp behind
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"notes": "first"})                      # and the saved case is as it was
 
 
 class OddValueTests(TmpCase):

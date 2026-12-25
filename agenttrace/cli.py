@@ -137,7 +137,8 @@ def cmd_analyze(a):
                         "|".join(res["_evidence"][e.id]), "|".join(res["_context"][e.id])])
 
     with open(os.path.join(a.out, "report.html"), "w", encoding="utf-8") as f:
-        f.write(report.render(res, pack.name, a.title or os.path.basename(a.input), prec, rec))
+        f.write(report.render(res, pack.name, a.title or os.path.basename(a.input), prec, rec,
+                              reconstruct.ORDER_CLOCK_NOTE if clocked else None))
     print(f"records {res['records']:,}; with evidence {res['records_with_evidence']:,}; "
           f"threads {res['threads']:,}; shared names {res['shared_names_total']:,}")
     print(f"timed {len(rec['_times']):,}; identities {rec['identities_total']:,}; "
@@ -177,12 +178,15 @@ def cmd_flow(a):
         json.dump({**{k: v for k, v in flow.items() if not k.startswith("_")}, "order_clock": clocked}, f, indent=2, ensure_ascii=False)
     with open(os.path.join(a.out, "deliveries.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["channel", "from", "from_kind", "to", "to_kind", "write_id", "read_id", "write_time", "read_time", "latency_h"])
+        # time_source: "order_clock" when the times are positions in the file (the order-only clock), else "trace"
+        w.writerow(["channel", "from", "from_kind", "to", "to_kind", "write_id", "read_id", "write_time", "read_time", "latency_h",
+                    "time_source"])
         for d in flow["_deliveries"]:
             w.writerow([d["channel"], d["from"], d["from_kind"], d["to"], d["to_kind"], d["write_id"], d["read_id"],
-                        reconstruct.iso(d["write_time"]), reconstruct.iso(d["read_time"]), d["latency_h"]])
+                        reconstruct.iso(d["write_time"]), reconstruct.iso(d["read_time"]), d["latency_h"],
+                        "order_clock" if clocked else "trace"])
     with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as f:
-        f.write(flow_page.render(flow, rec, a.title or os.path.basename(a.input)))
+        f.write(flow_page.render(flow, rec, a.title or os.path.basename(a.input), reconstruct.ORDER_CLOCK_NOTE if clocked else None))
     print(json.dumps({k: flow[k] for k in ("operations", "records_on_channels", "channels", "actors_on_channels",
                                          "deliveries", "deliveries_order_unknown", "deliveries_between_named_actors",
                                          "actor_pairs", "named_actor_pairs", "latency_hours", "content_families_moving")}, indent=2))

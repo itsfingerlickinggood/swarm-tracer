@@ -17,7 +17,7 @@ The app talks to its own server on `127.0.0.1` only. Requests must come from the
 
 | | |
 |---|---|
-| `GET /api/events?q=&kind=&actor=&intent=&tag=&hour=&channels=1&offset=&limit=` | records, with facets and an hourly histogram of the matches |
+| `GET /api/events?q=&kind=&actor=&intent=&tag=&hour=&channels=1&offset=&limit=` | records, with facets and an hourly histogram of the matches. At most 500 rows a call: a larger `limit` is cut to 500 without an error (`/api/pairs` 500, `/api/list` 1,000). The answer carries `total` and `offset`, so add the rows received to `offset` and ask again until you hold `total` rows |
 | `GET /api/event?id=` | one record traced and explained (`explain`), with the spans that set each reading (`why`) |
 | `GET /api/actor?a=` · `GET /api/place?ch=` | an actor's or a place's profile |
 | `GET /api/pairs` · `GET /api/conversation?a=&b=` | every sender-receiver pair; the whole conversation between two actors |
@@ -34,7 +34,7 @@ The app talks to its own server on `127.0.0.1` only. Requests must come from the
 |---|---|
 | `GET formats` · `POST pack_suggest?filename=` · `POST pack_save` | detected formats; propose a pack from a sample; save one |
 | `GET identity[?actor=]` · `GET roles` · `POST identity_decide` | merge proposals, groups and the agent estimate; roles; accept or reject a proposal |
-| `POST live_start {path, pack, interval_s}` · `GET live_status?cursor=` · `POST live_stop` | live mode |
+| `POST live_start {path, pack, interval_s}` · `GET live_status?since=<seq>` · `POST live_stop` | live mode |
 | `GET rules` · `POST rules` · `GET rules_eval` | alert rules |
 | `GET case` · `POST case` · `GET case_export?format=html\|json` | the case file |
 | `POST label` · `GET labels` · `GET precision` | labels from the Inspector, and live precision |

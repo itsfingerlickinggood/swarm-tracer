@@ -62,7 +62,8 @@ def network_svg(pairs, max_nodes=16):
     return "".join(out)
 
 
-def render(flow, rec, title):
+def render(flow, rec, title, note=None):
+    """note: a sentence shown in a banner above everything else (the order-only clock: the times below are not real)."""
     ct = flow["channel_types"]
     ak = flow["actors_on_channels"]
     lat = flow["latency_hours"]
@@ -101,10 +102,12 @@ h1{{font-size:22px;margin:0 0 4px}} h2{{font-size:18px;margin:34px 0 8px}}
 table{{width:100%;border-collapse:collapse;font-size:13.5px}} td,th{{text-align:left;padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top}} th{{color:#555}}
 .muted{{color:#666;font-size:13.5px}} code{{font-size:13px;background:#f3f5f7;padding:0 3px;border-radius:3px}}
 .box{{background:#eef4fb;border-left:4px solid #2f6fb3;padding:12px 16px;margin:14px 0}}
+.warn{{background:#fff6e0;border-left-color:#b97a00}}
 .kpi{{display:inline-block;margin:6px 24px 6px 0;font-size:13px;color:#555}} .kpi b{{display:block;font-size:20px;color:#222}}
 </style></head><body><main>
 <h1>{esc(title)}: who talked to whom</h1>
 <p class="muted">Built by <code>agenttrace flow</code>. A channel is a place agents write to and read from. A delivery is a read of a channel after a write by a different actor.</p>
+{f'<div class="box warn"><b>Times on this page are not real.</b> {esc(note)}</div>' if note else ''}
 <div>
 <span class="kpi"><b>{flow['records_on_channels']:,}</b>records that touch a channel</span>
 <span class="kpi"><b>{flow['channels']:,}</b>channels</span>

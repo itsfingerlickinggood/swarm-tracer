@@ -68,9 +68,15 @@ def _write_json(path, obj):
     with _LOCK:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         tmp = f"{path}.{os.getpid()}.tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(obj, f, indent=1, ensure_ascii=False)
-        os.replace(tmp, path)
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(obj, f, indent=1, ensure_ascii=False)
+            os.replace(tmp, path)
+        except UnicodeEncodeError:
+            raise ValueError("the text holds half of a character pair (a lone surrogate), which cannot be stored: nothing was saved") from None
+        finally:
+            if os.path.exists(tmp):          # a write that failed half-way left "<name>.<pid>.tmp" beside the case file
+                os.unlink(tmp)
 
 
 def empty_case(s):

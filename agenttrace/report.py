@@ -58,7 +58,8 @@ def hourly_chart(by_hour, intents):
     return "".join(out) + f"<div>{legend}</div>"
 
 
-def render(res, pack_name, title, prec=None, rec=None):
+def render(res, pack_name, title, prec=None, rec=None, note=None):
+    """note: a sentence shown in a banner above everything else (the order-only clock: the times below are not real)."""
     n = res["records"]
     g = res["gaps"]
     rec = rec or {}
@@ -115,8 +116,10 @@ td,th{{text-align:left;padding:5px 7px;border-bottom:1px solid #eee;vertical-ali
 .muted{{color:#666;font-size:13.5px}} .lg{{display:inline-block;margin:2px 12px 2px 0;font-size:12.5px}}
 .lg i{{display:inline-block;width:10px;height:10px;margin-right:5px}}
 .kpi{{display:inline-block;margin:6px 22px 6px 0;font-size:13px;color:#555}} .kpi b{{display:block;font-size:19px;color:#222}}
+.warn{{background:#fff6e0;border-left:4px solid #b97a00;padding:12px 16px;margin:14px 0}}
 </style></head><body><main>
 <h1>{esc(title)}</h1>
+{f'<div class="warn"><b>Times in this report are not real.</b> {esc(note)}</div>' if note else ''}
 <p class="muted">Pack: {esc(pack_name)}. Every number below is a measurement; tags are pattern matches.</p>
 <div>
 <span class="kpi"><b>{n:,}</b>records</span>

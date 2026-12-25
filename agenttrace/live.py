@@ -28,7 +28,7 @@ Alert rules
     GET  /api/x/rules            the saved rules (or the defaults)
     POST /api/x/rules            {rules: [...]} saves them; {reset: true} restores the defaults
     GET  /api/x/rules_eval       when each rule first fires on the loaded dataset
-Rules are stored as JSON at ~/.swarm-tracer/rules.json (SWARM_TRACER_RULES overrides the path).
+Rules are stored as JSON at ~/.swarm-tracer/rules.json (SWARM_TRACER_HOME moves the folder, SWARM_TRACER_RULES names the file).
 A rule is a name, a severity and conditions over the warning signs that insight.simulate finds;
 it fires at the moment all its conditions hold (or the first one, with match "any").
 """
@@ -74,7 +74,8 @@ DEFAULT_RULES = [
 
 
 def rules_path():
-    return os.environ.get("SWARM_TRACER_RULES") or os.path.join(os.path.expanduser("~"), ".swarm-tracer", "rules.json")
+    home = os.environ.get("SWARM_TRACER_HOME") or os.path.join(os.path.expanduser("~"), ".swarm-tracer")
+    return os.environ.get("SWARM_TRACER_RULES") or os.path.join(home, "rules.json")
 
 
 def _num(v, name, lo=0):

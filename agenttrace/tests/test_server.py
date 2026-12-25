@@ -295,3 +295,23 @@ class GoLikeProviderTests(unittest.TestCase):
                                           "messages": [{"role": "user", "content": "x"}]})
         self.assertNotEqual(code, 200)
         self.assertIn("rejected the API key", out["error"])
+
+    def test_a_field_of_the_wrong_type_is_refused_before_the_provider_is_called(self):
+        # {"conversation": 5} came back as 502 "'int' object has no attribute 'get'", as if the AI provider had failed
+        d = tempfile.mkdtemp()
+        with open(write_trace(d), "rb") as f:
+            data = f.read()
+        qs = "filename=trace.csv&pack=generic.json&map=" + urllib.parse.quote(json.dumps({"text": "body"}))
+        with urllib.request.urlopen(urllib.request.Request(f"{self.app_url}/api/upload?{qs}", data=data, method="POST")) as r:
+            self.assertTrue(json.loads(r.read())["loaded"])
+        ok = {"baseUrl": self.base, "apiKey": "oc_sk_good", "model": "deepseek-v4.1-flash", "messages": [{"role": "user", "content": "x"}]}
+        sent = len(self.seen)
+        for extra, words in (({"conversation": 5}, "conversation must be an object"), ({"conversation": ["a", "b"]}, "conversation must be an object"),
+                             ({"conversation": {"a": 5, "b": "agent-1"}}, "conversation must be an object"), ({"sessionId": [1]}, "sessionId must be text"),
+                             ({"sessionId": 7}, "sessionId must be text")):
+            code, out = self.post("/api/ai", dict(ok, **extra))
+            self.assertEqual(code, 400, extra)
+            self.assertIn(words, out["error"])
+        self.assertEqual(len(self.seen), sent)                 # nothing reached the provider
+        code, out = self.post("/api/ai", dict(ok, conversation={"a": "agent-0"}, sessionId="ses_ok"))      # half a pair is ignored, as before
+        self.assertEqual(code, 200)

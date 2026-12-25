@@ -15,6 +15,10 @@ the harness reads a key from nowhere else. Until someone runs it with a key, the
 agents. The offline run is in `reports/harness/fake-offline/`; its `summary.md` gives the numbers, and
 `reports/harness/summary.md` lists the runs saved and says what such runs can and cannot show.
 
+A separate staged replica of the July 2026 incident, played by 50 model subagents on 25 December 2026, is in
+`reports/harness/incident-replica/`. It did not go through this harness: it has its own helper script, which writes a truth row
+beside every trace record as this harness does, and its own scoring. Its findings are in [known-issues.md](known-issues.md).
+
 ## What runs
 
 - **Agents.** 3 to 6 per swarm. Each is a loop of model calls with a private task. On every turn the agent replies
