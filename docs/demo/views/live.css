@@ -52,3 +52,9 @@
 .lvtoasts{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;flex-direction:column;gap:8px;max-width:360px}
 .lvtoast{background:#fff;border:1px solid var(--line);border-left:4px solid var(--harm);border-radius:9px;box-shadow:0 12px 30px rgba(10,20,35,.25);padding:9px 12px;font-size:13px;cursor:pointer;animation:lvin .25s ease-out}
 @keyframes lvin{from{transform:translateY(12px);opacity:0}}
+/* main alarms in the feed (the green of the main-alarm tiles), and the notes on how far to trust an alarm or a rule */
+.lvev.lv-alarm{border-left-color:#0f766e;background:#f6fbfa} .lvev.lv-alarm .lvsev{background:#0f766e}
+.lvev.lv-alarm_revised,.lvev.lv-alert_revised{background:#fff}
+.lvdetail{margin-top:2px;overflow-wrap:anywhere}
+.lvtrust{color:var(--muted);font-size:12px;margin-top:3px}
+.lvquiet{margin:6px 0 0}

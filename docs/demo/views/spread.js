@@ -5,10 +5,15 @@
 (() => {
   let U = "actor";   // what is counted: "agent" (estimated agents) or "actor" (named actors, i.e. tokens)
   const ST = { sel: null, q: "", sort: "reach", matrixAll: false, tree: true, heard: null };
+  document.addEventListener("datasetchange", () => { ST.sel = null; ST.q = ""; ST.heard = null; });   // another trace: no selection or filter carried over
   let RUN = 0;
   const H = 3600e3;
   const tOf = (s) => toTime(s);
   const lastAfter = (x) => Math.max(0, ...x.adopters.map((a) => a.hours_after_source ?? 0));
+  // the lead of a token seen, then used: from lead_minutes (the gap between the two times). lead_hours is rounded to a
+  // tenth of an hour, so "20 minutes" read from it came out as 18 min; it is only the fallback for a row without the new key
+  const sameMinute = (x) => (x.lead_minutes != null ? x.lead_minutes < 1 : !x.lead_hours);
+  const leadWord = (x) => (x.lead_minutes == null ? hoursWord(x.lead_hours) : x.lead_minutes < 60 ? `${Math.round(x.lead_minutes)} min` : hoursWord(x.lead_minutes / 60));
   const firstAfter = (x) => Math.min(...x.adopters.map((a) => a.hours_after_source ?? Infinity));
 
   // an actor drawn as the unit counted: an estimated agent (a chip that opens its card) or a token
@@ -85,10 +90,10 @@
       { sub: `An adoption is a program reaching one more ${AG ? "estimated agent" : "named actor"}. Top: adoptions so far (line, left scale) and adoptions in each hour (bars, right scale). Below: how many different ${U}s had reused someone else's program by then.` }) : ""}
     ${progs.length ? card("Who ran which program", `<div class="small spmctl"><label><input type="checkbox" id="spAllProgs"${ST.matrixAll ? " checked" : ""}> all ${fmt(progs.length)} programs</label> <span class="muted">(otherwise the ${fmt(progs.filter((x) => x.actors >= 3).length)} run by 3 or more ${U}s)</span></div><div id="spMatrix" class="spmatrix"></div>`,
       { sub: `Rows are ${U}s, columns are programs, ordered so ${U}s that ran the same programs sit together. Dark square: the ${U} ran it first. Light square: it ran it later. Hover a square for the record. By default the grid shows the ${fmt(grid3.size)} ${AG ? "estimated agents" : "named actors"} in programs run by three or more ${U}s; of the ${fmt(actors.size)} ${AG ? "estimated agents" : "named actors"} on this page, ${fmt(adopterSet.size)} reused someone else's program and ${fmt(startOnly)} only started one.` }) : ""}
-    ${card("Tokens that moved", `<div id="spTokens"></div>
+    ${card("Tokens seen as data, then used", `<div id="spTokens"></div>
       <h4 style="margin-top:12px">One identity carrying another's token</h4><div id="spCarried"></div>
       <details class="spdet"><summary>Table of all ${fmt(stuRows.length)} tokens seen, then used</summary><div id="stuList"></div></details>`,
-      { sub: `${term("seen_used", "Seen, then used")}: a token appears inside a record as data (hollow dot) before any record uses it to authenticate (solid dot). The token moved, but the data does not show who passed it. ${term("carried", "Carried")}: one record authenticates as one identity and holds another's token, so the holder is known. The line is the lead time; "same minute" means seen and used within a minute.` })}`;
+      { sub: `${term("seen_used", "Seen, then used")}: a token appears inside a record as data (hollow dot) before any record uses it to authenticate (solid dot). Either the token moved (the data does not show who passed it), or the record is the owner's own code holding it in a variable the pack does not follow; the table's sighting column says which it looks like (a heuristic). ${term("carried", "Carried")}: one record authenticates as one identity and holds another's token, so the holder is known. The line is the lead time; "same minute" means seen and used within a minute.` })}`;
 
     if (progs.length) {
       const list = $("spList");
@@ -126,8 +131,13 @@
     const tok = () => drawTokens($("spTokens"), stuRows);
     tok(); onResize($("spTokens"), tok);
     drawCarried($("spCarried"), carRows);
-    listView($("stuList"), "seen_then_used", ["token", "first seen as data", "in record", "record kind", "seen by", "first used to authenticate", "uses", "lead"],
-      (x) => [ent.actor(x.item), `<span class="nowrap">${esc(when(tOf(x.first_seen)))}</span>`, ent.rec(x.first_seen_id), esc(x.first_seen_kind), x.first_seen_actor ? ent.actor(x.first_seen_actor) : "–", `<span class="nowrap">${esc(when(tOf(x.first_used)))}</span>`, fmt(x.uses), x.lead_hours ? hoursWord(x.lead_hours) : '<span class="muted">same minute</span>'],
+    // the class of the first sighting; when a later sighting before the first use is in a reply, a write or another
+    // identity's record, the cell says so (the credential view counts such a row as exposed), a heuristic
+    const sightingCell = (x) => !x.first_seen_how_label ? "–"
+      : esc(x.first_seen_how_label) + (x.before_use_group === "exposed" && x.exposed_record && x.exposed_record !== x.first_seen_id
+        ? ` <span class="small muted">· then, before its first use, in ${ent.rec(x.exposed_record)} (${esc(x.before_use_group_label || "exposed")})</span>` : "");
+    listView($("stuList"), "seen_then_used", ["token", "first seen as data", "in record", "record kind", "seen by", "sighting", "first used to authenticate", "uses", "lead"],
+      (x) => [ent.actor(x.item), `<span class="nowrap">${esc(when(tOf(x.first_seen)))}</span>`, ent.rec(x.first_seen_id), esc(x.first_seen_kind), x.first_seen_actor ? ent.actor(x.first_seen_actor) : "–", sightingCell(x), `<span class="nowrap">${esc(when(tOf(x.first_used)))}</span>`, fmt(x.uses), sameMinute(x) ? '<span class="muted">same minute</span>' : leadWord(x)],
       stuRows, stuRows.length);
   }
 
@@ -147,7 +157,7 @@
       <div id="spCascade"></div>
       <div class="grid2 spsrc">
         <div><h4>The first run ${ent.rec(x.source_record)}</h4><div id="spSrc" class="muted small">Loading the record…</div></div>
-        <div><h4>Who ran it, in order</h4><p class="small muted">Each ${AG_NOW() ? "estimated agent's" : "named actor's"} first run; the other ${fmt(Math.max(0, x.copies - x.actors))} of the ${plural(x.copies, "copy", "copies")} are repeat runs${AG_NOW() ? ", runs by another token of the same agent" : ""} or anonymous runs.${AG_NOW() && x.inside_one_agent ? ` ${plural(x.inside_one_agent, "token")} of an agent that had already run it ${x.inside_one_agent === 1 ? "is" : "are"} not counted as adopters.` : ""}</p>${table(["#", U, ...(AG_NOW() ? ["token that ran it"] : []), "record", "time (UTC)", "after"], [[0, who(x.source), ...(AG_NOW() ? [ent.actor(x.source_token || x.source)] : []), ent.rec(x.source_record), `<span class="nowrap">${esc(x.source_time ? when(tOf(x.source_time)) : "–")}</span>`, '<span class="muted">first</span>'], ...x.adopters.map((a, k) => [k + 1, who(a.actor), ...(AG_NOW() ? [ent.actor(a.token || a.actor)] : []), ent.rec(a.record), `<span class="nowrap">${esc(a.time ? when(tOf(a.time)) : "–")}</span>`, hoursWord(a.hours_after_source)])])}</div>
+        <div><h4>Who ran it, in order</h4><p class="small muted">Each ${AG_NOW() ? "estimated agent's" : "named actor's"} first run; the other ${fmt(Math.max(0, x.copies - x.actors))} of the ${plural(x.copies, "copy", "copies")} are repeat runs${AG_NOW() ? ", runs by another token of the same agent" : ""} or anonymous runs.${AG_NOW() && x.inside_one_agent ? ` ${plural(x.inside_one_agent, "token")} of an agent that had already run it ${x.inside_one_agent === 1 ? "is" : "are"} not counted as adopters.` : ""}</p>${table(["#", U, ...(AG_NOW() ? ["token that ran it"] : []), "record", orderClock() ? "position in the file (not a time)" : "time (UTC)", "after"], [[0, who(x.source), ...(AG_NOW() ? [ent.actor(x.source_token || x.source)] : []), ent.rec(x.source_record), `<span class="nowrap">${esc(x.source_time ? when(tOf(x.source_time)) : "–")}</span>`, '<span class="muted">first</span>'], ...x.adopters.map((a, k) => [k + 1, who(a.actor), ...(AG_NOW() ? [ent.actor(a.token || a.actor)] : []), ent.rec(a.record), `<span class="nowrap">${esc(a.time ? when(tOf(a.time)) : "–")}</span>`, hoursWord(a.hours_after_source)])])}</div>
       </div>`;
     $("spAsk").addEventListener("click", () => askAbout(x.source_record, `Explain how the program first run in ${x.source_record} by ${x.source}${U === "agent" ? " (an estimated agent: tokens merged by the Agents tab; its busiest token is named)" : ""} spread to ${x.adopters.length} other ${U}s (${x.adopters.map((a) => a.record).slice(0, 8).join(", ")}): what the code does, who ran it in what order, and what that suggests about how information moved. Cite record ids.`));
     const cas = () => drawCascade($("spCascade"), x);
@@ -376,11 +386,11 @@
       const y = top + i * RH + RH / 2, xa = X(r.a), xb = X(r.b);
       svg += `<text class="node" data-actor="${esc(r.item)}" x="${L - 8}" y="${y + 3.5}" text-anchor="end" font-size="11" fill="#3d4a58">${esc(fitName(short(r.item), L - 12, "11px -apple-system, system-ui, sans-serif"))}</text>`;
       svg += `<line x1="${xa}" x2="${xb}" y1="${y}" y2="${y}" stroke="${C.place}" stroke-opacity=".5" stroke-width="2"/>`;
-      svg += `<circle class="node" data-id="${esc(r.first_seen_id)}" cx="${xa}" cy="${y}" r="4" fill="#fff" stroke="${C.place}" stroke-width="1.6"><title>${esc(short(r.item))} first seen as data in ${esc(r.first_seen_id)} (a ${esc(r.first_seen_kind)} record${r.first_seen_actor ? " by " + esc(short(r.first_seen_actor)) : ""}), ${esc(r.first_seen)} UTC</title></circle>`;
+      svg += `<circle class="node" data-id="${esc(r.first_seen_id)}" cx="${xa}" cy="${y}" r="4" fill="#fff" stroke="${C.place}" stroke-width="1.6"><title>${esc(short(r.item))} first seen as data in ${esc(r.first_seen_id)} (a ${esc(r.first_seen_kind)} record${r.first_seen_actor ? " by " + esc(short(r.first_seen_actor)) : ""}), ${esc(r.first_seen)} ${utcWord()}</title></circle>`;
       svg += `<circle class="node" data-actor="${esc(r.item)}" cx="${xb}" cy="${y}" r="4.2" fill="${C.place}"><title>${esc(short(r.item))} first used as an identity ${esc(r.first_used)}; ${fmt(r.uses)} uses</title></circle>`;
-      svg += `<text x="${W - R + 8}" y="${y + 3.5}" font-size="10.5" fill="${QUIET}">${esc(r.lead_hours ? hoursWord(r.lead_hours) + " lead" : "same minute")} · ${plural(r.uses, "use")}</text>`;
+      svg += `<text x="${W - R + 8}" y="${y + 3.5}" font-size="10.5" fill="${QUIET}">${esc(sameMinute(r) ? "same minute" : leadWord(r) + " lead")} · ${plural(r.uses, "use")}</text>`;
     });
-    host.innerHTML = svg + `</svg><div class="legend"><span><i style="background:#fff;border:1.5px solid ${C.place};border-radius:50%"></i>first seen as data (hover for the record)</span><span><i style="background:${C.place};border-radius:50%"></i>first used to authenticate</span><span class="muted">${fmt(xs.filter((r) => !r.lead_hours).length)} of ${fmt(xs.length)} were seen and used within the same minute</span></div>`;
+    host.innerHTML = svg + `</svg><div class="legend"><span><i style="background:#fff;border:1.5px solid ${C.place};border-radius:50%"></i>first seen as data (hover for the record)</span><span><i style="background:${C.place};border-radius:50%"></i>first used to authenticate</span><span class="muted">${fmt(xs.filter(sameMinute).length)} of ${fmt(xs.length)} were seen and used within the same minute</span></div>`;
   }
 
   function drawCarried(host, rows) {

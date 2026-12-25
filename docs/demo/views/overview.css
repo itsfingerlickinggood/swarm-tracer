@@ -48,3 +48,5 @@
 .tscroll{overflow-x:auto}
 .nowrap{white-space:nowrap}
 .leaders td.nowrap{min-width:84px}
+.ovcover{margin:0 0 12px;font-size:13px}
+.ovcover .link{margin-left:6px}

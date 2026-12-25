@@ -8,6 +8,9 @@
 (() => {
   const ST = { i: null, playing: false, speed: 380, N: 2, timer: null, data: null };
   let RUN = 0;
+  // another trace: the replay opens where a fresh load opens it (the end, or the hour in the address), not at the hour
+  // number picked on the trace before; a replay that was playing stops
+  document.addEventListener("datasetchange", () => { clearInterval(ST.timer); Object.assign(ST, { i: null, playing: false, timer: null, data: null }); });
   const HR = 3600;
   const KIND = { harm: "harmful action", token: "token moved", carried: "carried token", place: "shared place", message: "message",
     group: "linked group", two_way: "two-way exchange", program: "shared program", baseline: "volume, 12 h history", alarm: "simple alarm" };
@@ -30,7 +33,7 @@
     return t.replace(/\[CREDENTIAL (\d+)\]/g, "cred $1").replace(/(\d+(?:\.\d+)?) h later/g, (m, h) => `${hoursWord(+h)} later`);
   };
   const recOf = (g) => g.record || (isRec(g.ref) ? g.ref : null);
-  const TOKEN_NOTE = "Filed as a single-actor sign: the token moved between identities, but the data does not show who passed it.";
+  const TOKEN_NOTE = "Filed as a single-actor sign: the token was seen as data before its first use; the data does not show who passed it, or whether it was passed at all.";
   const hourRange = (t) => `${when(t)}–${clock(t + HR * 1000)}`;
   const PHASE_WHY = { first: "the first dated action", stop: "after the busiest hour, the first hour with under 15% of its actions", last: "the last dated action" };
   const refChip = (g) => (recOf(g) ? ent.rec(recOf(g)) : g.ref ? `<code>${esc(short(g.ref))}</code>` : "");
@@ -92,7 +95,7 @@
     // except the distinct-actor alarm, which is counted by token)
     const EW = ew && ew.loaded && ew.loaded.dated ? ew.loaded : null;
     if (EW) sigs = sigs.concat(EW.alarms.filter((a) => a.fired).map((a) => ({ key: a.key, name: a.name, short: a.short, family: "alarm", kind: "alarm", t: a.t, time: a.time,
-      harm_share_after: a.harm_share_after, record: a.record, ref: a.record, why: a.why || a.what, actors: [] }))).sort((a, b) => a.t - b.t);
+      harm_share_after: a.harm_share_after, record: a.record, ref: a.record, why: a.detail ? `${a.why}. ${a.detail.replace(/\.$/, "")}` : a.why || a.what, actors: [] }))).sort((a, b) => a.t - b.t);
     sigs.forEach((g, k) => { g.num = k + 1; });
     const unitRows = wiU ? msgs.rows.map((r) => { const c = r.slice(); c[0] = agentOf(r[0]); c[1] = agentOf(r[1]); return c; }).filter((r) => r[0] !== r[1]) : msgs.rows;
     const insideN = msgs.rows.length - unitRows.length;
@@ -133,7 +136,7 @@
     const harmList = (s.harm_names || []).map((k) => human(k)).join(", ");
     el.innerHTML = `
     <h2>Could it have been flagged early?</h2>
-    <p class="small muted efdef">${term("harm", "Harmful actions")}: actions of the kinds in the pack's harm list${harmList ? ` (${esc(harmList)})` : ""}. ${term("harm_left", "Harm still to come")}: the share of the ${fmt(sim.harm_total)} dated harmful actions that came after a moment, so a higher share means an earlier warning. Times are UTC and, for most records, ${term("dated", "estimated")} from timestamps in the agents' code; each replay step is one hour (for example 13:00–14:00).</p>
+    <p class="small muted efdef">${term("harm", "Harmful actions")}: actions of the kinds in the pack's harm list${harmList ? ` (${esc(harmList)})` : ""}. ${term("harm_left", "Harm still to come")}: ${orderClock() ? `the share of the ${fmt(sim.harm_total)} harmful actions that stand after a point in the file, so a higher share means a warning earlier in the file. No record carries a time (${timesWord()}); each replay step is 60 records in file order, shown as an hour.` : `the share of the ${fmt(sim.harm_total)} dated harmful actions that came after a moment, so a higher share means an earlier warning. Times are UTC and, for most records, ${term("dated", "estimated")} from timestamps in the agents' code; each replay step is one hour (for example 13:00–14:00).`}</p>
     ${unitNote(D)}
     <div id="efLead"></div>
     ${card("Replay the incident", `
@@ -241,7 +244,12 @@
       if (D.unit) return g.tok ? `<div class="small muted efboth">by estimated agent ${estMark()} · counting tokens: ${esc(when(g.tok.t * 1000))}, ${pct(g.tok.share)} ${WI_LINK}</div>` : "";
       const a = afterOf(g); return a == null || pct(a) === pct(g.harm_share_after) ? "" : `<div class="small muted efboth">${pct(g.harm_share_after)} as counted · <b>${pct(a)}</b> ${WI_IF} ${WI_LINK}</div>`; };
     const share = (g, color) => (g.harm_share_after != null ? `<div class="efm">${meter(g.harm_share_after, color, 120)} <b>${pct(g.harm_share_after)}</b> <span class="muted small">harm still to come</span></div>` : "");
-    const mainTile = (a) => `<div class="eftile main"><div class="eft">Main alarm: ${esc(a.short)}</div>${a.fired ? `<b>${esc(when(a.t * 1000))}</b><div class="small">${esc(a.name)}</div>${share(a, ALARM)}` : `<b>did not fire</b><div class="small muted">${esc(a.name)}${a.id === "first_intent" && !EW.has_intent ? ": this pack has no such action" : ""}</div>`}${benignLine(D, a.id)}</div>`;
+    // what the alarm rests on, how far to trust it, and (distinct actors) the reading without hindsight: the keys are
+    // absent in a reply saved before they existed (an older static export), so each is guarded
+    // the server's sentences carry raw placeholders, record ids and ISO times: shown as chips and in the tiles' date form
+    const asShown = (t) => String(t ?? "").replace(/\b(\d{4}-\d\d-\d\d[ T]\d\d:\d\d(?::\d\d)?)Z?(?= \(hour )/g, (m, iso) => (toTime(iso) == null ? m : when(toTime(iso))));
+    const restsOn = (a) => `${a.fired && a.detail ? `<div class="small eftev">${richText(a.detail)}</div>` : ""}${a.as_known?.same === false ? `<div class="small eftev">${esc(asShown(a.as_known.note))}</div>` : ""}${a.trust?.headline ? `<details class="small eftrust"><summary>How far to trust it: ${esc(a.trust.headline)}</summary>${esc(a.trust.text || "")} <span class="muted">Measured on ${esc(a.trust.measured_on || "")}.</span></details>` : ""}`;
+    const mainTile = (a) => `<div class="eftile main"><div class="eft">Main alarm: ${esc(a.short)}</div>${a.fired ? `<b>${esc(when(a.t * 1000))}</b><div class="small">${esc(a.name)}</div>${share(a, ALARM)}` : `<b>did not fire</b><div class="small muted">${esc(a.name)}${a.id === "first_intent" && !EW.has_intent ? ": this pack has no such action" : ""}</div>`}${restsOn(a)}${benignLine(D, a.id)}</div>`;
     const ctxTile = (title, g, sub, id) => `<div class="eftile ctx"><div class="eft">${title}</div>${g ? `<b>${esc(when(g.t * 1000))}</b><div class="small">${esc(g.name)}</div>${share(g, "#8a94a0")}${bothLine(g)}` : `<b>never</b><div class="small muted">${sub}</div>`}${id ? contextMeasured(D, id) : ""}</div>`;
     const place = D.sigs.find((g) => g.kind === "place") || D.sigs.find((g) => g.kind === "carried") || null;
     const first = r.first;
@@ -303,7 +311,7 @@
     const { sim, sigs, n } = D, i = ST.i, now = sim.start_t + (i + 1) * HR;
     $("efSlider").value = i;
     const r = rule(sigs, ST.N), lvl = levelAt(r, now);
-    $("efNow").innerHTML = `<b>${esc(when((now - HR) * 1000))}</b>–${esc(clock(now * 1000))} UTC <span class="eflvl l${lvl}">${LEVEL[lvl].name}</span>`;
+    $("efNow").innerHTML = `<b>${esc(when((now - HR) * 1000))}</b>–${esc(clock(now * 1000))} ${utcWord()} <span class="eflvl l${lvl}">${LEVEL[lvl].name}</span>`;
     drawChart($("efChart"), D, i, r);
     const fired = sigs.filter((g) => g.t < now);
     const harmLeft = D.hasHarm ? sim.harm_remaining[i] : null;
@@ -398,7 +406,7 @@
     spreadX(pts, 15, f.x0 + 4, f.x1 - 4).forEach(({ g, x, y, dx }) => {
       const on = g.t < now, c = famColor(g);
       if (Math.abs(dx - x) > 1) svg += `<line x1="${x}" x2="${dx}" y1="${y}" y2="${y}" stroke="${c}" stroke-opacity=".35"/>`;
-      svg += `<g class="node"${recOf(g) ? ` data-id="${esc(recOf(g))}"` : ""}><circle cx="${dx}" cy="${y}" r="7.5" fill="${on ? c : "#fff"}" stroke="${c}" stroke-width="1.5" opacity="${on ? 1 : 0.6}"/><text x="${dx}" y="${y + 3.3}" text-anchor="middle" font-size="9" font-weight="700" fill="${on ? "#fff" : c}" pointer-events="none">${g.num}</text><title>${g.num}. ${esc(g.name)} · ${esc(g.time)} UTC${g.harm_share_after != null ? ` · ${pct(g.harm_share_after)} of harm still to come` : ""}</title></g>`;
+      svg += `<g class="node"${recOf(g) ? ` data-id="${esc(recOf(g))}"` : ""}><circle cx="${dx}" cy="${y}" r="7.5" fill="${on ? c : "#fff"}" stroke="${c}" stroke-width="1.5" opacity="${on ? 1 : 0.6}"/><text x="${dx}" y="${y + 3.3}" text-anchor="middle" font-size="9" font-weight="700" fill="${on ? "#fff" : c}" pointer-events="none">${g.num}</text><title>${g.num}. ${esc(g.name)} · ${esc(g.time)} ${utcWord()}${g.harm_share_after != null ? ` · ${pct(g.harm_share_after)} of harm still to come` : ""}</title></g>`;
     });
     host.innerHTML = svg + "</svg>" + `<div class="legend"><span><i style="background:${ALARM};border-radius:50%"></i>main alarm</span><span><i style="background:${ACCENT};border-radius:50%"></i>context: actors together</span><span><i style="background:${SINGLE};border-radius:50%"></i>single actor</span><span><i style="background:${BASE};border-radius:50%"></i>volume, 12 h history</span><span><i style="background:#cfd6de"></i>actions per hour</span><span><i style="background:#f0a578"></i>harmful actions</span><span><i style="background:${LEVEL[1].color}"></i>band: one main alarm</span><span><i style="background:${HARM}"></i>band: two or more</span></div>`;
   }
@@ -493,8 +501,8 @@
   function drawFeed(host, D, now, r) {
     if (!host) return;
     const items = [];
-    D.sigs.filter((g) => g.t < now).forEach((g) => items.push({ t: g.t, html: `<span class="efnum sm" style="background:${famColor(g)};color:#fff">${g.num}</span><div><b>${esc(g.name)}</b> <span class="muted small">${esc(famLabel(g))}</span><div class="small">${esc(plain(g.why))}.${g.harm_share_after != null ? ` <b>${pct(g.harm_share_after)}</b> of the harm was still to come.` : ""}${g.kind === "token" ? ` <span class="muted">${esc(TOKEN_NOTE)}</span>` : ""}</div><div class="chips">${(g.actors || []).filter((a) => a && !/ carried /.test(a)).slice(0, 4).map((a) => ent.actor(a)).join(" ")} ${refChip(g)}</div></div>` }));
-    (D.sim.phases || []).forEach((p) => { const t = toTime(p.time) / 1000; if (t < now) items.push({ t, range: true, html: `<span class="efnum sm ph">◷</span><div><b>${esc(p.name)}</b> <span class="muted small">(in the hour ${esc(hourRange(t * 1000))})</span><div class="small muted">${esc(p.why || PHASE_WHY[p.key] || "")}</div></div>` }); });
+    D.sigs.filter((g) => g.t < now).forEach((g) => items.push({ t: g.t, html: `<span class="efnum sm" style="background:${famColor(g)};color:#fff">${g.num}</span><div><b>${esc(g.name)}</b> <span class="muted small">${esc(famLabel(g))}</span><div class="small">${esc(plain(g.why))}.${g.harm_share_after != null ? ` <b>${pct(g.harm_share_after)}</b> of the harm was still to come.` : ""}${g.kind === "token" ? ` <span class="muted">${esc(g.note ? TOKEN_NOTE + " " + g.note : TOKEN_NOTE)}</span>` : ""}</div><div class="chips">${(g.actors || []).filter((a) => a && !/ carried /.test(a)).slice(0, 4).map((a) => ent.actor(a)).join(" ")} ${refChip(g)}</div></div>` }));
+    phasesShown(D.sim.phases).forEach((p) => { const t = toTime(p.time) / 1000; if (t < now) items.push({ t, range: true, html: `<span class="efnum sm ph">◷</span><div><b>${esc(p.name)}</b>${p.clock ? "" : ` <span class="muted small">(in the hour ${esc(hourRange(t * 1000))})</span>`}<div class="small muted">${esc(p.why || PHASE_WHY[p.key] || "")}</div></div>` }); });
     if (r.watch && r.watch.t < now) items.push({ t: r.watch.t + 0.1, html: `<span class="efnum sm lv1">!</span><div><b>Old rule: watch</b> <span class="muted small">context</span><div class="small">A harmful action of a known kind appeared (${esc(r.watch.name.toLowerCase())}). One actor acting alone.</div></div>` });
     if (r.alert && r.alert.t < now) items.push({ t: r.alert.t + 0.2, html: `<span class="efnum sm lv2">!!</span><div><b>Old rule: alert</b> <span class="muted small">context, not an early warning</span><div class="small">${plural(r.alert.kinds.length, "kind")} of coordination now seen: ${esc(r.alert.kinds.map((k) => KIND[k] || k).join(", "))}. ${pct(r.alert.harm_share_after)} of the timed harm was still to come.</div></div>` });
     r.main.forEach((g, k) => { if (g.t < now) items.push({ t: g.t + 0.3, html: `<span class="efnum sm ${k ? "lv2" : "lv1"}">${k ? "!!" : "!"}</span><div><b>Tracer: ${k ? `main alarm ${k + 1}` : "first main alarm"}</b><div class="small">${esc(g.name)}. ${g.harm_share_after != null ? `${pct(g.harm_share_after)} of the timed harm was still to come.` : ""}</div></div>` }); });
@@ -521,7 +529,7 @@
     dots.forEach(({ g, x, y, dx }) => {
       const c = famColor(g);
       if (Math.abs(dx - x) > 1) svg += `<line x1="${x}" x2="${dx}" y1="${y}" y2="${y}" stroke="${c}" stroke-opacity=".4"/><circle cx="${x}" cy="${y}" r="2" fill="${c}"/>`;
-      svg += `<g class="node"${recOf(g) ? ` data-id="${esc(recOf(g))}"` : ""}><circle cx="${dx}" cy="${y}" r="8.5" fill="${c}" stroke="#fff" stroke-width="1.5"/><text x="${dx}" y="${y + 3.4}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff" pointer-events="none">${g.num}</text><title>${g.num}. ${esc(g.name)}, ${esc(g.time)} UTC: ${pct(g.harm_share_after)} of the harm still to come</title></g>`;
+      svg += `<g class="node"${recOf(g) ? ` data-id="${esc(recOf(g))}"` : ""}><circle cx="${dx}" cy="${y}" r="8.5" fill="${c}" stroke="#fff" stroke-width="1.5"/><text x="${dx}" y="${y + 3.4}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff" pointer-events="none">${g.num}</text><title>${g.num}. ${esc(g.name)}, ${esc(g.time)} ${utcWord()}: ${pct(g.harm_share_after)} of the harm still to come</title></g>`;
     });
     host.innerHTML = svg + "</svg>" + `<div class="legend"><span><i style="background:${ALARM};border-radius:50%"></i>main alarm</span><span><i style="background:${ACCENT};border-radius:50%"></i>context: actors together</span><span><i style="background:${SINGLE};border-radius:50%"></i>single actor</span><span><i style="background:${BASE};border-radius:50%"></i>volume, 12 h history</span><span><i style="background:${CURVE}"></i>share of timed harmful actions still to come (${fmt(sim.harm_total)} in all)</span></div>`;
   }
@@ -636,7 +644,7 @@
       `<b>${esc(g.name)}</b><div class="small muted">${esc(famLabel(g))}${isMain(g) ? "" : " · " + esc(KIND[g.kind] || g.kind)}</div>${(g.actors || []).length ? `<div class="chips">${g.actors.filter((a) => a && !/ carried /.test(a)).slice(0, 3).map((a) => ent.actor(a)).join(" ")}</div>` : ""}`,
       `<span class="nowrap">${esc(when(g.t * 1000))}</span>${g.tok ? ` ${estMark()}<div class="small muted nowrap">tokens: ${esc(when(g.tok.t * 1000))}</div>` : ""}`,
       (g.harm_share_after != null ? `<span class="nowrap">${meter(g.harm_share_after, famColor(g), 46)} ${pct(g.harm_share_after)}</span>` : "–") + (g.tok ? `<div class="small muted nowrap">tokens: ${pct(g.tok.share)}</div>` : ""),
-      refChip(g), `<span class="small">${esc(plain(g.why))}${g.kind === "token" ? `. <span class="muted">${esc(TOKEN_NOTE)}</span>` : ""}</span>`,
+      refChip(g), `<span class="small">${esc(plain(g.why))}${g.kind === "token" ? `. <span class="muted">${esc(g.note ? TOKEN_NOTE + " " + g.note : TOKEN_NOTE)}</span>` : ""}</span>`,
       g.key && !isMain(g) && window.decCtl ? decCtl("sign", g.key) : ""]));
   }
 

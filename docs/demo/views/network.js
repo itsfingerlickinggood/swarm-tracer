@@ -20,6 +20,15 @@ const nidAttr = (id) => (merged(id) ? `data-agent="${esc(id)}"` : `data-actor="$
 const WHO = (n = 2) => unitWord(n);
 const RUN_FILL = "#ffffff", RUN_STROKE = "#9aa5b1", RUN_EDGE = "#aab3bc";   // anonymous runs: hollow, so they never read as "only receives"
 const NW = { mode: "named", T: null, F: null, playing: false, raf: 0, noMerged: false, mergedByPair: new Map(), tp: new Map(), rows: null, colour: "role", focus: null, hops: 1, clickFocus: false };   // kept across redraws and tab switches
+// another trace: the window is kept as absolute times and the focus as a name, so both belong to the trace they were set on
+// (kept, the next trace opened on a slice of itself: "3 messages" where a fresh load showed 75). Who is drawn goes back
+// to its default with them, because the view itself changes it for a trace with no named actor, and so do the hops
+// around the focus. The options that say how the picture is drawn (the colouring, click-to-focus, leaving out merged
+// places) show their state in their own control and stay. The same trace growing in live mode keeps everything.
+document.addEventListener("datasetchange", () => {
+  cancelAnimationFrame(NW.raf);
+  Object.assign(NW, { mode: "named", T: null, F: null, playing: false, focus: null, hops: 1 });
+});
 const MERGED_TIP = "On a place the redaction may have merged: it kept only the owner's name, so the write and the read may be on two different repositories.";
 const CAP_LABELS = 70, CAP_MATRIX = 60;
 
@@ -795,7 +804,8 @@ async function network(el, s) {
     if ($("nwFocusClear")) $("nwFocusClear").addEventListener("click", () => setFocus(""));
     $("nwClickFocus").addEventListener("change", (e) => { NW.clickFocus = e.target.checked; });
     $("nwSvg").addEventListener("click", () => {
-      const win = NW.F != null || NW.T != null ? `messages read ${when((NW.F ?? t0) * 1000)} to ${when((NW.T ?? t1) * 1000)}` : "every message";
+      // under the order-only clock the window's ends are positions in the file: the saved picture says so in its caption
+      const win = NW.F != null || NW.T != null ? `messages read ${orderClock() ? "from position " : ""}${when((NW.F ?? t0) * 1000)} to ${when((NW.T ?? t1) * 1000)}${orderClock() ? " in the file (order-only clock, not real times)" : ""}` : "every message";
       exportSvg($("nwGraph"), `Who talked to whom · ${S.summary?.name || ""} · ${NW.mode === "named" ? "named actors" : "everyone"} · ${win}${NW.focus ? ` · within ${NW.hops} hop${NW.hops > 1 ? "s" : ""} of ${short(NW.focus)}` : ""} · Swarm Tracer`);
     });
   };

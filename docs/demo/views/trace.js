@@ -4,6 +4,7 @@
 // Deep links: #tab=trace&q=<text> and #tab=trace&harm=<record id>.
 (function () {
   const TRC = { q: "", harm: "", run: 0 };
+  document.addEventListener("datasetchange", () => { TRC.q = ""; TRC.harm = ""; });   // another trace: its records are not the ones asked about
   const enc = encodeURIComponent;
   const PROGRAM = "#0f766e", PLACEC = PALETTE.place.msg, NEXTC = "#9aa5b1";
   const KIND = {
@@ -225,7 +226,7 @@
     if (d.truncated) caps.push(`${fmt(d.steps_total)} steps found; the ${fmt(d.steps.length)} most telling are shown${d.lanes_total > d.lanes.length ? ` (${fmt(d.lanes.length)} of ${fmt(d.lanes_total)} actors)` : ""}.`);
     (d.notes || []).forEach((n) => caps.push(n));
     out.innerHTML = `${chainHead(d)}${summaryStrip(d)}
-      ${card("Who held it, when", `<div class="trc-scroll"><div id="trclanes"></div></div>${laneLegend(d)}`, { sub: `One lane per ${term("actor", "actor")}, time across (UTC). Arrows are hand-overs: a ${term("write", "write")} another actor read, a token ${term("seen_used", "seen as data and then used")}, a ${term("program", "program")} reused. ${d.steps.some((s) => s.estimated) ? `“~” marks times ${term("dated", "estimated")} from timestamps in the code.` : ""}` })}
+      ${card("Who held it, when", `<div class="trc-scroll"><div id="trclanes"></div></div>${laneLegend(d)}`, { sub: `One lane per ${term("actor", "actor")}, time across (${timesWord("UTC")}). Arrows are hand-overs: a ${term("write", "write")} another actor read, a token ${term("seen_used", "seen as data and then used")}, a ${term("program", "program")} reused. ${d.steps.some((s) => s.estimated) ? `“~” marks times ${term("dated", "estimated")} from timestamps in the code.` : ""}` })}
       ${caps.length ? `<p class="note small">${caps.map(esc).join(" ")}</p>` : ""}
       ${card("The story, step by step", '<div id="trcstory"></div>', { sub: "In time order. Each line is one record; the grey line under it says why it is in the chain." })}`;
     const host = out.querySelector("#trclanes"), story = out.querySelector("#trcstory");

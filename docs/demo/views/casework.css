@@ -39,3 +39,7 @@
 .cw-tfile{display:flex;flex-direction:column;gap:3px;margin-top:6px}
 .cw-rbar{display:block;margin:2px 0}
 #cwLabels,#cwTruth{margin-top:14px}
+/* a pin the loaded dataset does not hold (the case file goes by the file name) */
+.cw-item.cw-gone{border-style:dashed;background:#fffaf0}
+.cw-miss{color:#8a5a00;background:#fff1d6;border-radius:4px;padding:0 5px;white-space:nowrap;margin-right:auto}
+.cw-missing{margin:8px 0}

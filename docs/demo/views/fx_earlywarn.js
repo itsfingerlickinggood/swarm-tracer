@@ -91,7 +91,7 @@ async function renderMain(host) {
   const d = await api(MAIN_PATH);
   LAST_RENDER = renderMain;
   const L = d.loaded, E = d.evidence;
-  const when2 = (x) => x.fired === false || x.time == null ? '<span class="muted">did not fire</span>' : `<span class="nowrap">${esc(x.time)} UTC</span> <span class="muted small nowrap">hour ${esc(x.h)}</span>`;
+  const when2 = (x) => x.fired === false || x.time == null ? '<span class="muted">did not fire</span>' : `<span class="nowrap">${esc(x.time)} ${utcWord()}</span>${orderClock() ? "" : ` <span class="muted small nowrap">hour ${esc(x.h)}</span>`}`;
   const harm = (x) => x.harm_share_after == null ? '<span class="muted">–</span>' : `${meter(x.harm_share_after, x.role === "context" ? CONTEXT_COLOR : MAIN_COLOR, 60)} ${p1(x.harm_share_after)}`;
   let loaded = '<p class="small muted">No dataset is loaded, so there is nothing to run the alarms on.</p>';
   if (L && !L.dated) loaded = '<p class="warn">No record in this dataset has a time. All four alarms need time (12 hours of history, or counts per hour), so none can fire here. That is not the same as no alarm.</p>';
@@ -299,7 +299,7 @@ async function renderOnline(host) {
     ${card("Online against the replay", tbl(`<thead><tr><th>Alarm or sign</th><th class="num">Records seen</th><th>Online time</th><th>Replay time</th><th class="num">Difference</th></tr></thead><tbody>${c.rows.slice().sort(byRole).map((r) =>
       `<tr class="${r.status !== "both" ? "ew-flag" : r.match ? "" : "ew-flag"}"><td>${esc(r.name)} ${roleTag(r.role)}</td><td class="num">${r.online_index != null ? fmt(r.online_index) : "–"}</td><td class="small nowrap">${esc(r.online_time || "–")}</td><td class="small nowrap">${esc(r.replay_time || "–")}</td><td class="num">${r.status === "both" ? hrs(r.diff_h) : `<span class="muted">${esc(r.status)}</span>`}</td></tr>`).join("")}</tbody>`, 520),
       { sub: `Times are the data's own (estimated from timestamps in the code), to the minute. Highlighted rows differ by more than ${esc(c.tolerance_h)} h or are in one side only.` })}
-    ${card("Where it approximates, and the memory bounds", `<ul class="ew-adv">${d.approximations.map((a) => `<li class="small">${esc(a)}</li>`).join("")}</ul>
+    ${card("Where it approximates, and the memory bounds", `<ul class="ew-adv">${d.approximations.map((a) => `<li class="small">${esc(a)}</li>`).join("")}${d.sighting_note ? `<li class="small">${esc(d.sighting_note)}</li>` : ""}</ul>
       <p class="small">Evictions: ${Object.entries(d.memory).filter(([k, v]) => v.evicted).map(([k, v]) => `${esc(k)} ${fmt(v.evicted)}`).join(", ") || "none, no cap was reached on this dataset"}. Caps: ${Object.entries(d.caps).map(([k, v]) => `${esc(k)} ${fmt(v)}`).join(", ")}.</p>`)}`;
 }
 

@@ -82,6 +82,13 @@ h2{font-size:17px;margin:2px 0 4px;letter-spacing:-.1px} h3{font-size:14px;margi
 .lead{font-size:14.5px;margin:2px 0 10px;color:var(--ink);max-width:880px}
 .note{background:#eef4fb;border-left:3px solid var(--accent);padding:8px 10px;margin:8px 0;border-radius:0 6px 6px 0}
 .warn{background:#fff6e5;border-left:3px solid #e3a43b;padding:8px 10px;margin:8px 0;border-radius:0 6px 6px 0}
+.datanote{background:#fff6e5;border-left:3px solid #e3a43b;padding:8px 10px;margin:8px 0 12px;border-radius:0 6px 6px 0}.datanote p{margin:4px 0 0}
+.datanote.lit{animation:notelit 2s ease-out 1}@keyframes notelit{from{box-shadow:0 0 0 3px #e3a43b}to{box-shadow:0 0 0 3px rgba(227,164,59,0)}}
+.ribbon .rbnote button{color:#f3c97a;font-size:10px;text-transform:uppercase;letter-spacing:.4px}
+.ribbon .rbcover button{color:#f3c97a;font-size:10px;text-transform:uppercase;letter-spacing:.4px}.ribbon .rbcover b{color:#ffcf70}
+/* the order-only clock, said above every pane that shows times (core.js drawClockStrip); never drawn for a trace with times */
+.clockstrip{flex:none;background:#fff6e5;border-bottom:1px solid #edd9ae;border-left:3px solid #e3a43b;padding:4px 12px;font-size:12px;line-height:1.35;color:#5b4a1e}
+.clockstrip .link{font-size:12px;white-space:nowrap}
 
 /* ---------------------------------------------------------------- cards and grids */
 .card{border:1px solid var(--line);border-radius:var(--radius);background:#fff;padding:12px 14px;margin:0 0 12px;min-width:0}
@@ -100,6 +107,10 @@ h2{font-size:17px;margin:2px 0 4px;letter-spacing:-.1px} h3{font-size:14px;margi
 /* ---------------------------------------------------------------- entity chips: actor, place, record */
 .ent{display:inline-flex;align-items:center;gap:4px;border-radius:5px;padding:0 5px;font:12px/1.55 var(--mono);cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:baseline;border:1px solid transparent}
 .ent i{width:7px;height:7px;border-radius:50%;flex:none}
+/* the write-back list (What's missing): a long place name wraps, so that the six columns fit the pane without scrolling sideways */
+#wbCard .ent.place{display:inline;white-space:normal;overflow-wrap:anywhere}
+#wbCard .ent.place i{display:inline-block;margin-right:4px}
+#wbCard td:nth-child(3){min-width:132px}
 .ent.actor{background:var(--actor-bg);color:#7a4d0c}
 .ent.actor i{background:var(--actor)}
 .ent.actor.run{background:#f1f3f5;color:#5b6672}
@@ -260,6 +271,8 @@ h4 .ent,h3 .ent{text-transform:none;letter-spacing:0}
 .glossary .glist{overflow:auto;padding:6px 14px 12px}
 .glossary .gitem{padding:6px 0;border-bottom:1px solid var(--line2)}
 .glossary .gitem p{margin:2px 0 0;font-size:12.5px;color:#2b3542}
+.glossary .gitem code{overflow-wrap:anywhere}
+.glossary .gfoot{margin:0;padding:8px 14px;border-top:1px solid var(--line)}
 
 /* ---------------------------------------------------------------- why the tool reads a record this way */
 .whylist{display:flex;flex-direction:column;gap:4px}
@@ -293,8 +306,12 @@ pre.whytext mark{border-radius:2px;padding:0;color:inherit}
 
 
 /* ---- top bar, two rows: identity + search + actions above; the counts and the unit switch below.
-   Nothing in it can push the page wider than the window. ---- */
+   Nothing in it can push the page wider than the window: the page's one column is minmax(0,1fr), so a row that
+   cannot shrink (the counts, which do not wrap) is cut by its own box and not by the window's edge. Without it the
+   two marks (.rbnote, .rbcover) made the page up to 340 px wider than a 1280 px window, with Load data off screen
+   and no way to scroll to it. tools/interact.py checks this at 1280 and 390 px. ---- */
 html,body{max-width:100vw}
+body{grid-template-columns:minmax(0,1fr)}
 .top{flex-wrap:wrap;gap:6px 12px;padding:7px 14px 6px}
 .top>*{min-width:0}
 .brand{flex:none}
@@ -310,7 +327,18 @@ html,body{max-width:100vw}
 .unitsw{order:11;margin-left:auto;padding-top:5px;border-top:1px solid #23364b;margin-top:1px;align-self:stretch}
 @media (max-width:1180px){.dataset{flex-basis:170px}.brand span{display:none}}
 @media (max-width:900px){.loadbtn{padding:3px 7px;font-size:12px}.ribbon .ribsub{display:none}}
+/* With a mark (the reading notes, poor pack coverage) the bar may take a second line: the counts keep the places they
+   have without a mark, and the marks stand after them, on the next line when the first is full. A mark is never wider
+   than the bar. */
+.ribbon.marked{flex-wrap:wrap;row-gap:3px}
+.ribbon.marked>.rbnote,.ribbon.marked>.rbcover{order:20;max-width:100%;overflow:hidden;border-right:0;margin-right:10px;padding-right:0}
+.ribbon.marked>.rbnote button,.ribbon.marked>.rbcover button{overflow:hidden;text-overflow:ellipsis;max-width:100%}
 @media (max-width:760px){.dataset{display:none}.ribbon>span:nth-child(n+4){display:none}}
+/* on a phone the bar wraps with or without a mark: the page's column no longer grows with the bar, so a count that
+   did not fit on the one line was cut in the middle of its label ("164 MESSAGES" of "164 messages between agents") */
+@media (max-width:760px){.ribbon{flex-wrap:wrap;row-gap:3px}.ribbon>span.rbclock{white-space:normal;max-width:100%;margin-right:0;padding-right:0;border-right:0}}
+/* the marks are never hidden by the rule above, wherever they stand among the bar's items */
+.ribbon>span.rbnote,.ribbon>span.rbcover{display:flex}
 
 /* ---- fit: tabs on one row (scroll sideways if they cannot fit), nothing wider than its pane ---- */
 .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}

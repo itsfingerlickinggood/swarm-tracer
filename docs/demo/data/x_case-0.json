@@ -1,1 +1,1 @@
-{"/api/x/case?":{"case":{"dataset":"demo_swarm","title":"Case file: demo_swarm","notes":"","items":[],"created":"2026-11-22 10:13 UTC","updated":null},"path":"~/.swarm-tracer/cases/demo_swarm.json"}}
+{"/api/x/case?":{"case":{"dataset":"demo_swarm","title":"Case file: demo_swarm","notes":"","items":[],"created":"2026-12-25 23:37 UTC","updated":null},"path":"~/.swarm-tracer/cases/demo_swarm.json","missing":[],"kept_by":"The case file is kept under the dataset's file name, not its content: another file of the same name is shown the same case file."}}

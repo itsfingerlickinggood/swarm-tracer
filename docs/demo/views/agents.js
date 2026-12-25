@@ -6,6 +6,7 @@
 
   GLOSSARY.estimated_agent = ["Estimated agent", "A group of named actors that are probably one agent: actors joined by a high-confidence or accepted merge proposal (never a rejected one). The low end of the range also joins medium proposals; the high end joins only accepted ones. Anonymous runs and shared keys are not counted."];
   GLOSSARY.merge_proposal = ["Merge proposal", "Two named actors that may be one agent holding two tokens or names. Each piece of evidence is counted in the records and adds points by a fixed rule (one record using both, one carrying the other's token, the same self-chosen names or places, handoffs in time, the same programs, messages between them); evidence against subtracts. 6+ points is high confidence, 4-5 medium, 2-3 low."];
+  GLOSSARY.thread_tier = ["Two credentials in one thread", "Two credentials (tokens the pack read from an identity pattern, never an actor field or a handle) used inside one thread (records chained by their parent field, at most 3 named actors in it), never inside one record. The tool reads a thread as the work of one agent and cannot check that. If neither credential was seen as data in a record before its first use (other than in what reads as its own code) and the score proposes the pair with nothing against it, the pair is offered as probably one agent under two credentials; a pair the score does not propose or holds evidence against is listed and not offered; if one credential was seen as data first (before its first use, or after it and before the thread the two share first used it), it is listed as a credential used inside that actor's thread and is not offered for joining, because others may hold it too. A pair is not listed at all when the order of a sighting and the first use cannot be told, or when a credential has a form the pack could not read as data. A heuristic, checked only on staged and simulated traces where a thread is one agent by construction: scores, confidence labels and the estimate stay as they are until you accept a pair."];
   GLOSSARY.role = ["Role", "What a named actor does in the message graph, by a fixed rule: coordinator (sends to many actors, early), relay (on many shortest message routes, hears and sends), recruiter (first to message many actors), worker (receives at least as much as it sends and runs many actions), participant (other messaging), lone actor (no messages with named actors)."];
 
   const ROLE_COLOR = { coordinator: "#2f6fb3", relay: "#7c4dbd", recruiter: "#0f766e", worker: "#d39b2a", participant: "#8a94a0", lone: "#c5ccd3" };
@@ -14,6 +15,7 @@
   const roleBadge = (r) => r ? `<span class="agrole" style="--c:${ROLE_COLOR[r] || "#999"}">${esc(ROLE_WORD[r] || r)}</span>` : "";
   const confBadge = (c) => c ? `<span class="agconf ${c}">${esc(c)}</span>` : '<span class="agconf none">no rule</span>';
   const ST = { conf: "", q: "", undecided: false, shown: 10, role: "", roleShown: 60 };
+  document.addEventListener("datasetchange", () => Object.assign(ST, { conf: "", q: "", undecided: false, shown: 10, role: "", roleShown: 60, wa: "", wb: "" }));   // another trace: no filter and no text of the Explain form carried over
 
   function reportsCount(ctx) {
     return (ctx?.numbers || []).filter((x) => /agent/i.test(x.label) && !/name/i.test(x.label)).slice(0, 2);
@@ -27,6 +29,7 @@
     host.innerHTML = `
       <div id="agunit"></div>
       <div id="agest"></div>
+      <div id="agthreads"></div>
       ${card(`${term("merge_proposal", "Merge proposals")}`, '<div id="agbar"></div><div id="agprops"></div>',
         { sub: `Pairs of named actors that may be one agent, highest score first. Every point comes from evidence counted in the records (the record chips open them); evidence against is subtracted. Accept or reject a pair to change the estimate; decisions stay for this dataset.`, right: '<button class="link" id="agrules">How the score is counted</button>' })}
       <div id="agrulebox" hidden></div>
@@ -38,7 +41,7 @@
       ${card(`${term("role", "Roles")}`, '<div id="agrolesum"></div><div id="agroles"></div>', { sub: `Each named actor's role in the messages between named actors (${fmt(roles.messages_between_named)} messages), with the numbers behind it. Click a role to filter.`, right: '<button class="link" id="agrolerules">Rules</button>' })}
       <div id="agrolerulebox" hidden></div>`;
     let cur = idr;
-    const draw = (r) => { cur = r; estimate(r, ctxR.context, s); proposals(r); groups(r); names(r); };
+    const draw = (r) => { cur = r; estimate(r, ctxR.context, s); threads(r); proposals(r); groups(r); names(r); };
     draw(idr);
     unitBanner();
     whyNot(idr, roles);
@@ -93,6 +96,52 @@
     </section>`;
   }
 
+  // two credentials inside one thread: probably one agent under two credentials (each pair can be accepted or rejected, never all
+  // at once), and a credential used in others' threads (listed, not offered). A heuristic; nothing is joined by itself.
+  function threads(r) {
+    const box = $("agthreads"), t = r.thread_tier;
+    if (!box) return;
+    const lo = t?.left_out || {}, hidden = (lo.order_not_known || 0) + (lo.not_read_as_data || 0);
+    if (!t || !(t.changed_total || t.used_total || t.unsure_total || hidden)) { box.innerHTML = ""; return; }
+    const btn = (x, d, label, cls = "") => `<button type="button" class="${cls}" data-dec="${d}" data-a="${esc(x.a)}" data-b="${esc(x.b)}">${label}</button>`;
+    const recs = (ids) => ids.map((id) => ent.rec(id)).join(" ");
+    const pair = (x, offer = true) => `<div class="agirow">${ent.actor(x.a)} <span class="muted">+</span> ${ent.actor(x.b)} <span class="muted small">${plural(x.threads, "thread")} ${recs(x.thread_records)} · ${x.confidence ? `${esc(x.confidence)}, ` : "not proposed, "}${fmt(x.score)} points by the score below${x.against.length ? ` · against: ${esc(x.against.map(human).join(", "))}` : ""}${x.seen_in_own_code?.length ? ` · ${x.seen_in_own_code.map((a) => esc(short(a))).join(", ")} seen as data before first use, in what reads as its own code (a heuristic)` : ""}</span> ${x.decision ? `<span class="agdecided ${x.decision}">${x.decision === "accept" ? "accepted: one agent" : "rejected: two agents"}</span> ${btn(x, "clear", "Undo", "link")}` : offer ? `${btn(x, "accept", "Accept", "primary")} ${btn(x, "reject", "Reject")}` : ""}</div>`;
+    const user = (u) => `<div class="agirow">${ent.actor(u.actor)} <span class="muted small">${plural(u.records, "record")} under the credential in ${plural(u.threads, "thread")} ${recs(u.thread_records)}</span></div>`;
+    // the lead in minutes, from the two times (lead_minutes); lead_hours is rounded to a tenth of an hour and is only the fallback
+    const lead = (u) => (u.lead_minutes == null ? `${fmt(u.lead_hours)} h` : u.lead_minutes < 1 ? "less than a minute" : u.lead_minutes < 120 ? `${fmt(Math.round(u.lead_minutes))} min` : hoursWord(u.lead_minutes / 60));
+    const cred = (u) => `<div class="agprop"><div class="agpair">${ent.actor(u.credential)} <span class="muted small">${plural(u.records, "record")} under it</span></div>
+      <p class="small">Seen as data in ${ent.rec(u.first_seen_record)}${u.first_seen_how_label ? ` (${esc(u.first_seen_how_label)}; a heuristic)` : ""}${u.first_seen_actor ? `, a record of ${ent.actor(u.first_seen_actor)},` : ""} ${u.seen_after_first_use ? "after its first use as an identity and before the threads below first used it" : `${lead(u)} before its first use as an identity`}. Used inside the threads of ${plural(u.users_total, "other named actor")}:</p>
+      ${u.users.map(user).join("")}${more(u.users.length, u.users_total, "actors")}
+      <p class="small muted">${u.records_in_no_other_actors_thread ? `${plural(u.records_in_no_other_actors_thread, "record")} under it ${u.records_in_no_other_actors_thread === 1 ? "is" : "are"} in no other actor's thread: the trace does not say whose.` : "Every record under it is inside another actor's thread."}</p></div>`;
+    const und = t.changed_undecided, fewer = t.fewer_if_changed_accepted;
+    box.innerHTML = card(`${term("thread_tier", "Two credentials in one thread")} <span class="agconf low">heuristic</span>`, `
+      ${t.changed_total ? `<h4>Probably one agent under two credentials · ${plural(t.changed_total, "pair")}</h4>
+        <p class="small">${esc(t.rule.changed_credential)} ${und ? `Not joined yet: accepting ${und === 1 ? "the one undecided pair" : `each of the ${fmt(und)} undecided ones`} would ${fewer > 0 ? `give ${plural(t.estimated_agents_if_changed_accepted, "estimated agent")} instead of ${fmt(t.estimated_agents_now)}` : "not change the count of estimated agents"}. Accept or reject each pair by itself; there is no button for all of them.` : "Every pair is decided."} <span class="muted">${esc(t.rule.count)}</span></p>
+        ${t.changed.map((x) => pair(x)).join("")}${more(t.changed.length, t.changed_total, "pairs")}` : ""}
+      ${t.unsure_total ? `<h4>Two credentials in one thread, not offered · ${plural(t.unsure_total, "pair")}</h4>
+        <p class="small">${esc(t.rule.two_credentials_not_offered)}</p>
+        ${t.unsure.map((x) => pair(x, false)).join("")}${more(t.unsure.length, t.unsure_total, "pairs")}` : ""}
+      ${t.used_total ? `<h4>A credential used inside other actors' threads · ${plural(t.used_total, "credential")}</h4>
+        <p class="small">${esc(t.rule.credential_used_in_thread)} The records it made inside a thread are probably that thread's actor's, not a separate agent's.</p>
+        ${t.used.slice(0, 12).map(cred).join("")}${more(Math.min(12, t.used.length), t.used_total, "credentials")}` : ""}
+      ${hidden ? `<p class="small">Not listed: ${[lo.order_not_known ? `${plural(lo.order_not_known, "thread pair")} with a credential seen as data in a record whose order against its first use cannot be told (no times, or the same time)` : "", lo.not_read_as_data ? `${plural(lo.not_read_as_data, "thread pair")} with a credential in a form this pack could not read as data` : ""].filter(Boolean).join("; ")}. The tool has nothing to tell a change of credential from a hand-over there.</p>` : ""}
+      <p class="small muted">${esc(t.rule.caveat)}</p>`,
+      { sub: esc(t.rule.what) });
+  }
+
+  // the Inspector's lines on the thread tier, one per decision: a pair the user rejected is never called "probably one agent"
+  function threadLines(tt, other) {
+    const names = (rows) => rows.slice(0, 4).map((x) => ent.actor(other(x))).join(" ") + (rows.length > 4 ? " …" : "");
+    const ch = tt.changed || [], un = (tt.unsure || []).filter((x) => !x.decision);
+    const open = ch.filter((x) => !x.decision), acc = ch.concat(tt.unsure || []).filter((x) => x.decision === "accept"), rej = ch.concat(tt.unsure || []).filter((x) => x.decision === "reject");
+    return [
+      open.length ? `<p class="small" data-tier="open">Shares a thread with ${names(open)}: probably one agent under two credentials (a heuristic; not joined unless accepted in Agents).</p>` : "",
+      acc.length ? `<p class="small" data-tier="accepted">Shares a thread with ${names(acc)}: accepted by you as one agent.</p>` : "",
+      rej.length ? `<p class="small" data-tier="rejected">Shares a thread with ${names(rej)}: rejected by you, counted as two agents.</p>` : "",
+      un.length ? `<p class="small" data-tier="unsure">Shares a thread with ${names(un)}, with evidence against one agent or too little for a proposal: the tool cannot tell one agent from two (a heuristic; not offered for joining).</p>` : "",
+    ].join("");
+  }
+
   function evidenceRow(x, against) {
     const pts = x.points > 0 ? `+${x.points}` : String(x.points);
     return `<li class="${against ? "ag-against" : ""}"><span class="agpts">${pts}</span> ${esc(x.text)}${x.records?.length ? ` <span class="agrecs">${x.records.map((id) => ent.rec(id)).join(" ")}</span>` : ""}</li>`;
@@ -103,7 +152,7 @@
     const btn = (d, label, cls = "") => `<button type="button" class="${cls}" data-dec="${d}" data-a="${esc(x.a)}" data-b="${esc(x.b)}">${label}</button>`;
     return `<div class="agprop ${dec ? "dec-" + dec : ""}">
       <div class="agph">
-        <div class="agpair">${ent.actor(x.a)} <span class="muted">+</span> ${ent.actor(x.b)}</div>
+        <div class="agpair">${ent.actor(x.a)} <span class="muted">+</span> ${ent.actor(x.b)}${x.tier ? ` <span class="agconf none" title="${x.tier === "changed_credential" ? "Listed above as probably one agent under two credentials (a heuristic)" : x.tier === "two_credentials_not_offered" ? "Listed above, not offered: the score does not propose the pair or holds evidence against it (a heuristic)" : "Listed above: one of the two was seen as data before its first use, or before its first use in the thread the two share (a heuristic)"}">same thread</span>` : ""}</div>
         <div class="agscore">${confBadge(x.confidence)} <span class="agsbar"><i style="width:${Math.max(0, Math.min(1, x.score / maxScore)) * 100}%;background:${CONF_COLOR[x.confidence] || "#ccc"}"></i></span> <b>${fmt(x.score)}</b> <span class="muted small">points</span></div>
         <div class="agbtns">${dec ? `<span class="agdecided ${dec}">${dec === "accept" ? "accepted: one agent" : "rejected: two agents"}</span> ${btn("clear", "Undo", "link")}` : `${btn("accept", "Accept", "primary")} ${btn("reject", "Reject")}`}</div>
       </div>
@@ -259,7 +308,7 @@
     const box = host.querySelector(".agins");
     if (!box) return;
     api("/api/x/identity?actor=" + encodeURIComponent(key)).then((r) => {
-      const ro = r.role;
+      const ro = r.role, tt = r.thread_tier || {};
       const other = (x) => (x.a === key ? x.b : x.a);
       const strong = r.proposals.filter((x) => x.decision === "accept" || (x.decision !== "reject" && (x.confidence === "high" || x.confidence === "medium")));
       const weak = r.proposals.filter((x) => !x.decision && x.confidence === "low").length;
@@ -268,6 +317,9 @@
         ${ro ? `<p class="small">${roleBadge(ro.role)} <span class="muted">${esc(ro.why)}</span></p>` : '<p class="small muted">No role: it ran no action.</p>'}
         ${strong.length ? `<p class="small">Probably the same agent as:</p>${strong.slice(0, 6).map(line).join("")}${more(Math.min(6, strong.length), strong.length, "proposals")}` : `<p class="small muted">No high or medium ${term("merge_proposal", "merge proposal")} names this actor: no strong counted evidence that it shares an agent with another named actor.</p>`}
         ${weak ? `<p class="small muted">${plural(weak, "weaker (low-confidence) proposal")} also name${weak === 1 ? "s" : ""} it.</p>` : ""}
+        ${tt.used_as ? `<p class="small">Seen as data in ${ent.rec(tt.used_as.first_seen_record)} ${tt.used_as.seen_after_first_use ? "after its first use and before these threads used it" : "before its first use"}, then used inside the threads of ${plural(tt.used_as.users_total, "other named actor")} (${tt.used_as.users.slice(0, 4).map((u) => ent.actor(u.actor)).join(" ")}${tt.used_as.users_total > 4 ? " …" : ""}): its records there are probably theirs, not a separate agent's. A heuristic.</p>` : ""}
+        ${tt.uses?.length ? `<p class="small">Its threads also use ${tt.uses.slice(0, 4).map((u) => ent.actor(u.credential)).join(" ")}, seen as data before these threads first used ${tt.uses.length === 1 ? "it" : "them"} (${plural(tt.uses.reduce((n, u) => n + u.records, 0), "record")}). A heuristic.</p>` : ""}
+        ${threadLines(tt, other)}
         ${r.group ? `<p class="small muted">In a group of ${plural(r.group.actors.length, "named actor")} counted as one ${term("estimated_agent", "estimated agent")}.</p>` : ""}
         <button type="button" class="link" data-gotab-agents>Open the Agents tab</button>`;
       const b = box.querySelector("[data-gotab-agents]");

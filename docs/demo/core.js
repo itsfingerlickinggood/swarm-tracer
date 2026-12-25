@@ -104,6 +104,52 @@ function span() {
   return sp ? [toTime(sp[0]), toTime(sp[1]) + 3600e3] : null;
 }
 
+// ------------------------------------------------------------------ notes on how the data was read
+// summary.warnings: the server's sentences about an undated trace, times set aside or kept as logged, the order-only
+// clock, repeated ids. They change what every number of time means, so they are shown open wherever times are drawn
+// (Overview, Timeline) and counted in the top bar, not only in the Overview's collapsed "How the data was read".
+const orderClock = () => !!S.summary?.order_clock;
+// what a caption calls the times it shows
+const timesWord = (usual) => (orderClock() ? "order-only clock: positions in the file, not real times" : usual);
+// what follows one time of the trace: "UTC", or under the order-only clock the words that say it is no time at all
+// ("2000-01-01 02:05 UTC" was shown for a record that carries no time). Times of this machine (when a file was
+// loaded, when an item was pinned) are real and keep their "UTC".
+const utcWord = () => (orderClock() ? "(file position, not a time)" : "UTC");
+// summary.phases, the data's turning points, as a view may draw them. Under the order-only clock every "hour" holds 60
+// records, so the surge and the busiest hour are made by the clock and by nothing in the trace ("the next 6 hours hold
+// 360 actions, 360.0x the 6 before", "60 timed actions" for any trace). Only the first and the last record are kept
+// then, named as positions in the file. The list the server sends is not changed; with times it is drawn as it is.
+const phasesShown = (list) => (!orderClock() ? list || [] : (list || []).filter((p) => p.key === "first" || p.key === "last")
+  .map((p) => ({ ...p, name: p.key === "first" ? "First record in the file" : "Last record in the file", why: "a position in the file, not a time", clock: true })));
+// One line above every tab's pane while the order-only clock is on. The Overview and the Timeline carry the full
+// reading notes at their top (dataNotes); every other tab and every Forensics section shows times, waits and
+// per-hour charts too, and had no word on it in the pane. It sits outside #left, so no view can draw over it and
+// it stays in sight when the pane is scrolled. A trace with times never gets it.
+const CLOCK_STRIP = "Order-only clock: no record in this trace carries a time. Every time, hour, wait and rate on this tab is a position in the file (one minute per record), not a real time.";
+function drawClockStrip() {
+  // [element id, the pane it stands above, shown now, its words]. The Inspector's cards (a record, an actor's active
+  // span and warning signs, a place's hours, a conversation) get the same line in short, above the pane.
+  for (const [id, host, on, text] of [
+    ["clockstrip", "left", orderClock() && !["overview", "timeline"].includes(S.tab), CLOCK_STRIP],
+    ["clockstrip2", "trace", orderClock(), "Order-only clock: the times in this pane are positions in the file, not real times."]]) {
+    let el = $(id);
+    if (!el) {
+      if (!on || !$(host)) continue;
+      el = document.createElement("div");
+      el.id = id; el.className = "clockstrip"; el.setAttribute("role", "note");
+      $(host).before(el);
+    }
+    el.hidden = !on;
+    if (on) el.innerHTML = `${esc(text)} <button type="button" class="link" data-gonotes>The note in full</button>`;
+  }
+}
+function dataNotes(s = S.summary) {
+  const w = s?.warnings || [];
+  if (!w.length) return "";
+  // lit for a moment after the top bar's note was clicked (see the data-gonotes handler), so the click shows where it led
+  return `<div class="datanote${(S.notesLit || 0) > Date.now() ? " lit" : ""}" role="note"><b>${w.length === 1 ? "A note on how this trace was read. It changes" : `${w.length} notes on how this trace was read. They change`} what the numbers below mean.</b>${w.map((x) => `<p class="small">${esc(x)}</p>`).join("")}</div>`;
+}
+
 // ------------------------------------------------------------------ text measuring
 const textWidth = (() => {
   const ctx = document.createElement("canvas").getContext("2d");
@@ -288,7 +334,8 @@ function listView(host, name, headers, rowFn, rows, total, onRow) {
 function onResize(host, draw) {
   if (!window.ResizeObserver || !host) return;
   let w = host.clientWidth, t = null;
-  new ResizeObserver(() => { if (host.isConnected && Math.abs(host.clientWidth - w) > 24) { w = host.clientWidth; clearTimeout(t); t = setTimeout(draw, 120); } }).observe(host);
+  // the redraw waits 120 ms: by then the reader may have left the tab, and a draw into a view that is gone throws
+  new ResizeObserver(() => { if (host.isConnected && Math.abs(host.clientWidth - w) > 24) { w = host.clientWidth; clearTimeout(t); t = setTimeout(() => { if (host.isConnected) draw(); }, 120); } }).observe(host);
 }
 
 // ------------------------------------------------------------------ label placement (for charts with many labelled dots)
@@ -388,7 +435,7 @@ const GLOSSARY = {
   overwrite: ["Overwrite", "Where every post replaces a whole page, an edit that keeps none of the lines the earlier editor added. The editor may never have seen it, so it is not counted as a message."],
   latency: ["Wait", "Time from a write to the read that picked it up."],
   program: ["Program", "The same code with ids, numbers and hashes masked. A shared program is run by two or more named actors: the first is its source, the rest adopted it."],
-  seen_used: ["Seen, then used", "A token that appears inside a record as data before any record uses it to authenticate: one way a credential passes between agents."],
+  seen_used: ["Seen, then used", "A token that appears inside a record as data before any record uses it to authenticate. It can mean the credential passed between agents. It also happens when an agent's own code holds its credential in a variable the pack does not follow; the credential view says which kind each sighting looks like (a heuristic)."],
   carried: ["Carried token", "A record that authenticates as one identity and holds another identity's token, before that token's own first use."],
   intent: ["Intent", "What an action's code tries to do: the first of the pack's intent patterns that matches it. A pattern match, not proof that it worked."],
   tag: ["Tag", "A behavior pattern found in the code (for example a POST, a bearer token, a shell command). Context tags are shown but never counted as evidence."],
@@ -429,16 +476,39 @@ function openGlossary(q = "") {
   if (!el) { el = document.createElement("div"); el.id = "glossary"; el.className = "glossary"; document.body.appendChild(el); }
   const from = document.activeElement;
   if (!from || !el.contains(from)) glossaryOpener = from && from !== document.body ? from : null;
+  let routes = null;      // null: the glossary's terms; else the reply of /api/routes (the link under the list)
+  const routeItem = (r) => `<div class="gitem"><b><code>${esc(r.method + " " + r.path)}</code></b><p>${esc(r.about || r.note || "")}`
+    + ((r.params || []).length ? " Parameters: " + r.params.map((p) => `<code>${esc(p.name)}</code> ${esc(p.about)}`).join("; ") + "." : "")
+    + (r.body ? ` Body: <code>${esc(r.body)}</code>.` : "") + "</p></div>";
   const draw = (q) => {
+    if (routes) {
+      const ql = (q || "").toLowerCase(), n = routes.notes || {};
+      const rs = (routes.routes || []).filter((r) => !ql || (r.method + " " + r.path + " " + (r.about || "")).toLowerCase().includes(ql));
+      el.querySelector(".glist").innerHTML = routes.error ? `<p class="muted">The route list could not be read: ${esc(routes.error)}</p>`
+        : `<p class="muted small">${esc(n.paging || "")} ${esc(n.parameters || "")} The same list: <code>python3 -m agenttrace routes</code>.</p>`
+          + (rs.map(routeItem).join("") || '<p class="muted">No route matches.</p>');
+      return;
+    }
     const rows = Object.entries(GLOSSARY).filter(([, [n, d]]) => !q || (n + " " + d).toLowerCase().includes(q.toLowerCase()));
     el.querySelector(".glist").innerHTML = rows.map(([k, [n]]) => `<div class="gitem" id="g-${k}"><b>${esc(n)}</b><p>${esc(glossaryText(k))}</p></div>`).join("") || '<p class="muted">No term matches.</p>';
   };
   el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Glossary");
-  el.innerHTML = `<div class="ghead"><h3>What the words mean</h3><input placeholder="Find a term" aria-label="Find a term" value="${esc(q)}"><button type="button" class="link">Close</button></div><div class="glist"></div>`;
+  // Close stays the first button of the panel (the line below binds it by that); the route list has no server to ask in the static demo
+  el.innerHTML = `<div class="ghead"><h3>What the words mean</h3><input placeholder="Find a term" aria-label="Find a term" value="${esc(q)}"><button type="button" class="link">Close</button></div><div class="glist"></div>${STATIC ? "" : '<p class="gfoot muted small">Working from a script? <button type="button" class="link" id="routesbtn">List the API routes</button></p>'}`;
   el.hidden = false;
   setTimeout(() => el.querySelector("input")?.focus(), 0);
   el.querySelector("button").addEventListener("click", () => closeGlossary(true));
   el.querySelector("input").addEventListener("input", (e) => draw(e.target.value));
+  const rb = el.querySelector("#routesbtn");
+  if (rb) rb.addEventListener("click", async () => {
+    const input = el.querySelector("input"), words = routes ? ["What the words mean", "Find a term", "List the API routes"] : ["API routes", "Find a route", "Back to the glossary"];
+    if (routes) routes = null;
+    else { try { routes = await api("/api/routes"); } catch (e) { routes = { error: e.message }; } }
+    el.querySelector("h3").textContent = words[0];
+    input.placeholder = words[1]; input.setAttribute("aria-label", words[1]); input.value = "";
+    rb.textContent = words[2];
+    draw("");
+  });
   draw(q);
 }
 
@@ -481,16 +551,19 @@ async function showCard(target, x, y) {
     el.innerHTML = html; placeCard(x, y);
   } catch (e) { if (HC.key === key) el.innerHTML = `<div class="hcload">${esc(e.message)}</div>`; }
 }
+// The hover cards stand outside both panes, so neither clock line covers them: under the order-only clock each time
+// they show is followed by the Inspector's words (utcWord), and the count of "dated" actions says how they were placed.
 function actorCard(p) {
   const kindWord = { token: "identity token", handle: "self-chosen name", run: "anonymous run", token_via_thread: "token (from its thread)", named: "actor field" }[p.kind] || p.kind;
   const top = p.intents.slice(0, 4);
   return `<div class="hc actor"><div class="hch"><span class="ent actor"><i></i>${esc(short(p.actor))}</span><span class="muted">${esc(kindWord)}${p.shared ? " · shared key" : ""}</span></div>
     ${spark(p.hourly, { w: 260, h: 34, color: C.actor })}
     <div class="hcrow muted small"><span>${when(toTime(p.first))}</span><span>${when(toTime(p.last))}</span></div>
-    <div class="hcstats"><span><b>${fmt(p.actions)}</b> actions (${fmt(p.timed_actions)} dated)</span><span><b>${fmt(p.harmful)}</b> harmful</span><span><b>${fmt(p.places_total)}</b> places</span></div>
+    ${orderClock() ? `<div class="muted small hcclock">first and last ${esc(utcWord())}</div>` : ""}
+    <div class="hcstats"><span><b>${fmt(p.actions)}</b> actions (${fmt(p.timed_actions)} ${orderClock() ? "placed by file position" : "dated"})</span><span><b>${fmt(p.harmful)}</b> harmful</span><span><b>${fmt(p.places_total)}</b> places</span></div>
     <div class="hcstats"><span>messages: <b>${fmt(p.sent)}</b> sent, <b>${fmt(p.received)}</b> received, <b>${fmt(p.partners)}</b> partners</span><span class="muted">with named actors only: ${fmt(p.sent_named)} / ${fmt(p.received_named)} / ${fmt(p.partners_named)}</span></div>
     ${top.length ? stackbar(top.map((i) => ({ label: human(i.intent), value: i.n, color: intentColor(i.intent) })), { h: 8 }) : ""}
-    ${p.signals.length ? `<div class="hcsig">${p.signals.slice(0, 3).map((g) => `<span class="sigdot" style="background:${FAMILY[g.family]?.color}"></span>${esc(g.name)} <span class="muted">${esc(g.time)}</span>`).join("<br>")}</div>` : ""}
+    ${p.signals.length ? `<div class="hcsig">${p.signals.slice(0, 3).map((g) => `<span class="sigdot" style="background:${FAMILY[g.family]?.color}"></span>${esc(g.name)} <span class="muted">${esc(g.time)}${orderClock() ? " " + esc(utcWord()) : ""}</span>`).join("<br>")}</div>` : ""}
     <div class="hcfoot">Click to inspect</div></div>`;
 }
 function placeCard_(p) {
@@ -505,12 +578,12 @@ function placeCard_(p) {
 }
 function recordCard(t) {
   const x = t.explain || {};
-  return `<div class="hc rec"><div class="hch"><span class="ent rec">${esc(t.id)}</span><span class="muted">${esc(t.kind)} · ${esc(t.time || "no time")}</span></div>
+  return `<div class="hc rec"><div class="hch"><span class="ent rec">${esc(t.id)}</span><span class="muted">${esc(t.kind)} · ${esc(t.time || "no time")}${t.time && (orderClock() || t.time_source === "order_clock") ? " " + esc(utcWord()) : ""}</span></div>
     <div class="hcrow">${ent.actor(t.actor)} ${ent.intent(t.intent)}</div>
     <div class="hcwhat">${(x.what || []).slice(0, 2).map(esc).join(" ")}</div>
     ${(x.roles || []).length ? `<div class="roles">${x.roles.slice(0, 4).map((r) => `<span class="role ${esc(r.role)}">${esc(r.label)}</span>`).join("")}</div>` : ""}
     <div class="hcstats"><span><b>${fmt(t.messages_in.length)}</b> messages in</span><span><b>${fmt(t.messages_out.length)}</b> out</span><span><b>${fmt(t.channel_ops.length)}</b> place${t.channel_ops.length === 1 ? "" : "s"}</span><span><b>${fmt(t.same_program_total)}</b> other cop${t.same_program_total === 1 ? "y" : "ies"} of its program</span></div>
-    ${x.harm_share_after != null ? `<div class="small">${meter(x.harm_share_after, HARM, 70)} <b>${pct(x.harm_share_after)}</b> of the dated harm came after it</div>` : ""}
+    ${x.harm_share_after != null ? `<div class="small">${meter(x.harm_share_after, HARM, 70)} <b>${pct(x.harm_share_after)}</b> of the ${orderClock() ? "harmful actions stand after it in the file" : "dated harm came after it"}</div>` : ""}
     <div class="hcfoot">Click to inspect</div></div>`;
 }
 document.addEventListener("mouseover", (e) => {
@@ -608,7 +681,10 @@ window.INSPECTOR_EXTRAS = window.INSPECTOR_EXTRAS || [];
 window.INSPECTOR_BIND = window.INSPECTOR_BIND || [];
 const extras = (kind, key, data) => window.INSPECTOR_EXTRAS.map((f) => { try { return f(kind, key, data) || ""; } catch (e) { console.error(e); return ""; } }).join("");
 const bindExtras = (host, kind, key) => window.INSPECTOR_BIND.forEach((f) => { try { f(host, kind, key); } catch (e) { console.error(e); } });
-function inspect(kind, key, render) {
+// load() fetches, draw(host, data) fills the pane. The last click wins: a reply that arrives after a later click is
+// dropped, or the header would name one record while the body showed another.
+function inspect(kind, key, load, draw) {
+  const seq = INS.seq = (INS.seq || 0) + 1;
   const cur = INS.stack.at(-1);
   if (!cur || cur.kind !== kind || cur.key !== key) INS.stack.push({ kind, key });
   if (INS.stack.length > 30) INS.stack.shift();
@@ -616,18 +692,19 @@ function inspect(kind, key, render) {
   if ($("insBack")) $("insBack").addEventListener("click", () => { INS.stack.pop(); const p = INS.stack.pop(); if (p) ({ record: selectEvent, actor: inspectActor, place: inspectPlace })[p.kind](p.key); });
   const host = $("trace");
   host.innerHTML = '<div class="empty">Loading…</div>';
-  render(host).then(() => { host.scrollTop = 0; }).catch((e) => { host.innerHTML = `<p class="warn">${esc(e.message)}</p>`; });
+  load().then((data) => { if (seq !== INS.seq) return; draw(host, data); host.scrollTop = 0; })
+    .catch((e) => { if (seq === INS.seq) host.innerHTML = `<p class="warn">${esc(e.message)}</p>`; });
 }
 function selectEvent(id) {
   if (!id) return;
   S.selected = id;
-  inspect("record", id, async (host) => { const t = await api("/api/event?id=" + encodeURIComponent(id)); host.innerHTML = recordDossier(t) + extras("record", id, t); bindExtras(host, "record", id); });
+  inspect("record", id, () => api("/api/event?id=" + encodeURIComponent(id)), (host, t) => { host.innerHTML = recordDossier(t) + extras("record", id, t); bindExtras(host, "record", id); });
 }
 function inspectActor(a) {
-  inspect("actor", a, async (host) => { const p = await cached("/api/actor?a=" + encodeURIComponent(a)); host.innerHTML = actorDossier(p) + extras("actor", a, p); bindDossier(host); bindExtras(host, "actor", a); });
+  inspect("actor", a, () => cached("/api/actor?a=" + encodeURIComponent(a)), (host, p) => { host.innerHTML = actorDossier(p) + extras("actor", a, p); bindDossier(host); bindExtras(host, "actor", a); });
 }
 function inspectPlace(ch) {
-  inspect("place", ch, async (host) => { const p = await cached("/api/place?ch=" + encodeURIComponent(ch)); host.innerHTML = placeDossier(p) + extras("place", ch, p); bindDossier(host); bindExtras(host, "place", ch); });
+  inspect("place", ch, () => cached("/api/place?ch=" + encodeURIComponent(ch)), (host, p) => { host.innerHTML = placeDossier(p) + extras("place", ch, p); bindDossier(host); bindExtras(host, "place", ch); });
 }
 function bindDossier(host) {
   host.querySelectorAll("[data-goevents]").forEach((b) => b.addEventListener("click", () => goEvents(JSON.parse(b.dataset.goevents))));
@@ -671,7 +748,7 @@ function recordDossier(t) {
   const pos = a.position && a.timed ? `record ${fmt(a.position)} of ${fmt(a.timed)} dated records by this actor` : "";
   return `
   <div class="dhead"><div><span class="ent rec big" data-noclick data-id="${esc(t.id)}">${esc(t.id)}</span> <span class="badge" title="${esc(KIND_WORD[t.kind] || t.kind)}">${esc(t.kind)}</span> ${ent.intent(t.intent)}</div>
-    <div class="muted small">${esc(t.time ? t.time + " UTC" : "no time")}${t.time_source ? ` (${t.time_source === "estimated" ? term("dated", "estimated") : esc(t.time_source)})` : ""} · by ${ent.actor(t.actor)} <span class="muted">(${actorKind(t.actor_kind)})</span></div></div>
+    <div class="muted small">${t.time_source === "order_clock" ? `<span title="No record of this trace carries a time. ${esc(t.time || "")} is where this record stands in the file, written as a clock time: one minute per record. It is not a real time.">position in the file (order-only clock)</span>` : `${esc(t.time ? t.time + " UTC" : "no time")}${t.time_source ? ` (${t.time_source === "estimated" ? term("dated", "estimated") : esc(t.time_source)})` : ""}`} · by ${ent.actor(t.actor)} <span class="muted">(${actorKind(t.actor_kind)})</span></div></div>
   ${x.copy_of ? `<div class="note small">Not an ${term("action")} itself: ${esc(KIND_WORD[t.kind] || t.kind)}. It repeats or answers ${ent.rec(x.copy_of.record)} (${esc(x.copy_of.why)}), so its identities and places are counted there, not twice.</div>` : ""}
   <div class="dsec what"><h4>What it is</h4><ul>${(x.what || []).map((w) => `<li>${richText(w)}</li>`).join("")}</ul>
     ${t.tags.length || t.context_tags.length ? `<div class="chips"><span class="small muted">${term("tag", "tags")}:</span>${t.tags.map((g) => `<span class="chip" title="${esc(tagName(g))}">${esc(human(g))}</span>`).join("")}${t.context_tags.map((g) => `<span class="chip ctx" title="context only, not evidence: ${esc(tagName(g))}">${esc(human(g))}</span>`).join("")}</div>` : ""}</div>
@@ -749,21 +826,21 @@ function actorDossier(p) {
   const ev = esc(JSON.stringify({ actor: p.actor }));
   return `
   <div class="dhead"><div><span class="ent actor big" data-noclick data-actor="${esc(p.actor)}"><i></i>${esc(short(p.actor))}</span> <span class="badge">${esc(kindWord)}</span>${p.shared ? ' <span class="badge warnb">shared key: stands for many agents</span>' : ""}</div>
-    <div class="muted small">${actorKind(p.kind)} · active ${esc(p.first || "no time")} to ${esc(p.last || "")} UTC</div></div>
+    <div class="muted small">${actorKind(p.kind)} · active ${esc(p.first || "no time")} to ${esc(p.last || "")} ${utcWord()}</div></div>
   <div class="dsec">${spark(p.hourly, { w: 420, h: 46, color: C.actor })}${sparkAxis(420)}<div class="small muted">Its dated records per hour.</div>
     <div class="comp">${[["actions", p.actions], ["dated actions", p.timed_actions], ["harmful actions", p.harmful], ["records incl. responses", p.records], ["messages sent", p.sent], ["messages received", p.received], ["partners", p.partners], ["places", p.places_total], ["programs started", p.programs_started_total], ["programs reused", p.programs_adopted_total]].map(([k, v]) => `<div class="${v ? "" : "zero"}"><b>${fmt(v || 0)}</b><span>${k}</span></div>`).join("")}</div>
     <p class="small muted">Messages count every partner, anonymous runs included; with named actors only: ${fmt(p.sent_named)} sent, ${fmt(p.received_named)} received, ${fmt(p.partners_named)} partners (the numbers on Who talked to whom). Records include the responses and texts credited to this actor through its threads.</p>
     <button type="button" data-goevents="${ev}">List all ${fmt(p.records)} events</button></div>
   <div class="dsec"><h4>What its ${term("action", "actions")} do <span class="muted small">(${term("intent", "intent")}; share of its ${fmt(p.actions)} actions)</span></h4>${hbars(p.intents.map((i) => ({ label: `${esc(human(i.intent))}${isHarm(i.intent) ? ' <span class="harmtag">harm</span>' : ""}`, value: i.n, color: intentColor(i.intent), title: i.what })), { total: p.actions || p.records })}
     ${p.tags.length ? `<div class="small muted" style="margin-top:6px">Patterns found in its code (${term("tag", "tags")}; one action can have several)</div><div class="chips">${p.tags.map((g) => `<span class="chip" title="${esc(g.what)}">${esc(human(g.tag))} <b>${fmt(g.n)}</b></span>`).join("")}</div>` : ""}</div>
-  ${p.signals.length ? `<div class="dsec"><h4>${term("sign", "Warning signs")} it fired</h4>${p.signals.map((g) => `<div class="sigrow"><span class="sigdot" style="background:${FAMILY[g.family]?.color}"></span><b>${esc(g.name)}</b> <span class="muted small">${esc(g.time)} UTC · ${pct(g.harm_share_after)} of the harm still to come</span>${g.record ? " " + ent.rec(g.record) : ""}<div class="small muted">${richText(g.why)}</div></div>`).join("")}</div>` : ""}
+  ${p.signals.length ? `<div class="dsec"><h4>${term("sign", "Warning signs")} it fired</h4>${p.signals.map((g) => `<div class="sigrow"><span class="sigdot" style="background:${FAMILY[g.family]?.color}"></span><b>${esc(g.name)}</b> <span class="muted small">${esc(g.time)} ${utcWord()} · ${pct(g.harm_share_after)} of the harm still to come</span>${g.record ? " " + ent.rec(g.record) : ""}<div class="small muted">${richText(g.why)}</div></div>`).join("")}</div>` : ""}
   <div class="dsec two"><div><h4>Sends ${term("message", "messages")} to</h4>${p.sends_to.length ? hbars(p.sends_to.map((x) => ({ label: ent.actor(x.actor), value: x.n, color: ACCENT }))) + more(p.sends_to.reduce((a, x) => a + x.n, 0), p.sent, "messages (the busiest partners)") : '<p class="muted small">nobody</p>'}</div>
     <div><h4>Hears from</h4>${p.hears_from.length ? hbars(p.hears_from.map((x) => ({ label: ent.actor(x.actor), value: x.n, color: C.actor }))) + more(p.hears_from.reduce((a, x) => a + x.n, 0), p.received, "messages (the busiest partners)") : '<p class="muted small">nobody</p>'}</div></div>
   <div class="dsec"><h4>${term("place", "Places")} it used (${fmt(p.places_total)})</h4>${p.places.length ? `<div class="plist">${p.places.map((r) => `<div>${ent.place(r.channel)} <span class="muted small">${[["write", r.write], ["read", r.read], ["post", r.post]].filter(([, n]) => n).map(([k, n]) => `${fmt(n)} ${k}${n === 1 ? "" : "s"}`).join(", ")}</span></div>`).join("")}</div>` + more(p.places.length, p.places_total, "places, busiest first") : '<p class="muted small">none</p>'}</div>
   ${p.programs_started.length ? `<div class="dsec"><h4>${term("program", "Programs")} it ran first that others reused</h4>${table(["first run", "actors who ran it", "what it does"], p.programs_started.map((x) => [ent.rec(x.record), fmt(x.actors), esc(progWhat(x.what))]))}${more(p.programs_started.length, p.programs_started_total, "programs")}</div>` : ""}
   ${p.programs_adopted.length ? `<div class="dsec"><h4>${term("program", "Programs")} it reused from others</h4>${table(["its first run", "first run by", "after", "what it does"], p.programs_adopted.map((x) => [ent.rec(x.record), ent.actor(x.source), gapWord(x.hours_after_source, x.estimated), esc(progWhat(x.what))]))}${more(p.programs_adopted.length, p.programs_adopted_total, "programs")}</div>` : ""}
   ${p.carried.length ? `<div class="dsec"><h4>${term("carried", "Carried tokens")}</h4>${table(["carrier", "token", "records", "evidence"], p.carried.map((c) => [ent.actor(c.from), ent.actor(c.to), fmt(c.records), c.evidence.map(ent.rec).join(" ")]))}</div>` : ""}
-  ${p.seen_then_used.length ? `<div class="dsec"><h4>${term("seen_used", "Seen as data before its first use")}</h4>${table(["first seen", "record", "first used", "lead"], p.seen_then_used.map((x) => [esc(x.first_seen), ent.rec(x.first_seen_id), esc(x.first_used), hoursWord(x.lead_hours)]))}</div>` : ""}
+  ${p.seen_then_used.length ? `<div class="dsec"><h4>${term("seen_used", "Seen as data before its first use")}</h4>${table(["first seen", "record", "first used", "lead"], p.seen_then_used.map((x) => [esc(x.first_seen), ent.rec(x.first_seen_id), esc(x.first_used), x.lead_minutes == null ? hoursWord(x.lead_hours) : x.lead_minutes < 60 ? `${Math.round(x.lead_minutes)} min` : hoursWord(x.lead_minutes / 60)]))}</div>` : ""}
   <div class="dsec"><p class="small">First record ${ent.rec(p.first_record)} · last ${ent.rec(p.last_record)}</p><button type="button" class="primary" data-ask-q="${esc("Profile the actor " + p.actor + ": what it did, who it exchanged messages with, which programs it shared, and which warning signs it fired.")}">Ask the AI about this actor</button></div>`;
 }
 function placeDossier(p) {
@@ -819,9 +896,18 @@ function hashTab(tab, from) {
 }
 window.addEventListener("hashchange", () => {
   const d = deepLink();
-  if (!S.summary || !d.tab || !VIEWS[d.tab]) return;
+  if (!S.summary) return;
+  // a link pasted or edited in the open app names more than a tab: the unit, a conversation, and the record, actor
+  // or place in the Inspector are applied as a fresh load of the link applies them (openDeepLink)
+  if (d.unit === "agent" || d.unit === "token") { if (S.unit !== d.unit) setUnit(d.unit); takeUnitLink(); }   // setUnit redraws the tab shown
+  const convChanged = d.a && d.b && !(S.conv && S.conv.a === d.a && S.conv.b === d.b);
+  if (convChanged) { S.conv = { a: d.a, b: d.b }; if (!d.tab) d.tab = "network"; }
+  const shown = INS.stack.at(-1);
+  const want = d.rec ? ["record", d.rec] : d.actor ? ["actor", d.actor] : d.place ? ["place", d.place] : null;
+  if (want && !(shown && shown.kind === want[0] && shown.key === want[1])) ({ record: selectEvent, actor: inspectActor, place: inspectPlace })[want[0]](want[1]);
+  if (!d.tab || !VIEWS[d.tab]) return;
   const fxNow = document.querySelector(".fxnav button.on")?.dataset.fx;
-  if (d.tab === S.tab && !(d.tab === "forensics" && d.fx && d.fx !== fxNow)) return;
+  if (d.tab === S.tab && !convChanged && !(d.tab === "forensics" && d.fx && d.fx !== fxNow)) return;
   if (d.fx) FX_WANT = d.fx;
   goTab(d.tab);
 });
@@ -846,6 +932,7 @@ function render() {
   el.scrollTop = 0;
   if (!f) { el.innerHTML = `<p class="warn">No view named ${esc(S.tab)}.</p>`; return; }
   const back = S.scroll?.[S.tab];
+  drawClockStrip();
   const my = ++RENDER_SEQ;      // the unit map loads once per dataset; a view is drawn after it, and only the latest request draws
   UNITS_P.then(() => (my === RENDER_SEQ ? f(el, S.summary) : null)).then(() => { if (back) setTimeout(() => { if ($("left").scrollHeight > back) $("left").scrollTop = back; }, 400); })
     .catch((e) => { el.insertAdjacentHTML("beforeend", `<p class="warn">${esc(e.message)}</p>`); console.error(e); });
@@ -881,9 +968,25 @@ function tabCounts(s) {
 function drawRibbon(s) {
   const sp = s.time_test?.span, u = S.units, agent = byAgent() && u;
   const named = s.actions?.named_actors ?? Object.entries(s.actor_kinds || {}).filter(([k]) => k !== "run").reduce((a, [, v]) => a + v, 0);
-  $("ribbon").innerHTML = [
-    sp ? [term("dated", "span"), (() => { const a = toTime(sp[0]), b = toTime(sp[1]); const da = dayWord(a), db = dayWord(b); return da.split(" ")[0] === db.split(" ")[0] ? `${da}–${db.split(" ")[1]}` : `${da}–${db}`; })()] : null,
-    [term("dated", "dated"), pct(s.timed / s.records)],
+  // first in the bar, where a narrow window does not cut it off: how many notes the server has on how the trace was read.
+  // Its class is rbnote alone, not rb: the items after it keep their positions among "#ribbon .rb" (tools/interact.py reads them by index)
+  const w = s.warnings || [];
+  const notes = w.length ? `<span class="rbnote"><b>${fmt(w.length)}</b><button type="button" class="link" data-gonotes title="${esc(w.join("\n\n"))}">${w.length === 1 ? "note" : "notes"} on how the trace was read</button></span>` : "";
+  // pack coverage (agenttrace/coverage.py): said on every tab when its level is poor; the checks are on the Overview.
+  // Like the note before it, its class is not rb, so the counted items keep their positions. A summary without the key draws nothing.
+  // The headline comes with the report: it names the pack only when what a rule of the pack can change reaches the tenth by
+  // itself; otherwise the mark does not say "pack" either. Records counted by rule R5 (read and write in one record) never raise the level.
+  const coverHead = s.coverage?.headline || "Part of this trace is read poorly.";
+  const cover = s.coverage?.level === "poor"
+    ? `<span class="rbcover"><b>poor</b><button type="button" class="link" data-gocover title="${esc(`${coverHead} ${s.coverage.note || ""} Click for the checks.`)}">${/^The pack /.test(coverHead) ? "pack coverage (heuristic)" : "reading of this trace (heuristic)"}</button></span>` : "";
+  // with a mark in it the bar may wrap onto a second line (app.css, .ribbon.marked): the marks then stand under the
+  // counts and nothing is pushed out of the window
+  $("ribbon").classList.toggle("marked", !!(notes || cover));
+  $("ribbon").innerHTML = notes + cover + [
+    // an undated trace read in file order (--order-clock): the span and the dated share would be invented numbers
+    s.order_clock ? ['<span title="No record carries a time. Each record was given a time from its position in the file, so order is as logged and every clock time, wait and rate is invented.">order-only clock: times are not real</span>', "file order"]
+    : sp ? [term("dated", "span"), (() => { const a = toTime(sp[0]), b = toTime(sp[1]); const da = dayWord(a), db = dayWord(b); return da === db ? da : da.split(" ")[0] === db.split(" ")[0] ? `${da}–${db.split(" ")[1]}` : `${da}–${db}`; })()] : null,
+    s.order_clock ? null : [term("dated", "dated"), pct(s.timed / s.records)],
     agent ? [`${term("agent", "estimated agents")} ${estMark()} <em class="ribsub">${u.no_merges ? UNIT_NONE : `(${fmt(u.tokens)} tokens)`}</em>`, fmt(u.agents)]
       : [`${term("named", "named actors")}${s.identities_total != null && s.actions?.named_actors != null && s.identities_total !== s.actions.named_actors ? ` <em class="ribsub">of ${fmt(s.identities_total)} identities seen</em>` : ""}`, fmt(named)],
     [term("place", "places"), fmt(s.flow.channels)],
@@ -891,17 +994,68 @@ function drawRibbon(s) {
       : s.flow.deliveries_between_named_actors != null && s.flow.deliveries_between_named_actors !== s.flow.deliveries
         ? [`${term("message", "named messages")} <em class="ribsub">${fmt(s.flow.deliveries)} incl. anonymous runs</em>`, fmt(s.flow.deliveries_between_named_actors)]
         : [term("message", "messages"), fmt(s.flow.deliveries)],
-  ].map((x, i) => (x ? `<span class="rb${i === 2 || i === 4 ? " rbkey" : ""}"><b>${x[1]}</b>${x[0]}</span>` : "")).join("");
+  ].map((x, i) => (x ? `<span class="rb${i === 2 || i === 4 ? " rbkey" : ""}${i === 0 && s.order_clock ? " rbclock" : ""}"><b>${x[1]}</b>${x[0]}</span>` : "")).join("");
 }
+// the note in the top bar leads to the notes at the top of the Overview and lights them for a moment: for a reader who
+// is on the Overview already, that is all the click can show
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-gonotes]")) return;
+  S.scroll.overview = 0;
+  S.notesLit = Date.now() + 2000;
+  if (S.tab !== "overview") { goTab("overview"); return; }
+  $("left").scrollTop = 0;
+  document.querySelectorAll("#left .datanote").forEach((el) => { el.classList.remove("lit"); void el.offsetWidth; el.classList.add("lit"); });
+});
+// the "pack coverage" mark in the top bar and the Overview's banner lead to the checks, in the Overview's "How the data was read"
+function showCoverage() {
+  const d = document.querySelector("#left .ovmethod");
+  if (d) d.open = true;
+  $("ovcoverage")?.scrollIntoView({ block: "start" });
+}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-gocover]")) return;
+  S.scroll.overview = 0;
+  if (S.tab !== "overview") { S.openCoverage = true; goTab("overview"); return; }      // the Overview opens the block once it is drawn
+  showCoverage();
+});
 function status(t, bad) { const el = $("status"); el.textContent = t || ""; el.className = "status" + (bad ? " bad" : t ? " busy" : ""); }
 function setSummary(s) {
+  // another file was loaded (not the same trace growing in live mode): filters, selections and queries typed for the
+  // old one name actors and records this one may not hold, and a view that kept them said false things about it
+  // ("0 message lines drawn" for a lane that does not exist). Views listen for "datasetchange" and start afresh;
+  // the address keeps the tab and drops the rest.
+  // "Another" is told by the load number the server gives every load (summary.load_id), not by the name alone: two
+  // different files called trace.jsonl are two datasets, and so is one file read again with another pack. Live mode's
+  // re-reads of the trace it watches keep their number, so a trace that grows keeps its filters. A summary without
+  // the number (a static export) is told by its name, as before.
+  const changed = !!S.summary && (S.summary.name !== s.name || (S.summary.load_id ?? null) !== (s.load_id ?? null));
+  const grown = !!S.summary && !changed;      // the same load again: a live trace that grew
   S.summary = s;
-  S.conv = null;
   S.cache = new Map();
-  INS.stack = [];
-  // whatever the Inspector showed belonged to the previous dataset
-  if ($("trace")) { $("trace").innerHTML = '<div class="empty">Hover any record id, actor or place anywhere in the app for a quick card. Click it to inspect it here.</div>'; $("traceid").textContent = "select a record, actor or place"; }
-  S.ev = { q: "", kind: "", intent: "", tag: "", actor: "", hour: "", channels: false, offset: 0 };
+  if (changed) {
+    S.scroll = {};
+    try {
+      const p = new URLSearchParams(location.hash.replace(/^#/, "")), keep = new URLSearchParams();
+      for (const k of ["tab", "fx", "ai"]) if (p.get(k)) keep.set(k, p.get(k));
+      history.replaceState(null, "", "#" + keep.toString());
+    } catch { /* file: or sandboxed */ }
+    // what was chosen, opened or typed for the previous dataset: the Events filter, the open conversation, the selected
+    // record, the text in the search box and whatever the Inspector showed. A live refresh of the same load keeps all
+    // of them (they were dropped on every refresh, so a filter typed while a trace grew lasted until the next one).
+    S.conv = null;
+    S.selected = null;
+    S.ev = { q: "", kind: "", intent: "", tag: "", actor: "", hour: "", channels: false, offset: 0 };
+    if ($("omni")) { $("omni").value = ""; $("omni").dispatchEvent(new Event("input")); }     // the open list of hits closes too
+    INS.stack = [];
+    INS.seq = (INS.seq || 0) + 1;     // an answer still on its way belongs to the previous dataset: inspect() drops it
+    if ($("trace")) { $("trace").innerHTML = '<div class="empty">Hover any record id, actor or place anywhere in the app for a quick card. Click it to inspect it here.</div>'; $("traceid").textContent = "select a record, actor or place"; }
+    document.dispatchEvent(new CustomEvent("datasetchange"));
+  } else if (grown && INS.stack.length && $("traceid") && !$("insStale")) {
+    // the Inspector is left as it is (a redraw would lose the reader's place and a note half typed), and says that
+    // what it shows was read before the trace grew, with a button that reads it again
+    $("traceid").insertAdjacentHTML("beforeend", ' <button type="button" class="link" id="insStale" title="The trace has grown since this was opened: what is shown here was read before that. Click to read it again.">trace grew: read again</button>');
+    $("insStale").addEventListener("click", () => { const p = INS.stack.at(-1); if (p) ({ record: selectEvent, actor: inspectActor, place: inspectPlace })[p.kind](p.key); });
+  }
   const sp = s.time_test?.span;
   $("dsname").innerHTML = `<b title="${esc(s.name)}">${esc(s.name)}</b><span title="${esc(`${fmt(s.records)} records · pack: ${s.pack}${s.pack_choice ? " (picked automatically: " + s.pack_choice.why + ")" : ""}`)}">${fmt(s.records)} records · ${esc(s.pack)}${s.pack_choice ? " (auto)" : ""}</span>`;
   loadUnits().then(() => { if (S.summary === s) { drawRibbon(s); tabCounts(s); } });
@@ -933,6 +1087,7 @@ function setSummary(s) {
       try {
         const r = await api("/api/search?q=" + encodeURIComponent(q));
         if (my !== seq) return;
+        out.dataset.q = q;          // which query this list answers (Enter checks it)
         const sec = (title, items) => items.length ? `<div class="oh">${title}</div>${items.join("")}` : "";
         out.innerHTML = sec("Actors", r.actors.map((a) => `<div class="oi" data-actor="${esc(a.actor)}" data-nocard><span class="ent actor${a.kind === "run" ? " run" : ""}"><i></i>${esc(short(a.actor))}</span><span class="muted">${esc({ token: "token", token_via_thread: "token via thread", handle: "self-chosen name", run: "anonymous run", named: "actor field" }[a.kind] || a.kind)} · ${fmt(a.records)} records</span></div>`)) +
           sec("Places", r.places.map((p) => `<div class="oi" data-place="${esc(p.channel)}" data-nocard><span class="ent place wrap"><i></i>${esc(placeLabel(p.channel))}</span><span class="muted">${p.messages ? plural(p.messages, "message") : plural(p.ops, "operation")}</span></div>`)) +
@@ -949,7 +1104,27 @@ function setSummary(s) {
     const o = opts(), cur = o.findIndex((x) => x.classList.contains("on"));
     if (e.key === "ArrowDown" && !out.hidden && o.length) { e.preventDefault(); activate((cur + 1) % o.length); }
     else if (e.key === "ArrowUp" && !out.hidden && o.length) { e.preventDefault(); activate((cur - 1 + o.length) % o.length); }
-    else if (e.key === "Enter") { const pick = cur >= 0 ? o[cur] : o[0]; if (pick) pick.click(); }
+    else if (e.key === "Enter") {
+      // the list on screen may still answer an older query (the search waits 180 ms, then for the server): Enter then
+      // opened the first hit of what was typed before. Ask for the text now in the box and open its first hit.
+      const typed = box.value.trim();
+      if (!out.hidden && out.dataset.q === typed) { const pick = cur >= 0 ? o[cur] : o[0]; if (pick) pick.click(); return; }
+      if (!typed || !S.summary) return;
+      e.preventDefault(); clearTimeout(t);
+      const my = ++seq;
+      api("/api/search?q=" + encodeURIComponent(typed)).then((r) => {
+        if (my !== seq || box.value.trim() !== typed) return;
+        const rec = r.records.find((x) => x.id === typed) || null, actor = r.actors.find((a) => a.actor === typed) || null, place = r.places.find((p) => p.channel === typed) || null;
+        if (rec) selectEvent(rec.id);
+        else if (actor) inspectActor(actor.actor);
+        else if (place) inspectPlace(place.channel);
+        else if (r.actors[0]) inspectActor(r.actors[0].actor);
+        else if (r.places[0]) inspectPlace(r.places[0].channel);
+        else if (r.records[0]) selectEvent(r.records[0].id);
+        else { goEvents({ q: typed }); }
+        close();
+      }).catch(() => { /* the list shows the error when the debounced search runs */ });
+    }
     else if (e.key === "Escape" || e.key === "Tab") close();   // Tab moves on: the list must not stay open behind the focus
   });
   out.addEventListener("click", () => setTimeout(close, 0));
@@ -1063,13 +1238,23 @@ function bothSharesText(asCounted, after) {
   return same ? pct(asCounted) : `${pct(asCounted)} as counted, ${pct(after)} ${WI_IF}`;
 }
 
+// A unit named in the address is applied once and then taken out of it (as Forensics does with q): left there, Back or
+// Forward to that entry set the unit again, over what the reader has chosen since. The choice is kept in this browser (st.unit).
+function takeUnitLink() {
+  try {
+    const p = new URLSearchParams(location.hash.replace(/^#/, ""));
+    if (!p.has("unit")) return;
+    p.delete("unit");
+    history.replaceState(null, "", location.pathname + location.search + (p.toString() ? "#" + p.toString() : ""));
+  } catch { /* file: or sandboxed */ }
+}
 function deepLink() {
   return Object.fromEntries(new URLSearchParams(location.hash.replace(/^#/, "")).entries());
 }
 function openDeepLink() {
   const d = deepLink();
   if (d.ai === "wide") document.body.classList.add("aiwide");
-  if (d.unit === "agent" || d.unit === "token") setUnit(d.unit);     // #unit=token: count by tokens (also used to capture figures)
+  if (d.unit === "agent" || d.unit === "token") { setUnit(d.unit); takeUnitLink(); }     // #unit=token: count by tokens (also used to capture figures)
   if (d.a && d.b) { S.conv = { a: d.a, b: d.b }; if (!d.tab) d.tab = "network"; }   // a conversation link
   if (d.tab === "live") $("livebtn")?.click();                       // the Live drawer is not a tab
   else if (d.tab && VIEWS[d.tab]) goTab(d.tab);
@@ -1088,7 +1273,7 @@ function watchDataset() {
   const check = async () => {
     try {
       const st = await api("/api/state");
-      if (st.loaded && datasetKey(st.summary) !== datasetKey(S.summary)) {
+      if (st.loaded && (datasetKey(st.summary) !== datasetKey(S.summary) || (st.summary.load_id ?? null) !== (S.summary?.load_id ?? null))) {
         const had = !!S.summary;
         setSummary(st.summary);
         if (had) status("The server now holds a different dataset; the page has been refreshed to match.");

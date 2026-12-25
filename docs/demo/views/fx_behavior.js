@@ -14,6 +14,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
     leadlag: ["Lead–lag", "How two actors' hourly activity lines up when one is shifted by up to 6 hours. If B's rises and falls best match A's from a few hours earlier, A 'leads' B. A timing pattern only: it does not show that A caused or told B anything."],
     anomaly: ["Pattern break", "An hour in which an actor did something unlike its own past: a burst (at least 3× its median busy hour and 10+ actions), its first time at a new place or with a new intent, its first harmful action or its first message."],
     story: ["Chronology", "Sentences generated from counted facts only (no AI), each with the record ids behind it, in time order and grouped by the stretches of the incident."],
+    change: ["Behaviour change", "The first action with an intent label that its history had not shown, where the history holds at least 3 earlier dated actions over at least 6 hours. The history is the record's named actor (its credential or name) or, failing that, its thread. A heuristic: it says the action is new for that history, not that it is hostile, and it cannot follow an agent that changes credential and thread at once. The two thresholds were chosen on one staged run."],
   });
 
   // ------------------------------------------------------------------ shared
@@ -51,6 +52,8 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
 
   // ================================================================== 1. program evolution
   const EV = { id: null, sel: null, all: false };
+  // another trace: its own first program and the version the view picks, not the numbers chosen on the trace before
+  document.addEventListener("datasetchange", () => Object.assign(EV, { id: null, sel: null, all: false }));
   async function evolution(host) {
     const r = await get("/api/x/fx_evolution", host, still(host));
     if (!r || !host.isConnected) return;
@@ -171,7 +174,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
       <div class="kpis">
         ${kpi(term("stage", "stages reached"), fmt(r.stages.length), "by any action")}
         ${kpi("named actors on the ladder", fmt(r.actors_total), `${fmt(three)} at 3+ stages`)}
-        ${kpi("most stages, one actor", fmt(r.actors[0]?.stages ?? 0), r.actors[0] ? short(r.actors[0].actor) : "")}
+        ${kpi("most stages, one actor", fmt(r.actors[0]?.stages ?? 0), r.actors[0] ? esc(short(r.actors[0].actor)) : "")}
       </div>
       ${r.dated ? card("Attack stages over time", `<div id="fxbLad"></div><div id="fxbLadKey" class="legend"></div>`, { sub: `Stages as rows (the usual order of an attack, top to bottom); time left to right. The black diamond is the swarm's first action at each stage (by any actor, anonymous runs included). Thin lines: the ${fmt(top.length)} named actors who reached the most stages, each joining its first arrival at every stage it reached. Hover for details, click a mark to open its record.` }) : '<p class="warn">No action at any stage has a time, so only the counts are shown.</p>'}
       ${card("Each stage", `<div id="fxbLadT"></div>`, { sub: "First: the first dated action at the stage. Named actors: how many distinct named actors had at least one action there. Via: what put actions at the stage (an evidence tag or an intent)." })}
@@ -300,6 +303,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
     message: { label: "first message", color: "#0f766e", shape: "ring" },
   };
   const AN = { only: "" };
+  document.addEventListener("datasetchange", () => { AN.only = ""; });   // another trace: every kind of pattern break listed again
   function shape(k, x, y, r = 4.5) {
     const c = KINDS[k].color;
     switch (KINDS[k].shape) {
@@ -352,7 +356,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
         const x = X(tOf(m.hour)) + bw / 2;
         const order = ["harm", "message", "burst", "intent", "place"];
         const k = order.find((o) => ks.some((q) => q.kind === o));
-        s += `<g class="fxbmark" data-actor-hour="${esc(m.hour)}" data-a="${esc(a.actor)}" style="cursor:pointer">${shape(k, x, y + rowH / 2, k === "place" ? 3.2 : 4.5)}<title>${esc(short(a.actor))} · ${esc(m.hour)}:00 UTC\n${esc(markText({ kinds: ks }))}\nClick to list the events</title></g>`;
+        s += `<g class="fxbmark" data-actor-hour="${esc(m.hour)}" data-a="${esc(a.actor)}" style="cursor:pointer">${shape(k, x, y + rowH / 2, k === "place" ? 3.2 : 4.5)}<title>${esc(short(a.actor))} · ${esc(m.hour)}:00 ${utcWord()}\n${esc(markText({ kinds: ks }))}\nClick to list the events</title></g>`;
       });
     });
     s += axis(t0, t1, X, H - 22, padL, W - padR);
@@ -369,6 +373,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
     if (!host.isConnected) return;
     host.innerHTML = `
       <div class="fxbbar2"><button type="button" id="fxbMd" class="primary">Download Markdown</button> <button type="button" id="fxbCopy">Copy Markdown</button> <span class="muted small">${plural(r.sentences, "sentence")}, each from counted facts with the records behind it. Also at <code>/api/x/fx_story</code> (add <code>?format=md</code> for Markdown).</span></div>
+      ${(r.notes || []).length ? dataNotes({ warnings: r.notes }) : ""}
       <div class="card fxbstory">
         <p>${r.opening.map(esc).join(" ")}</p>
         ${r.paragraphs.length ? r.paragraphs.map((p) => `<h4>${esc(p.name)}${p.what ? ` <span class="muted">${esc(p.what)}${p.since ? `, from ${esc(when(tOf(p.since)))}` : ""}</span>` : ""}</h4><ul>${p.sentences.map(sentence).join("")}</ul>`).join("") : '<p class="muted">No dated moment to tell: the trace has no dated actions, harmful actions, messages or stage firsts.</p>'}
@@ -386,11 +391,84 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
     });
   }
 
+  // ================================================================== 6. behaviour changes (a heuristic, not a sign)
+  const CH = { hours: null };
+  document.addEventListener("datasetchange", () => { CH.hours = null; });   // another trace: its own default floor, not the one picked before
+  // a text cell that must not be crushed to one character per line in a narrow window: the table scrolls sideways instead
+  const chWide = (html) => (html ? `<div class="chwide" style="min-width:150px">${html}</div>` : "");
+  const chMeets = (f, n, h) => !!f && f.records_before >= n && f.hours_before >= h;
+  const chCmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  // The entries of the route's floor read at a higher one: keep an entry when one of its two histories meets the
+  // floor, take the basis and the facts of that history (actor first) and rank again. The server's
+  // behavior_change.refloor does the same and is tested against the route asked with that floor.
+  function chRefloor(items, n, h) {
+    const out = [];
+    items.forEach((x) => {
+      const basis = chMeets(x.by_actor, n, h) ? "actor" : chMeets(x.by_thread, n, h) ? "thread" : null;
+      if (!basis) return;
+      const f = basis === "actor" ? x.by_actor : x.by_thread;
+      out.push({ ...x, basis, records_before: f.records_before, hours_before: f.hours_before, intents_before: f.intents_before });
+    });
+    const first = (x) => (x.credential_changed === true ? 0 : 1);
+    out.sort((a, b) => first(a) - first(b) || b.hours_before - a.hours_before || chCmp(a.time || "", b.time || "") || chCmp(a.record, b.record));
+    out.forEach((x, i) => { x.rank = i + 1; });
+    return out;
+  }
+  const chCounts = (items) => ({ by_actor: items.filter((x) => x.basis === "actor").length, by_thread: items.filter((x) => x.basis === "thread").length,
+    credential_changed: items.filter((x) => x.credential_changed === true).length });
+  async function changes(host) {
+    const base = await get("/api/x/fx_changes", host);
+    if (!host.isConnected) return;
+    const n0 = base.rule.min_records, h0 = base.rule.min_hours, oc = base.order_clock;
+    // under the order-only clock an "hour" is 60 records of file order: say that, never hours
+    const span = (h) => (oc ? `${fmt(Math.round(h * 60))} records of file order` : `${fmt(Math.round(h * 10) / 10)} h`);
+    const floorWord = (h) => (oc ? `${fmt(Math.round(h * 60))} records` : `${fmt(h)} hours`);
+    if (!base.total) {
+      host.innerHTML = `<p class="muted">${base.empty_reason ? esc(base.note) : `No named actor or thread with at least ${fmt(n0)} earlier actions over ${floorWord(h0)} did anything it had not done before.`}</p>`;
+      return;
+    }
+    const cut = base.total > base.returned;                      // the route gave the first entries only
+    const isStatic = typeof STATIC !== "undefined" && !!STATIC;   // the hosted demo: no further request
+    const floors = [h0, 12, 24, 48].filter((h, i) => i === 0 || h > h0);
+    if (!floors.includes(CH.hours)) CH.hours = h0;
+    const draw = async () => {
+      const h = CH.hours;
+      let items = base.items, total = base.total, counts = base.counts, partial = "";
+      // the rule in words for the floor that is selected (the route sends one note per offered floor)
+      let note = ((base.floors || []).find((f) => f.min_hours === h) || {}).note || (h === h0 ? base.note : "");
+      if (h !== h0 && cut && !isStatic) {
+        const r2 = await get(`/api/x/fx_changes?min_hours=${encodeURIComponent(h)}`, null);
+        if (!host.isConnected) return;
+        items = r2.items; total = r2.total; counts = r2.counts; note = r2.note || note;
+        if (r2.total > r2.returned) partial = ` Showing the first ${fmt(r2.returned)} of ${fmt(r2.total)}.`;
+      } else if (h !== h0) {
+        items = chRefloor(base.items, n0, h); total = items.length; counts = chCounts(items);
+        if (cut) partial = ` Filtering the first ${fmt(base.returned)} of ${fmt(base.total)} entries; the rest was not sent.`;
+      } else if (cut) partial = ` Showing the first ${fmt(base.returned)} of ${fmt(base.total)}.`;
+      const histOf = (x) => `${plural(x.records_before, "action")} over ${span(x.hours_before)}, ${x.basis === "thread" ? "this thread" : x.actor_kind === "token" ? "this credential" : "this actor"}`;
+      const noteOf = (x) => [x.credential_changed === true ? (x.actor_kind === "token" ? "also a credential this thread had not used" : "also an actor this thread had not had") : "",
+        x.harmful_by_pack ? "harmful by the pack's list" : ""].filter(Boolean).join("; ");
+      host.innerHTML = `
+        <p class="lead">${total ? `${plural(total, "action is", "actions are")} the first of ${total === 1 ? "its" : "their"} kind for a named actor or a thread that already had a history. ` : ""}${esc(note)}</p>
+        <ul class="small muted">${(base.limits || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        <div class="kpis">${kpi(term("change", "entries"), fmt(total), "a heuristic list, not signs")}${kpi("by actor", fmt(counts.by_actor), "a credential or a name with a history")}${kpi("by thread", fmt(counts.by_thread), "the actor had no history that long")}${kpi("thread also got a new actor", fmt(counts.credential_changed), "an actor the thread had not had before")}</div>
+        ${card("Behaviour changes (a heuristic)", `<div class="fxbfilter small"><span class="muted">history of at least</span> ${floors.map((f) => `<button type="button" data-h="${f}" class="${f === h ? "on" : ""}">${esc(floorWord(f))}</button>`).join(" ")}</div>
+          ${items.length ? table(["#", "time", "record", "actor", "new intent", "history", "until then", "note"], items.map((x) => [
+            x.rank, oc || !x.time ? "–" : `<span style="white-space:nowrap">${esc(when(tOf(x.time)))}</span>`, ent.rec(x.record), ent.actor(x.actor_shown), ent.intent(x.intent), chWide(esc(histOf(x))),
+            x.intents_before.length ? x.intents_before.map((k) => ent.intent(k)).join(" ") : '<span class="muted">no labelled action</span>', chWide(esc(noteOf(x)))]))
+            : `<p class="muted">No entry has a history of at least ${fmt(n0)} earlier actions over ${esc(floorWord(h))}.</p>`}`,
+          { sub: `Ordered by: entries where the thread also got an actor it had not had, then the longest history. New is not hostile.${esc(partial)}` })}`;
+      host.querySelectorAll(".fxbfilter [data-h]").forEach((b) => b.addEventListener("click", () => { CH.hours = +b.dataset.h; draw(); }));
+    };
+    await draw();
+  }
+
   window.FX_SECTIONS.push(
     { id: "evolution", title: "Program evolution", group: G, blurb: `Near-identical programs grouped into one, with every version in time order: who changed the code, what changed, and whether others ran the new version. Answers “who improved the attack, and did others adopt it?”`, render: evolution },
     { id: "stages", title: "Stage ladder", group: G, blurb: `Each action placed on the steps of an attack (${term("stage", "stages")}), the swarm's first arrival at each, and how the most active actors climbed: the stages of an attack in order.`, render: ladder },
     { id: "leadlag", title: "Lead–lag", group: G, blurb: `Who moves first: ${term("leadlag", "hourly activity of two actors compared with a shift")}, to find leaders and followers without relying on messages. A timing pattern, not proof of influence.`, render: leadlag },
     { id: "anomalies", title: "Anomaly timeline", group: G, blurb: `One strip per actor marking the hours that ${term("anomaly", "break its own pattern")}: when did this agent change?`, render: anomalies },
+    { id: "changes", title: "Behaviour changes", group: G, blurb: `Actors that start doing something new: the first action with an intent a named actor, or a thread, had not shown in its earlier history. A ${term("change", "heuristic")}: new is not hostile.`, render: changes },
     { id: "story", title: "What happened", group: G, blurb: `A ${term("story", "chronology")} written from the data alone, no AI: the incident's stretches and each top actor, sentence by sentence with record ids. Exportable as Markdown.`, render: story },
   );
 })();
