@@ -352,7 +352,8 @@ def build_index(sess):
     find = ["\x00".join([e.id.lower(), e.text.lower(), (e.actor or "").lower(), (e.channel or "").lower()]) for e in sess.events]
     lists = {k: v for k, v in sess._lists().items()}
     try:
-        amap = dict(units.agents(sess)[1])
+        # sorted: the map's own order follows the hash seed, so two exports of one tree differed in records-index.json
+        amap = dict(sorted(units.agents(sess)[1].items()))
     except Exception:
         amap = {}
     return {
@@ -605,14 +606,26 @@ def export(dataset, out, clicks=60, browser=True, max_records=None, log=print):
         todo = expand(seen, samples, pop)
         log(f"{len(seen)} requests recorded; fetching {len(todo)} responses ...")
         responses, errors, lite_same = {}, [], 0
-        for path, q in todo:
-            code, data = get(base, request_url(path, q))
-            if data is None or code >= 500:
-                errors.append(f"{code} {canon(path, q)}")
-                continue
-            if code >= 400:
-                data = {"$error": data.get("error") or f"HTTP {code}"} if isinstance(data, dict) else {"$error": f"HTTP {code}"}
-            responses[(path, canon(path, q))] = data
+
+        def fetch(reqs):
+            for path, q in reqs:
+                if (path, canon(path, q)) in responses:
+                    continue
+                code, data = get(base, request_url(path, q))
+                if data is None or code >= 500:
+                    errors.append(f"{code} {canon(path, q)}")
+                    continue
+                if code >= 400:
+                    data = {"$error": data.get("error") or f"HTTP {code}"} if isinstance(data, dict) else {"$error": f"HTTP {code}"}
+                responses[(path, canon(path, q))] = data
+
+        fetch(todo)
+        more = follow_ups(responses)
+        log(f"fetching {len(more)} drill-downs that the saved lists link to ...")
+        fetch(more)
+        published = validation_published(responses)
+        for line in published:
+            log(line)
         # a record's short form is saved only where it differs from the full one (static.js falls back)
         for (path, key) in list(responses):
             if path == "/api/event" and "lite=" in key:
@@ -628,13 +641,61 @@ def export(dataset, out, clicks=60, browser=True, max_records=None, log=print):
                 "drilldown": {"records": len(pop["rec"]), "actors": len(pop["actor"]), "places": len(pop["place"]), "pairs": len(pop["pair"])},
                 "message": STATIC_MESSAGE}
         stats = write_export(out, responses, build_index(sess), meta, log)
-        stats.update(requests=len(responses), failed=errors, seconds=round(time.time() - t0, 1), lite_merged=lite_same)
+        stats.update(requests=len(responses), failed=errors, seconds=round(time.time() - t0, 1), lite_merged=lite_same,
+                     follow_ups=len(more), validation_published=published)
         log(f"wrote {out}: {stats['files']} files, {stats['bytes'] / 1e6:.2f} MB, {len(responses)} saved responses "
             f"in {stats['seconds']} s")
         return stats
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def follow_ups(responses):
+    """Drill-downs that a saved list links to and expand() cannot see, because they name something that is not a
+    sample record, actor or place: a command place, a spread-map item, the origin of a harm record, a credential
+    (its trace, and its card where the credential is no actor: the server's own refusal is saved then). Not covered:
+    free-text searches, the Spread map's subsets of kinds, and the trace of a spread-map item."""
+    out = []
+    for (path, _key), d in list(responses.items()):
+        if not isinstance(d, dict):
+            continue
+        if path == "/api/x/fx_c2":
+            out += [("/api/x/fx_c2_place", {"ch": p["channel"]}) for p in d.get("places") or [] if isinstance(p, dict) and p.get("channel")]
+        elif path == "/api/x/spreadmap":
+            out += [("/api/x/spreadmap_item", {"q": it["item"]}) for it in d.get("items") or [] if isinstance(it, dict) and it.get("item")]
+        elif path == "/api/x/trace_path" and d.get("harm_link"):
+            out.append(("/api/x/trace_harm", {"rec": d["harm_link"]}))
+        elif path == "/api/x/fx_credentials":
+            for t in d.get("tokens") or []:
+                if isinstance(t, dict) and t.get("token"):
+                    out += [("/api/x/fx_trace", {"q": t["token"]}), ("/api/actor", {"a": t["token"]})]
+    return out
+
+
+def validation_published(responses):
+    """One line for each validation summary the export publishes (Forensics > Validation): which run, from which
+    file, generated when. The server reads the quick run from reports/validation/quick in the repository or, when
+    that is absent, from the validation folder under the user's real home directory (agenttrace/validation.py), which
+    the export's own state folder does not cover: so what is published depends on the exporting machine, and the
+    export says what it took. Nothing is chosen here."""
+    out = []
+    for (path, key), d in sorted(responses.items(), key=lambda kv: kv[0]):
+        if path != "/api/x/validation_summary" or not isinstance(d, dict):
+            continue
+        which = parse(key)[1].get("which") or "default"
+        if d.get("$error"):
+            out.append(f"validation summary published ({which}): none ({d['$error']})")
+        elif d.get("available") is False:
+            out.append(f"validation summary published ({which}): none (no such run was found on this machine)")
+        else:
+            out.append(f"validation summary published ({which}): file {d.get('file') or 'not named in the reply'}, "
+                       f"generated {d.get('generated') or 'not stated'}")
+    return out
+
+
+# the kinds the Spread map asks for when it opens, in the order of its boxes (agenttrace/app/views/fx_spreadmap.js)
+SPREAD_KINDS = "credential,file,place,host,program,technique"
 
 
 def baseline_requests(samples):
@@ -733,6 +794,44 @@ def verify(url, dataset="demo", log=print, shots=None):
             got = json.loads(br.eval(f"ST_STATIC.api({json.dumps(p)}).then((r) => JSON.stringify(r)).catch((e) => JSON.stringify({{$threw: e.message}}))", await_promise=True))
             if json.loads(scrub(json.dumps(want, default=str, ensure_ascii=False))) != got:
                 problems.append(f"saved response differs from the server: {p}")
+        # drill-downs that the saved lists link to (follow_ups): a spread of them answers as the server does. One the
+        # server refuses (the card of a credential that is no actor) must give the server's words, not "not saved".
+        lists = {}
+        for path, q in (("/api/x/fx_c2", {}), ("/api/x/spreadmap", {"kind": SPREAD_KINDS}), ("/api/x/fx_credentials", {})):
+            code, d = get(base, request_url(path, q))
+            if code == 200:
+                lists[(path, canon(path, q))] = d
+        linked = follow_ups(lists)
+        picked, linked_ok = linked[::max(1, len(linked) // 16)], 0
+        for path, q in picked:
+            p = request_url(path, q)
+            code, want = get(base, p)
+            got = json.loads(br.eval(f"ST_STATIC.api({json.dumps(p)}).then((r) => JSON.stringify(r)).catch((e) => JSON.stringify({{$threw: e.message}}))", await_promise=True))
+            if code >= 400:
+                ok = "$threw" in got and "not saved in the hosted demo" not in got["$threw"]
+            else:
+                ok = json.loads(scrub(json.dumps(want, default=str, ensure_ascii=False))) == got
+            linked_ok += ok
+            if not ok:
+                problems.append(f"a drill-down linked from a saved list is not saved as the server answers it: {p}")
+        log(f"  {linked_ok}/{len(picked)} drill-downs tried, of the {len(linked)} that the saved command-place, spread-map and credential lists link to, answer as the server does")
+        # the Spread map's kind boxes: a subset of kinds is not saved. The box must go back, the page must say why, the
+        # list must stay, and the section must still be there on the next visit.
+        open_view(br, "forensics", "spreadmap")
+        br.mark()
+        box = br.eval("""(async () => { const row = document.getElementById('fxsKinds'); const b = row && row.querySelector('input[data-kind]:checked');
+          if (!b) return null; const was = document.querySelectorAll('#fxsTable tbody tr').length; b.click();
+          await new Promise((r) => setTimeout(r, 900)); const msg = row.querySelector('.fxskmsg');
+          return { checked: b.checked, msg: msg ? msg.textContent : '', rows: document.querySelectorAll('#fxsTable tbody tr').length, was }; })()""", await_promise=True)
+        if not box:
+            problems.append("the Spread map shows no kind boxes")
+        elif not (box["checked"] and "not saved in the hosted demo" in box["msg"] and box["rows"] == box["was"] and box["rows"] > 0):
+            problems.append(f"the Spread map, after a kind was unticked: {box}")
+        open_view(br, "forensics", "evidence")
+        open_view(br, "forensics", "spreadmap")
+        if not br.eval("!!document.getElementById('fxsKinds') && document.querySelectorAll('#fxsKinds input[data-kind]:checked').length > 0"):
+            problems.append("the Spread map is gone after a kind was unticked and the section left and opened again")
+        log(f"  Spread map, a kind unticked: {box}")
         # the states that replace what needs a server
         br.mark()
         said = br.eval("api('/api/x/case', {method: 'POST', body: '{}'}).then(() => 'answered', (e) => e.message)", await_promise=True)

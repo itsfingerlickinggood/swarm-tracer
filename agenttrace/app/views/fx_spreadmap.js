@@ -25,6 +25,8 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
   const KIND = { credential: "credential", file: "file or path", place: "place", host: "host", program: "program family", technique: "technique tag", string: "other string" };
   const KIND_COLOR = { credential: "#c2410c", file: "#2f6fb3", place: "#6b46c1", host: "#0f766e", program: "#b8579a", technique: "#d9822b", string: "#9aa5b1" };
   const ST = { kinds: new Set(["credential", "file", "place", "host", "program", "technique"]), item: null, vis: new Set(["message", "content", "behaviour"]), pair: null };
+  // another trace: the item and the pair picked on the one before are not carried over (which kinds are listed is a preference and stays)
+  document.addEventListener("datasetchange", () => { ST.item = null; ST.pair = null; });
   const badge = (t, c = "") => `<span class="fxsb ${c}">${esc(t)}</span>`;
   const dot = (c) => `<i class="fxsd" style="background:${c}"></i>`;
   const typeTag = (t) => `<span class="fxst" style="--c:${(TYPE[t] || TYPE.unknown).color}"><i></i>${esc((TYPE[t] || TYPE.unknown).label)}</span>`;
@@ -104,7 +106,10 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
   }
 
   async function renderMap(host) {
-    const kinds = [...ST.kinds].join(",") || "none";
+    // in the order of the boxes, whatever the order they were ticked in: the server answers the same for any order,
+    // but the hosted demo finds a saved answer by the request's own text (a box unticked and ticked again asked for
+    // "...,technique,program", which is not the saved "...,program,technique")
+    const kinds = Object.keys(KIND).filter((k) => ST.kinds.has(k)).join(",") || "none";
     const r = await cached("/api/x/spreadmap?kind=" + kinds);
     if (!host.isConnected) return;
     const sm = r.summary, bt = sm.by_type;
@@ -144,8 +149,20 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
     $("fxsKinds").addEventListener("change", (e) => {
       const k = e.target.dataset.kind;
       if (!k) return;
-      e.target.checked ? ST.kinds.add(k) : ST.kinds.delete(k);
-      renderMap(host);
+      const before = new Set(ST.kinds), box = e.target;
+      box.checked ? ST.kinds.add(k) : ST.kinds.delete(k);
+      // a set of kinds that cannot be shown (not saved in the hosted demo, or the server failed): the box goes back and
+      // the reason is said beside the boxes. Left as ticked, the page showed the old list under the new boxes and the
+      // section was gone on the next visit.
+      renderMap(host).catch((err) => {
+        ST.kinds = before;
+        box.checked = before.has(k);
+        const row = $("fxsKinds");
+        if (!row) return;
+        let msg = row.querySelector(".fxskmsg");
+        if (!msg) { msg = document.createElement("span"); msg.className = "small fxskmsg"; msg.setAttribute("role", "status"); row.appendChild(msg); }
+        msg.textContent = `The list was not changed and the box was put back: ${err.message}`;
+      });
     });
     const first = r.items.find((x) => x.agents >= 2) || r.items[0];
     if (first) showItem(ST.item && r.items.some((x) => x.item === ST.item) ? ST.item : first.item);

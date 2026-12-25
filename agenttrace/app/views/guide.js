@@ -6,6 +6,8 @@
 "use strict";
 const KEY = "swarm-tracer-guide-dismissed";
 const G = { steps: null, i: -1, mini: false, forKey: "" };
+// another dataset: its own steps, also when its name, record count and pack equal those of the one before
+document.addEventListener("datasetchange", () => { G.forKey = ""; });
 const isDismissed = () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
 const dismiss = () => { try { localStorage.setItem(KEY, "1"); } catch { /* private mode */ } };
 const link = (o) => new URLSearchParams(o).toString();
@@ -16,7 +18,8 @@ async function buildSteps(s) {
   const named = s.actions?.named_actors ?? Object.entries(s.actor_kinds || {}).filter(([k]) => k !== "run").reduce((a, [, v]) => a + v, 0);
   const [sim, idn, gaps, dec, wi] = await Promise.all([soft(cached("/api/sim")), soft(cached("/api/x/identity")), soft(cached("/api/gaps")), soft(api("/api/x/fx_whatif_decisions")), whatifEstimate()]);
   steps.push({ title: "What is loaded", btn: "Open the overview", link: link({ tab: "overview" }),
-    text: `${s.name} holds ${plural(s.records, "record")}, ${pct(s.records ? s.timed / s.records : null)} of them dated, from ${plural(named, "named actor")} using ${plural(f.channels || 0, "place")}.` });
+    // under the order-only clock no record carries a time: "100% of them dated" counted the positions in the file as dates
+    text: `${s.name} holds ${plural(s.records, "record")}, ${s.order_clock ? "none of them dated (the times shown are positions in the file: order-only clock)" : `${pct(s.records ? s.timed / s.records : null)} of them dated`}, from ${plural(named, "named actor")} using ${plural(f.channels || 0, "place")}.` });
   const msgs = f.deliveries_between_named_actors ?? f.deliveries ?? 0, tp = (f.top_pairs || [])[0];
   steps.push({ title: "Who talked to whom", btn: tp ? "Open their conversation" : "Open Who talked to whom",
     link: tp ? link({ tab: "network", a: tp.from, b: tp.to }) : link({ tab: "network" }),

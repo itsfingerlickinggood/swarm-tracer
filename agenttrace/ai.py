@@ -58,7 +58,11 @@ def brief(session):
     fnd = f.get("first_named_delivery")
     lines = [
         f"DATASET: {s['name']} (pack: {s['pack']}). {s['records']} records; kinds {s['kinds']}; {s['threads']} threads.",
-        f"TIME: {s['timed']} records timed; span {s['time_test'].get('span')}; sources {s['time_test'].get('source')}.",
+        # under the order-only clock the brief does not say "N records timed; sources {'time_field': N}": no record
+        # carries a time, and the model was handed that count as if one did
+        (f"TIME: {s['timed']} of {s['records']} records were placed by their position in the file; none carries a time. "
+         f"First and last position, written as clock times: {s['time_test'].get('span')}." if s.get("order_clock") else
+         f"TIME: {s['timed']} records timed; span {s['time_test'].get('span')}; sources {s['time_test'].get('source')}."),
         *_clock_line(s),
         "TIME BLOCKS: " + " | ".join(blocks),
         f"IDENTITY CHECK: {s['identity_test']}. {s['identities_total']} identities.",

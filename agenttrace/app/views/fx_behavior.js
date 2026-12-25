@@ -52,6 +52,8 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
 
   // ================================================================== 1. program evolution
   const EV = { id: null, sel: null, all: false };
+  // another trace: its own first program and the version the view picks, not the numbers chosen on the trace before
+  document.addEventListener("datasetchange", () => Object.assign(EV, { id: null, sel: null, all: false }));
   async function evolution(host) {
     const r = await get("/api/x/fx_evolution", host, still(host));
     if (!r || !host.isConnected) return;
@@ -301,6 +303,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
     message: { label: "first message", color: "#0f766e", shape: "ring" },
   };
   const AN = { only: "" };
+  document.addEventListener("datasetchange", () => { AN.only = ""; });   // another trace: every kind of pattern break listed again
   function shape(k, x, y, r = 4.5) {
     const c = KINDS[k].color;
     switch (KINDS[k].shape) {

@@ -27,6 +27,7 @@ const sizeWord = (b) => b == null ? "" : b < 1024 ? `${b} bytes` : b < 1048576 ?
 
 // ------------------------------------------------------------------ what-if
 const WI = { rule: "estimate" };
+document.addEventListener("datasetchange", () => { WI.rule = "estimate"; });   // another trace: the recount starts from the default rule again
 async function renderWhatif(host) {
   host.innerHTML = '<p class="muted">Recounting…</p>';
   const w = await api(`/api/x/fx_whatif?rule=${WI.rule}`);
@@ -184,7 +185,8 @@ window.INSPECTOR_BIND.push(async (host, kind, key) => {
 // ------------------------------------------------------------------ reference swarm
 async function renderReference(host) {
   const r = await api("/api/x/fx_reference");
-  if (!r.source && !r.busy && !r.error && r.default_available && !renderReference.tried) {
+  // the hosted demo cannot load anything (static mode refuses every POST): asking for the default there only logged a warning
+  if (!r.source && !r.busy && !r.error && r.default_available && !renderReference.tried && !STATIC) {
     renderReference.tried = true;
     try { await api("/api/x/fx_reference_load", { method: "POST", body: JSON.stringify({ default: true }) }); return renderReference(host); }
     catch (e) { console.warn("default reference", e); }

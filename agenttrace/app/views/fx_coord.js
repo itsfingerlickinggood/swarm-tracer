@@ -5,6 +5,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
 (() => {
   const BEH = "#0f766e", MSG = "#6b46c1", HR = 3600e3;
   const ST = { pair: null };
+  document.addEventListener("datasetchange", () => { ST.pair = null; });   // another trace: no pair of the one before stays lit
   const KIND = { synchrony: "synchrony", adoption: "adoption", complementary: "split work" };
   const badge = (t, cls = "") => `<span class="fxkb ${cls}">${esc(t)}</span>`;
   const techName = (k) => { const i = k.indexOf(":"), kind = k.slice(0, i), v = k.slice(i + 1); return kind === "program" ? `program family ${v.slice(0, 7)}` : kind === "intent" ? `intent ${human(v)}` : kind === "tag" ? `tag ${human(v)}` : `host ${v}`; };

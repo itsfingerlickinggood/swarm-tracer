@@ -440,13 +440,18 @@ class Handler(BaseHTTPRequestHandler):
         """The 409 for a body that came while MAX_RECEIVING others were arriving. Its body is read and dropped first
         and never stored: answered before its body was read, a sender of 50 MB saw a broken connection and not the
         sentence. A sender that falls silent is given up after the idle limit, and gets the 409 then."""
+        self._drop_body()
+        self.send_json({"error": TOO_MANY.format(n=arriving, cap=MAX_RECEIVING)}, 409)
+
+    def _drop_body(self):
+        """Read and drop the body of a request that is refused whatever it holds, and close the connection after
+        the reply. A Content-Length that is no number counts as none."""
         self.close_connection = True
         try:
             n = max(0, int(self.headers.get("Content-Length") or 0))
         except ValueError:
             n = 0
         self._drain(n)
-        self.send_json({"error": TOO_MANY.format(n=arriving, cap=MAX_RECEIVING)}, 409)
 
     def _drain(self, n, cap=8 * 1024 ** 3):
         """Read and drop a body that will not be used. A sender that falls silent is given up after the idle limit
@@ -680,7 +685,11 @@ class Handler(BaseHTTPRequestHandler):
         return {str(k): str(v) for k, v in m.items() if v}
 
     def upload(self, q):
-        if STATE["lock"].locked():          # an analysis is running: refuse at once, as before
+        if STATE["lock"].locked():          # an analysis is running: refuse, storing nothing
+            # the body is read and dropped first, as _too_many does: answered before its body was read, the sender of
+            # a large file saw a broken connection and never this sentence. A sender that falls silent is given up
+            # after the idle limit and gets the 409 then.
+            self._drop_body()
             return self.send_json({"error": "An analysis is already running."}, 409)
         d, held, receiving = None, False, None
         try:
@@ -865,6 +874,22 @@ def banner(port):
             f"API routes: http://127.0.0.1:{port}/api/routes (or: python3 -m agenttrace routes)")
 
 
+def _exit_on_sigterm():
+    """A plain kill (SIGTERM) ends a Python process at once by default: neither the finally of serve() nor an atexit
+    hook runs, so the upload folder with any staged batch stayed in the temp directory until a later start found it
+    a day old. Turn the signal into an ordinary exit, with the status a shell gives a process ended by it (128 + 15).
+    Returns True when the handler was set. kill -9 cannot be caught: that folder still waits for the stale sweep."""
+    import signal
+
+    def stop(signum, frame):
+        raise SystemExit(128 + signum)
+    try:
+        signal.signal(signal.SIGTERM, stop)
+    except (AttributeError, ValueError, OSError):   # no SIGTERM here, or serve() was not called from the main thread
+        return False
+    return True
+
+
 def serve(port=8010, input_path=None, pack="generic.json", mapping=None, allow_paths=()):
     _port_free(port)
     clean_stale_uploads()
@@ -884,6 +909,7 @@ def serve(port=8010, input_path=None, pack="generic.json", mapping=None, allow_p
     ThreadingHTTPServer.request_queue_size = 128
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(banner(port), flush=True)
+    _exit_on_sigterm()
     try:
         httpd.serve_forever()
     finally:

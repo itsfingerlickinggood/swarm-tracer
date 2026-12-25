@@ -207,8 +207,9 @@ ROUTES = {
         '{"rules": [...]} or {"reset": true} or {"preset": "default" | "quiet"}'),
     ("GET", "/api/x/rules_eval"): ("Live mode and alert rules", {}, "Every rule evaluated on the loaded dataset: whether and on which records it fires, and what its conditions rest on.", None),
     # ---------------------------------------------------------------- Case file, labels and ground truth
-    ("GET", "/api/x/case"): ("Case file, labels and ground truth", {}, "The case file of this dataset: pinned items and notes.", None),
-    ("POST", "/api/x/case"): ("Case file, labels and ground truth", {}, "Save the case file.", "the case object, or {\"case\": {...}}"),
+    ("GET", "/api/x/case"): ("Case file, labels and ground truth", {}, "The case file of this dataset: pinned items and notes. It is kept under the "
+        "dataset's file name, not its content: another file of the same name gets the same case file.", None),
+    ("POST", "/api/x/case"): ("Case file, labels and ground truth", {}, "Save the case file. The reply has the same keys as the GET.", "the case object, or {\"case\": {...}}"),
     ("GET", "/api/x/case_export"): ("Case file, labels and ground truth", {"format": "html (default) or json", "base": "address of the app, for links in the dossier"},
         "The case file as a printable dossier.", None),
     ("GET", "/api/x/time_range"): ("Case file, labels and ground truth", {"id": "record id"}, "The likely time range of a record that has no time field. With the order-only clock: source order_clock, and text gives the "
@@ -378,6 +379,10 @@ FIELDS = {
         "rules[].preset_note": "only on an unchanged rule of the quiet set: that the set was chosen after one staged run (a fit, not a test)",
         "rules[].hindsight": "true for a default rule under a pack the defaults were written on, and for a rule written or changed while this dataset was loaded: its timing is then hindsight, not a test (hindsight_note)",
     },
+    ("GET", "/api/x/case"): {
+        "missing": "the pinned records, actors and places the loaded dataset does not hold, each as kind and key (empty when it holds them all)",
+        "kept_by": "one sentence: the case file goes by the file name",
+    },
     ("GET", "/api/x/case_export"): {
         "dossier.data_notes": "only with format=json and when the trace has reading notes: those notes",
         "dossier.order_clock": "only with format=json and the order-only clock: true",
@@ -416,11 +421,24 @@ FIELDS = {
     },
 }
 
+# GET routes called with no parameter at all, a dataset loaded: what the refusal says. BARE_SAYS answer 400 with words
+# on what to give (not always the parameter's name: "type a string to trace"); BARE_AS_NOT_FOUND run the look-up with an
+# empty value and answer as for a value that is not there. A unit test calls each of them on the bundled demo swarm
+# (agenttrace/tests/test_round2_g3.py); the statuses themselves are as they were, only said here.
+BARE_SAYS = ("/api/x/attribution_run", "/api/x/board_folder", "/api/x/content_item", "/api/x/evidence_pair", "/api/x/fx_export",
+             "/api/x/fx_trace", "/api/x/silent_pair", "/api/x/spreadmap_item", "/api/x/trace_harm", "/api/x/trace_path")
+BARE_AS_NOT_FOUND = ("/api/actor", "/api/event", "/api/list", "/api/place", "/api/x/fx_c2_place", "/api/x/fx_like",
+                     "/api/x/fx_whatif_record", "/api/x/time_range")
+
 NOTES = {
     "about": "Every route this server answers. Which routes exist is read from the server's dispatch tables. Unit tests check that "
              "every route has a line here and that the query parameters listed are the ones its handler reads. The lines themselves "
              "and the fields of a POST body are written by hand and not checked.",
-    "parameters": "A parameter that is not listed is ignored without an error; so is a misspelt one.",
+    "parameters": "A parameter that is not listed is ignored without an error; so is a misspelt one. A call that leaves out a "
+                  "parameter its route cannot answer without is refused, and not every refusal names the parameter. "
+                  + ", ".join(sorted(BARE_SAYS)) + " answer 400 and say what to give. " + ", ".join(sorted(BARE_AS_NOT_FOUND))
+                  + " answer as they do for a value that was not found, with the value left empty (\"no actor named \", \"no record \"; "
+                  "/api/event says only \"not found\", with 404; the others 409). /api/x/sensitivity_gap answers 409 and lists the keys to choose from.",
     "paging": "Lists are cut without an error: /api/events and /api/pairs give at most {events} rows a call, /api/list {list}, "
               "/api/x/units_events {units_events}, whatever limit says. Each answer carries total and offset: add the rows received "
               "to offset and ask again until you hold total rows. Other routes that take limit or top say their own cap in their line.",

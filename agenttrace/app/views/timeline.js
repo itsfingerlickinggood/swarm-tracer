@@ -164,7 +164,7 @@
     // the data's own moments
     svg += `<text x="4" y="${yMom + 9}" font-size="10.5" fill="${QUIET}" font-weight="600">Data</text>`;
     const placed = [];
-    (s.phases || []).forEach((p) => {
+    phasesShown(s.phases).forEach((p) => {
       const t = toTime(p.time); if (t == null || t < T0 || t > T1) return;
       const x = X(t), label = MOMENT[p.key] || p.name, w = textWidth(label, "10.5px -apple-system, system-ui, sans-serif");
       let lx = Math.min(Math.max(L, x - w / 2), W - R - w);
@@ -321,7 +321,7 @@
     let svg = `<svg class="tl-lanes" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><clipPath id="tlClip"><rect x="${LW}" y="0" width="${W - LW - R}" height="${H}"/></clipPath>
       <marker id="tlArrow" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1L10,5L0,9z" fill="${ACCENT}"/></marker></defs>`;
     // the data's moments as faint lines behind everything
-    (s.phases || []).forEach((p) => { const t = toTime(p.time); if (t != null && t >= z0 && t <= z1) svg += `<line x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H}" stroke="#7d8790" stroke-dasharray="2 4" stroke-opacity=".45"/>`; });
+    phasesShown(s.phases).forEach((p) => { const t = toTime(p.time); if (t != null && t >= z0 && t <= z1) svg += `<line x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H}" stroke="#7d8790" stroke-dasharray="2 4" stroke-opacity=".45"/>`; });
     rows.forEach((r, i) => {
       const y = 2 + i * LH, isRuns = r.kind === "runs";
       if (r.header) {
@@ -436,7 +436,7 @@
   function chronology(D) {
     const { s, sim, namedMsgs, ctx, rep, T0, T1 } = D;
     const out = [];
-    (s.phases || []).forEach((p) => { const t = toTime(p.time); out.push({ t, type: "moment", title: `${p.name} (the hour ${hourRange(t)})`, body: esc(p.why || "") }); });
+    phasesShown(s.phases).forEach((p) => { const t = toTime(p.time); out.push({ t, type: "moment", title: p.clock ? p.name : `${p.name} (the hour ${hourRange(t)})`, body: esc(p.why || "") }); });
     (sim.signals || []).forEach((g) => out.push({ t: toTime(g.t), type: g.family in FAMILY ? g.family : "single", title: g.name,
       body: `${esc(g.why || "")}${g.harm_share_after != null ? ` <span class="tl-share">${meter(g.harm_share_after, HARM, 54)} ${pct(g.harm_share_after)} of harm still to come</span>` : ""}`,
       chips: [refChip(g), g.record && g.record !== g.ref ? ent.rec(g.record) : "", ...(g.actors || []).filter((a) => a !== g.ref && named(a)).map((a) => unitChip(a))].filter(Boolean).join(" ") }));

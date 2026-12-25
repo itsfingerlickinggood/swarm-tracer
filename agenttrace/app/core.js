@@ -115,6 +115,12 @@ const timesWord = (usual) => (orderClock() ? "order-only clock: positions in the
 // ("2000-01-01 02:05 UTC" was shown for a record that carries no time). Times of this machine (when a file was
 // loaded, when an item was pinned) are real and keep their "UTC".
 const utcWord = () => (orderClock() ? "(file position, not a time)" : "UTC");
+// summary.phases, the data's turning points, as a view may draw them. Under the order-only clock every "hour" holds 60
+// records, so the surge and the busiest hour are made by the clock and by nothing in the trace ("the next 6 hours hold
+// 360 actions, 360.0x the 6 before", "60 timed actions" for any trace). Only the first and the last record are kept
+// then, named as positions in the file. The list the server sends is not changed; with times it is drawn as it is.
+const phasesShown = (list) => (!orderClock() ? list || [] : (list || []).filter((p) => p.key === "first" || p.key === "last")
+  .map((p) => ({ ...p, name: p.key === "first" ? "First record in the file" : "Last record in the file", why: "a position in the file, not a time", clock: true })));
 // One line above every tab's pane while the order-only clock is on. The Overview and the Timeline carry the full
 // reading notes at their top (dataNotes); every other tab and every Forensics section shows times, waits and
 // per-hour charts too, and had no word on it in the pane. It sits outside #left, so no view can draw over it and
@@ -545,16 +551,19 @@ async function showCard(target, x, y) {
     el.innerHTML = html; placeCard(x, y);
   } catch (e) { if (HC.key === key) el.innerHTML = `<div class="hcload">${esc(e.message)}</div>`; }
 }
+// The hover cards stand outside both panes, so neither clock line covers them: under the order-only clock each time
+// they show is followed by the Inspector's words (utcWord), and the count of "dated" actions says how they were placed.
 function actorCard(p) {
   const kindWord = { token: "identity token", handle: "self-chosen name", run: "anonymous run", token_via_thread: "token (from its thread)", named: "actor field" }[p.kind] || p.kind;
   const top = p.intents.slice(0, 4);
   return `<div class="hc actor"><div class="hch"><span class="ent actor"><i></i>${esc(short(p.actor))}</span><span class="muted">${esc(kindWord)}${p.shared ? " · shared key" : ""}</span></div>
     ${spark(p.hourly, { w: 260, h: 34, color: C.actor })}
     <div class="hcrow muted small"><span>${when(toTime(p.first))}</span><span>${when(toTime(p.last))}</span></div>
-    <div class="hcstats"><span><b>${fmt(p.actions)}</b> actions (${fmt(p.timed_actions)} dated)</span><span><b>${fmt(p.harmful)}</b> harmful</span><span><b>${fmt(p.places_total)}</b> places</span></div>
+    ${orderClock() ? `<div class="muted small hcclock">first and last ${esc(utcWord())}</div>` : ""}
+    <div class="hcstats"><span><b>${fmt(p.actions)}</b> actions (${fmt(p.timed_actions)} ${orderClock() ? "placed by file position" : "dated"})</span><span><b>${fmt(p.harmful)}</b> harmful</span><span><b>${fmt(p.places_total)}</b> places</span></div>
     <div class="hcstats"><span>messages: <b>${fmt(p.sent)}</b> sent, <b>${fmt(p.received)}</b> received, <b>${fmt(p.partners)}</b> partners</span><span class="muted">with named actors only: ${fmt(p.sent_named)} / ${fmt(p.received_named)} / ${fmt(p.partners_named)}</span></div>
     ${top.length ? stackbar(top.map((i) => ({ label: human(i.intent), value: i.n, color: intentColor(i.intent) })), { h: 8 }) : ""}
-    ${p.signals.length ? `<div class="hcsig">${p.signals.slice(0, 3).map((g) => `<span class="sigdot" style="background:${FAMILY[g.family]?.color}"></span>${esc(g.name)} <span class="muted">${esc(g.time)}</span>`).join("<br>")}</div>` : ""}
+    ${p.signals.length ? `<div class="hcsig">${p.signals.slice(0, 3).map((g) => `<span class="sigdot" style="background:${FAMILY[g.family]?.color}"></span>${esc(g.name)} <span class="muted">${esc(g.time)}${orderClock() ? " " + esc(utcWord()) : ""}</span>`).join("<br>")}</div>` : ""}
     <div class="hcfoot">Click to inspect</div></div>`;
 }
 function placeCard_(p) {
@@ -569,12 +578,12 @@ function placeCard_(p) {
 }
 function recordCard(t) {
   const x = t.explain || {};
-  return `<div class="hc rec"><div class="hch"><span class="ent rec">${esc(t.id)}</span><span class="muted">${esc(t.kind)} · ${esc(t.time || "no time")}</span></div>
+  return `<div class="hc rec"><div class="hch"><span class="ent rec">${esc(t.id)}</span><span class="muted">${esc(t.kind)} · ${esc(t.time || "no time")}${t.time && (orderClock() || t.time_source === "order_clock") ? " " + esc(utcWord()) : ""}</span></div>
     <div class="hcrow">${ent.actor(t.actor)} ${ent.intent(t.intent)}</div>
     <div class="hcwhat">${(x.what || []).slice(0, 2).map(esc).join(" ")}</div>
     ${(x.roles || []).length ? `<div class="roles">${x.roles.slice(0, 4).map((r) => `<span class="role ${esc(r.role)}">${esc(r.label)}</span>`).join("")}</div>` : ""}
     <div class="hcstats"><span><b>${fmt(t.messages_in.length)}</b> messages in</span><span><b>${fmt(t.messages_out.length)}</b> out</span><span><b>${fmt(t.channel_ops.length)}</b> place${t.channel_ops.length === 1 ? "" : "s"}</span><span><b>${fmt(t.same_program_total)}</b> other cop${t.same_program_total === 1 ? "y" : "ies"} of its program</span></div>
-    ${x.harm_share_after != null ? `<div class="small">${meter(x.harm_share_after, HARM, 70)} <b>${pct(x.harm_share_after)}</b> of the dated harm came after it</div>` : ""}
+    ${x.harm_share_after != null ? `<div class="small">${meter(x.harm_share_after, HARM, 70)} <b>${pct(x.harm_share_after)}</b> of the ${orderClock() ? "harmful actions stand after it in the file" : "dated harm came after it"}</div>` : ""}
     <div class="hcfoot">Click to inspect</div></div>`;
 }
 document.addEventListener("mouseover", (e) => {
@@ -985,7 +994,7 @@ function drawRibbon(s) {
       : s.flow.deliveries_between_named_actors != null && s.flow.deliveries_between_named_actors !== s.flow.deliveries
         ? [`${term("message", "named messages")} <em class="ribsub">${fmt(s.flow.deliveries)} incl. anonymous runs</em>`, fmt(s.flow.deliveries_between_named_actors)]
         : [term("message", "messages"), fmt(s.flow.deliveries)],
-  ].map((x, i) => (x ? `<span class="rb${i === 2 || i === 4 ? " rbkey" : ""}"><b>${x[1]}</b>${x[0]}</span>` : "")).join("");
+  ].map((x, i) => (x ? `<span class="rb${i === 2 || i === 4 ? " rbkey" : ""}${i === 0 && s.order_clock ? " rbclock" : ""}"><b>${x[1]}</b>${x[0]}</span>` : "")).join("");
 }
 // the note in the top bar leads to the notes at the top of the Overview and lights them for a moment: for a reader who
 // is on the Overview already, that is all the click can show
@@ -1020,7 +1029,9 @@ function setSummary(s) {
   // re-reads of the trace it watches keep their number, so a trace that grows keeps its filters. A summary without
   // the number (a static export) is told by its name, as before.
   const changed = !!S.summary && (S.summary.name !== s.name || (S.summary.load_id ?? null) !== (s.load_id ?? null));
+  const grown = !!S.summary && !changed;      // the same load again: a live trace that grew
   S.summary = s;
+  S.cache = new Map();
   if (changed) {
     S.scroll = {};
     try {
@@ -1028,15 +1039,23 @@ function setSummary(s) {
       for (const k of ["tab", "fx", "ai"]) if (p.get(k)) keep.set(k, p.get(k));
       history.replaceState(null, "", "#" + keep.toString());
     } catch { /* file: or sandboxed */ }
+    // what was chosen, opened or typed for the previous dataset: the Events filter, the open conversation, the selected
+    // record, the text in the search box and whatever the Inspector showed. A live refresh of the same load keeps all
+    // of them (they were dropped on every refresh, so a filter typed while a trace grew lasted until the next one).
+    S.conv = null;
+    S.selected = null;
+    S.ev = { q: "", kind: "", intent: "", tag: "", actor: "", hour: "", channels: false, offset: 0 };
+    if ($("omni")) { $("omni").value = ""; $("omni").dispatchEvent(new Event("input")); }     // the open list of hits closes too
+    INS.stack = [];
+    INS.seq = (INS.seq || 0) + 1;     // an answer still on its way belongs to the previous dataset: inspect() drops it
+    if ($("trace")) { $("trace").innerHTML = '<div class="empty">Hover any record id, actor or place anywhere in the app for a quick card. Click it to inspect it here.</div>'; $("traceid").textContent = "select a record, actor or place"; }
     document.dispatchEvent(new CustomEvent("datasetchange"));
+  } else if (grown && INS.stack.length && $("traceid") && !$("insStale")) {
+    // the Inspector is left as it is (a redraw would lose the reader's place and a note half typed), and says that
+    // what it shows was read before the trace grew, with a button that reads it again
+    $("traceid").insertAdjacentHTML("beforeend", ' <button type="button" class="link" id="insStale" title="The trace has grown since this was opened: what is shown here was read before that. Click to read it again.">trace grew: read again</button>');
+    $("insStale").addEventListener("click", () => { const p = INS.stack.at(-1); if (p) ({ record: selectEvent, actor: inspectActor, place: inspectPlace })[p.kind](p.key); });
   }
-  S.conv = null;
-  S.cache = new Map();
-  INS.stack = [];
-  INS.seq = (INS.seq || 0) + 1;     // an answer still on its way belongs to the previous dataset: inspect() drops it
-  // whatever the Inspector showed belonged to the previous dataset
-  if ($("trace")) { $("trace").innerHTML = '<div class="empty">Hover any record id, actor or place anywhere in the app for a quick card. Click it to inspect it here.</div>'; $("traceid").textContent = "select a record, actor or place"; }
-  S.ev = { q: "", kind: "", intent: "", tag: "", actor: "", hour: "", channels: false, offset: 0 };
   const sp = s.time_test?.span;
   $("dsname").innerHTML = `<b title="${esc(s.name)}">${esc(s.name)}</b><span title="${esc(`${fmt(s.records)} records · pack: ${s.pack}${s.pack_choice ? " (picked automatically: " + s.pack_choice.why + ")" : ""}`)}">${fmt(s.records)} records · ${esc(s.pack)}${s.pack_choice ? " (auto)" : ""}</span>`;
   loadUnits().then(() => { if (S.summary === s) { drawRibbon(s); tabCounts(s); } });

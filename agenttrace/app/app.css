@@ -334,6 +334,9 @@ body{grid-template-columns:minmax(0,1fr)}
 .ribbon.marked>.rbnote,.ribbon.marked>.rbcover{order:20;max-width:100%;overflow:hidden;border-right:0;margin-right:10px;padding-right:0}
 .ribbon.marked>.rbnote button,.ribbon.marked>.rbcover button{overflow:hidden;text-overflow:ellipsis;max-width:100%}
 @media (max-width:760px){.dataset{display:none}.ribbon>span:nth-child(n+4){display:none}}
+/* on a phone the bar wraps with or without a mark: the page's column no longer grows with the bar, so a count that
+   did not fit on the one line was cut in the middle of its label ("164 MESSAGES" of "164 messages between agents") */
+@media (max-width:760px){.ribbon{flex-wrap:wrap;row-gap:3px}.ribbon>span.rbclock{white-space:normal;max-width:100%;margin-right:0;padding-right:0;border-right:0}}
 /* the marks are never hidden by the rule above, wherever they stand among the bar's items */
 .ribbon>span.rbnote,.ribbon>span.rbcover{display:flex}
 

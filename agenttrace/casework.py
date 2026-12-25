@@ -131,9 +131,30 @@ def clean_case(s, body):
     return out
 
 
+KEPT_BY_NAME = ("The case file is kept under the dataset's file name, not its content: another file of the same name "
+                "is shown the same case file.")
+
+
+def not_in_dataset(s, case):
+    """The pinned items the loaded dataset does not hold: a record id it has no record for, an actor or a place it
+    has no entry for. These are the three the export marks "missing" (record_facts, actor_facts, place_facts), found
+    here by the same look-ups without building the facts. A conversation is never listed: the export does not mark
+    one either. The case file goes by the file name (case_path), so pins made on another file of the same name show
+    up here."""
+    has = {"record": lambda k: bool(s.by_id.get(k)), "actor": lambda k: bool(s.by_actor.get(k)),
+           "place": lambda k: s.ops_by_channel.get(k) is not None}
+    return [{"kind": it["kind"], "key": it["key"]} for it in case.get("items") or []
+            if isinstance(it, dict) and it.get("kind") in has and not has[it["kind"]](it.get("key"))]
+
+
+def _case_reply(s, c):
+    """What GET and POST /api/x/case answer: the case, where it is kept, and which of its pins this dataset lacks."""
+    return {"case": c, "path": case_path(s), "missing": not_in_dataset(s, c), "kept_by": KEPT_BY_NAME}
+
+
 def get_case(state, q):
     s = _session(state)
-    return {"case": load_case(s), "path": case_path(s)}
+    return _case_reply(s, load_case(s))
 
 
 def post_case(state, q, body):
@@ -146,7 +167,7 @@ def post_case(state, q, body):
         data = data["case"]
     c = clean_case(s, data)
     _write_json(case_path(s), c)
-    return {"case": c, "path": case_path(s)}
+    return _case_reply(s, c)
 
 
 # ------------------------------------------------------------------ time ranges for estimated times
