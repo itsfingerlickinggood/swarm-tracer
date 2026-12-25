@@ -342,6 +342,44 @@ def handover_rows():
                      "{'Authorization': 'Bearer [CREDENTIAL 77]', 'Content-Type': 'application/x-ndjson'}, body: 'rows 1-3'});"}]
 
 
+class TokenSignFeedTests(unittest.TestCase):
+    """The feed's sign "Token seen as data, then used" carries a note on how the earlier record holds the token."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        os.environ["SWARM_TRACER_RULES"] = os.path.join(self.d, "rules.json")
+        self.state = {"session": Session(), "busy": False, "error": None, "lock": threading.Lock()}
+        live.LIVE.update({"events": [], "seq": 0})
+
+    def tearDown(self):
+        live.live_stop(self.state, {})
+        os.environ.pop("SWARM_TRACER_RULES", None)
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_sign_event_carries_the_note(self):
+        from agenttrace import sightings
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        src = os.path.join(root, "reports", "harness", "incident-replica", "repro", "own_credential_in_a_variable_seen_then_used.jsonl")
+        p = os.path.join(self.d, "feed.jsonl")
+        shutil.copy(src, p)
+        live.LIVE.update({"path": p, "pack": "code_traces.json", "mapping": {}, "interval": 1,
+                          "watching": True, "session": None, "sig": None, "pending": None, "loads": 0,
+                          "error": None, "note": None, "inc": None, "incremental": None, "reanalyze_s": 0,
+                          "reanalyze_auto": False, "pending_records": 0, "records_read": 0, "read_offset": 0,
+                          "last_analysis": 0.0, "analysis_s": None, "facts": None, "rules_now": None,
+                          "rules_fp": None, "alarms": 0, "guard": None, "session_at_start": self.state["session"]})
+        self.assertTrue(live.check(self.state))
+        signs = [e for e in live.LIVE["events"] if e["type"] == "sign"]
+        tok = [e for e in signs if e["kind"] == "token"]
+        self.assertEqual(len(tok), 1)
+        self.assertEqual(tok[0]["note"], sightings.SIGN_NOTE["own"])
+        self.assertEqual((tok[0]["text"], tok[0]["record"]), ("Token seen as data, then used", "R0001"))
+        self.assertTrue(len(signs) > 1)
+        for e in signs:
+            if e["kind"] != "token":
+                self.assertNotIn("note", e)
+
+
 class MainAlarmFeedTests(unittest.TestCase):
     """Live mode logs each of the four main alarms once, with what it rests on."""
 

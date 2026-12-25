@@ -315,6 +315,12 @@ class Session:
         rec, res, flow = self.rec, self.res, self.flow
         stu = [{**x, "first_seen_actor": self.actor[x["first_seen_id"]][0] if x["first_seen_id"] in self.actor else None}
                for x in rec["seen_then_used"]]
+        if stu:      # how the first sighting holds the token (sightings.py: a heuristic); two new keys per row
+            from . import fx_lineage, sightings
+            fx_lineage.prime_own_ids(self, [x["item"] for x in stu])
+            for x in stu:
+                x["first_seen_how"] = fx_lineage.sighting_of(self, x["first_seen_id"], x["item"])
+                x["first_seen_how_label"] = sightings.LABEL.get(x["first_seen_how"])
         return {"identities": rec["identities"], "seen_then_used": stu,
                 "carried_edges": rec["carried_edges"], "shared_places": rec["shared_places"],
                 "reply_edges": [{"from": r[0], "to": r[1], "replies": r[2]} for r in res["reply_edges"]],

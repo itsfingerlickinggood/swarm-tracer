@@ -242,5 +242,64 @@ class TestThreadVotes(unittest.TestCase):
                       out.getvalue().splitlines())
 
 
+class TestTokenSighting(unittest.TestCase):
+    """The streaming sign "Token seen as data, then used" says which record held the token and how (sightings.py)."""
+    KEY = "replay:spread: first use of an item seen earlier"
+    REPRO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                         "reports", "harness", "incident-replica", "repro")
+    # the keys every event has had so far
+    KEYS = {"key", "name", "family", "kind", "role", "t", "time", "evidence_time", "evidence_t", "record_index", "record",
+            "actors", "why"}
+
+    def _event(self, recs, pack_file="code_traces.json"):
+        mon = online.OnlineMonitor(online.load_pack(pack_file))
+        for r in recs:
+            mon.feed(r)
+        mon.finish()
+        return next(e for e in mon.events_out if e["key"] == self.KEY), mon
+
+    def _repro(self, name):
+        with open(os.path.join(self.REPRO, name), encoding="utf-8") as f:
+            return [json.loads(line) for line in f if line.strip()]
+
+    def test_token_sign_carries_the_sighting(self):
+        ev, mon = self._event(self._repro("own_credential_in_a_variable_seen_then_used.jsonl"))
+        self.assertEqual((ev["seen_record"], ev["seen_how"]), ("R0001", "own_variable"))
+        self.assertEqual((ev["name"], ev["record"], ev["actors"]), ("Token seen as data, then used", "R0002", ["[CREDENTIAL 501]"]))
+        self.assertEqual(set(ev), self.KEYS | {"seen_record", "seen_how"})
+        for other in mon.events_out:
+            if other is not ev:
+                self.assertEqual(set(other), self.KEYS)
+
+    def test_the_stream_cannot_say_left_in_a_write(self):
+        # the same record: Forensics knows the place it writes to, the stream classes it before it looks for places
+        recs = self._repro("token_handover_graded_unclear.jsonl")
+        ev, _ = self._event(recs)
+        self.assertEqual((ev["seen_record"], ev["seen_how"]), ("w1", "held_by_other"))
+        from agenttrace import fx_lineage, sightings
+        s = Session()
+        s.load(os.path.join(self.REPRO, "token_handover_graded_unclear.jsonl"), "code_traces.json")
+        self.assertEqual(fx_lineage.sighting_of(s, "w1", "[CREDENTIAL 77]"), "left_in_write")
+        self.assertEqual(sightings.group(ev["seen_how"]), sightings.group("left_in_write"))     # the same group
+        self.assertIn("never says", sightings.ONLINE_NOTE)
+
+    def test_an_actors_own_record_is_told_at_first_use(self):
+        recs = [{"id": "A1", "kind": "call", "actor": "agent-3", "time": "2026-07-09 12:00", "text": 'TOKEN = "[CREDENTIAL 7]"'},
+                {"id": "A2", "kind": "call", "actor": "agent-3", "time": "2026-07-09 12:05",
+                 "text": "calling the hub with Authorization Bearer [CREDENTIAL 7]"}]
+        ev, _ = self._event(recs, "generic.json")
+        self.assertEqual((ev["seen_record"], ev["seen_how"]), ("A1", "same_actor"))
+        recs[0]["actor"] = "agent-2"                    # another actor held it
+        ev, _ = self._event(recs, "generic.json")
+        self.assertEqual(ev["seen_how"], "held_by_other")
+
+    def test_no_other_event_field_changes(self):
+        # the demo swarm has no token seen as data: every event keeps exactly the keys it had
+        out = online.stream(online.iter_records(DEMO), pack())
+        self.assertTrue(out["events"])
+        for e in out["events"]:
+            self.assertEqual(set(e), self.KEYS, e["key"])
+
+
 if __name__ == "__main__":
     unittest.main()

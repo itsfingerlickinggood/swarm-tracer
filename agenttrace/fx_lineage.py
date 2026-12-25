@@ -3,7 +3,8 @@
 - trace anything (fx_trace): every record that carries a string, its first appearance, who had it in
   which order, and the hops from one actor to the next
 - credential lifecycle (fx_credentials): per identity token, first seen as data, first and last use,
-  who used it, which places it opened, who carried it, how long it has been quiet
+  who used it, which places it opened, who carried it, how long it has been quiet,
+  and how each sighting holds the token (a heuristic, see sightings.py)
 - command-and-control (fx_c2, fx_c2_place): writes and reads on command files, boards and any place
   with two or more readers, and what the readers did in the hour after they picked a write up
 - dead-drop ledger (fx_drops, fx_drops_csv): places written by one actor, who picked them up and
@@ -22,7 +23,7 @@ import statistics
 import threading
 from collections import Counter, defaultdict
 
-from . import insight, reconstruct
+from . import insight, reconstruct, sightings
 
 iso = reconstruct.iso
 HOUR = 3600.0
@@ -71,6 +72,63 @@ def _hour(t):
 
 def _gap_h(a, b):
     return round((b - a) / HOUR, 2) if a is not None and b is not None else None
+
+
+def prime_own_ids(s, toks):
+    """Work out, in one pass, the identities that every record authenticating with a token also carries (not the
+    token itself, not a shared key), for each token of toks: in a log with an actor field, the actor the token
+    belongs to. Kept per session in a small dict; the heavy index of _ix is used when it is there, not built."""
+    cache = s.__dict__.setdefault("_sight_own", {})
+    need = {tok for tok in toks if tok not in cache}
+    if not need:
+        return cache
+    shared = set(s.pack.raw.get("shared_identities", []))
+    ids_of = s.rec["_ids"]
+    common = {}
+    ix = getattr(s, "_fx_ix", None)
+    if ix is not None:
+        pairs = ((tok, rid) for tok in need for rid in ix["tok_recs"].get(tok, ()))
+    else:
+        pairs = ((tok, e.id) for e in s.events for tok in ids_of.get(e.id, ()) if tok in need)
+    for tok, rid in pairs:
+        got = common.get(tok)
+        if got is not None and not got:
+            continue
+        ids = {a for a in ids_of.get(rid, {}) if a != tok and a not in shared}
+        common[tok] = ids if got is None else got & ids
+    for tok in need:
+        cache[tok] = frozenset(common.get(tok) or ())
+    return cache
+
+
+def _own_ids(s, tok):
+    return prime_own_ids(s, (tok,))[tok]
+
+
+def _sighting(s, e, tok, ids, shared, n_items):
+    """(class, identity or None, place or None) of one record that holds tok as data (sightings.classify)."""
+    actor, kind = s.actor[e.id]
+    return sightings.classify(
+        e.text, tok, reconstruct.is_action(e, s.pack), e.kind in (s.pack.raw.get("reply_kinds") or ()),
+        [a for a in ids if a != tok and a not in shared], actor, kind, n_items,
+        [o["channel"] for o in s.ops_by_id.get(e.id, []) if o["op"] in sightings.WRITE_OPS], _own_ids(s, tok))
+
+
+def sighting_of(s, rid, tok):
+    """The class id of one record's sighting of tok (None when the record is unknown or does not hold tok as data).
+    For the token sign and the seen-then-used list; cached per session."""
+    cache = s.__dict__.setdefault("_sight_one", {})
+    key = (rid, tok)
+    if key not in cache:
+        e = s.by_id.get(rid)
+        how = None
+        if e is not None:
+            ids = s.rec["_ids"].get(rid, {})
+            data = {item for fam, item in reconstruct.info_of(e, s.pack) if item not in ids}
+            if tok in data:
+                how = _sighting(s, e, tok, ids, set(s.pack.raw.get("shared_identities", [])), len(data))[0]
+        cache[key] = how
+    return cache[key]
 
 
 def _norm_query(q):
@@ -247,8 +305,16 @@ def _data_mentions(s):
         return got
     times, ids_of = s.rec["_times"], s.rec["_ids"]
     known = set(ix["tok_recs"])
+    shared = set(s.pack.raw.get("shared_identities", []))
+    first_use = {}
+    for tok, rids in ix["tok_recs"].items():
+        ts = [times[r] for r in rids if times.get(r) is not None]
+        first_use[tok] = min(ts) if ts else None
     first_seen, mentions = {}, Counter()
     carry = []   # (t, record, carrier identities, item)
+    how = {}                       # item -> class of the record that is first_seen
+    before = defaultdict(Counter)  # item -> class -> sightings dated before the token's first use
+    exposed = {}                   # item -> (key, t, record, class, identity, place): the earliest such sighting
     for e in s.events:
         if not s.pack.info_patterns:
             break
@@ -257,16 +323,28 @@ def _data_mentions(s):
             continue
         ids = ids_of.get(e.id, {})
         t = times.get(e.id)
+        n_items = len({item for fam, item in items if item not in ids})
+        classed = {}               # one class per (record, item): the set can hold one item under two families
         for fam, item in items:
             if item not in known or item in ids:
                 continue
             mentions[item] += 1
             k = (t is None, t or 0, s.order[e.id])
+            c = classed.get(item)
+            if c is None:
+                c = classed[item] = _sighting(s, e, item, ids, shared, n_items)
+                fu = first_use.get(item)
+                if t is not None and fu is not None and t < fu:
+                    before[item][c[0]] += 1
+                    if c[0] in sightings.EXPOSED and (item not in exposed or k < exposed[item][0]):
+                        exposed[item] = (k, t, e.id) + c
             if item not in first_seen or k < first_seen[item][0]:
                 first_seen[item] = (k, e.id)
+                how[item] = c[0]
             if ids and t is not None:
                 carry.append((t, e.id, list(ids), item))
-    got = {"first_seen": {k: v[1] for k, v in first_seen.items()}, "mentions": mentions, "carry": carry}
+    got = {"first_seen": {k: v[1] for k, v in first_seen.items()}, "mentions": mentions, "carry": carry,
+           "first_use": first_use, "how": how, "before": before, "exposed": exposed}
     ix["data"] = got
     return got
 
@@ -279,10 +357,7 @@ def credentials(s):
     times = s.rec["_times"]
     shared = set(s.pack.raw.get("shared_identities", []))
     data = _data_mentions(s)
-    first_use = {}
-    for tok, rids in ix["tok_recs"].items():
-        ts = [times[r] for r in rids if times.get(r) is not None]
-        first_use[tok] = min(ts) if ts else None
+    first_use = data["first_use"]
     carried = defaultdict(lambda: {"records": 0, "evidence": []})
     for t, rid, carriers, item in data["carry"]:
         tu = first_use.get(item)
@@ -313,6 +388,11 @@ def credentials(s):
         seen_t = times.get(seen_rid) if seen_rid else None
         fu = dated[0] if dated else None
         lu = dated[-1] if dated else None
+        # how the sightings hold the token (sightings.py): new keys only, a heuristic on text and identity
+        seen_how = data["how"].get(tok)
+        before = dict(data["before"].get(tok, {}))
+        ex = data["exposed"].get(tok)
+        seen_before = bool(seen_t is not None and fu and seen_t < fu[0])
         rows.append({
             "token": tok, "shared": tok in shared, "uses": len(rids), "dated_uses": len(dated),
             "first_use": iso(fu[0]) if fu else None, "first_use_record": fu[1] if fu else rids[0],
@@ -327,12 +407,24 @@ def credentials(s):
             "carried_by": sorted(carried_by.get(tok, []), key=lambda c: -c["records"])[:6],
             "carried_by_total": len(carried_by.get(tok, [])),
             "quiet_h": _gap_h(lu[0], t_end) if lu and t_end is not None else None,
+            "seen_how": seen_how, "seen_group": sightings.group(seen_how), "sightings_before_use": before,
+            "exposed_before_use": bool(ex), "exposed": iso(ex[1]) if ex else None,
+            "exposed_record": ex[2] if ex else None, "exposed_how": ex[3] if ex else None,
+            "exposed_actor": ex[4] if ex else None, "exposed_place": ex[5] if ex else None,
+            "own_code_before_use": bool(seen_before and before and all(c in sightings.OWN for c in before)),
         })
     rows.sort(key=lambda r: (r["first_use"] is None, r["first_use"] or "", -r["uses"]))
     out = {"tokens": rows, "total": len(rows), "place_types": [t for t, _ in types.most_common()],
            "shared": sorted(shared), "span": [iso(ix["t0"]), iso(ix["t1"])],
            "seen_before_use": sum(1 for r in rows if r["seen_before_use"]),
            "carried_edges": len(carried), "info_patterns": len(s.pack.info_patterns)}
+    # the old count split three ways by how the sightings before first use hold the token; the three add up to it
+    marked = [r for r in rows if r["seen_before_use"]]
+    out["exposed_before_use"] = sum(1 for r in marked if r["exposed_before_use"])
+    out["own_code_before_use"] = sum(1 for r in marked if r["own_code_before_use"])
+    out["unclear_before_use"] = len(marked) - out["exposed_before_use"] - out["own_code_before_use"]
+    out["sighting_classes"] = sightings.CLASSES
+    out["sighting_groups"] = sightings.GROUPS
     s._fx_cred = out
     return out
 

@@ -33,7 +33,7 @@ A place (channel) is anywhere one actor can leave something for another. Tiles s
 
 ## Spread
 
-Programs (identical code once ids and numbers are masked) that more than one named actor ran: what each does, who ran it first, who reused it and when. Adoption over time, an actor × program grid, and tokens that moved between identities (seen as data before being used, or carried by another identity).
+Programs (identical code once ids and numbers are masked) that more than one named actor ran: what each does, who ran it first, who reused it and when. Adoption over time, an actor × program grid, and tokens that moved between identities (seen as data before being used, or carried by another identity). A token seen as data before its first use has not always moved: an agent's own code that keeps its credential in a variable the pack does not follow gives the same picture. The table's "sighting" column and the Forensics credential view say which kind each sighting looks like (a heuristic on the record's text and identity; [forensics.md](forensics.md#how-a-sighting-holds-the-token-a-heuristic)).
 
 ## Early flag
 

@@ -171,6 +171,7 @@
         ${ev.detail ? `<div class="small lvdetail">${esc(ev.detail)}</div>` : ""}
         ${ev.type === "alarm" && ev.trust ? `<div class="small lvtrust">How far to trust it: ${esc(ev.trust)}</div>` : ""}
         ${ev.type === "alert" && ev.note ? `<div class="small lvtrust">${esc(ev.note)}</div>` : ""}
+        ${ev.type === "sign" && ev.note ? `<div class="small muted">${esc(ev.note)}</div>` : ""}
         ${ev.type === "alarm_revised" && ev.was ? `<div class="small faint">it was announced for ${esc(when(toTime(ev.was)))}</div>` : ""}
         ${chips ? `<div class="lvchips">${chips}${more}</div>` : ""}
         <div class="small faint">seen ${esc(ev.at.slice(11, 19))} UTC${ev.time ? ` · in the data at ${esc(when(toTime(ev.time)))}` : ""}${ev.harm_share_after != null ? ` · ${pct(ev.harm_share_after)} of the dated harmful actions loaded so far are later` : ""}</div>

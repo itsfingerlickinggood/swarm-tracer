@@ -86,10 +86,10 @@
       { sub: `An adoption is a program reaching one more ${AG ? "estimated agent" : "named actor"}. Top: adoptions so far (line, left scale) and adoptions in each hour (bars, right scale). Below: how many different ${U}s had reused someone else's program by then.` }) : ""}
     ${progs.length ? card("Who ran which program", `<div class="small spmctl"><label><input type="checkbox" id="spAllProgs"${ST.matrixAll ? " checked" : ""}> all ${fmt(progs.length)} programs</label> <span class="muted">(otherwise the ${fmt(progs.filter((x) => x.actors >= 3).length)} run by 3 or more ${U}s)</span></div><div id="spMatrix" class="spmatrix"></div>`,
       { sub: `Rows are ${U}s, columns are programs, ordered so ${U}s that ran the same programs sit together. Dark square: the ${U} ran it first. Light square: it ran it later. Hover a square for the record. By default the grid shows the ${fmt(grid3.size)} ${AG ? "estimated agents" : "named actors"} in programs run by three or more ${U}s; of the ${fmt(actors.size)} ${AG ? "estimated agents" : "named actors"} on this page, ${fmt(adopterSet.size)} reused someone else's program and ${fmt(startOnly)} only started one.` }) : ""}
-    ${card("Tokens that moved", `<div id="spTokens"></div>
+    ${card("Tokens seen as data, then used", `<div id="spTokens"></div>
       <h4 style="margin-top:12px">One identity carrying another's token</h4><div id="spCarried"></div>
       <details class="spdet"><summary>Table of all ${fmt(stuRows.length)} tokens seen, then used</summary><div id="stuList"></div></details>`,
-      { sub: `${term("seen_used", "Seen, then used")}: a token appears inside a record as data (hollow dot) before any record uses it to authenticate (solid dot). The token moved, but the data does not show who passed it. ${term("carried", "Carried")}: one record authenticates as one identity and holds another's token, so the holder is known. The line is the lead time; "same minute" means seen and used within a minute.` })}`;
+      { sub: `${term("seen_used", "Seen, then used")}: a token appears inside a record as data (hollow dot) before any record uses it to authenticate (solid dot). Either the token moved (the data does not show who passed it), or the record is the owner's own code holding it in a variable the pack does not follow; the table's sighting column says which it looks like (a heuristic). ${term("carried", "Carried")}: one record authenticates as one identity and holds another's token, so the holder is known. The line is the lead time; "same minute" means seen and used within a minute.` })}`;
 
     if (progs.length) {
       const list = $("spList");
@@ -127,8 +127,8 @@
     const tok = () => drawTokens($("spTokens"), stuRows);
     tok(); onResize($("spTokens"), tok);
     drawCarried($("spCarried"), carRows);
-    listView($("stuList"), "seen_then_used", ["token", "first seen as data", "in record", "record kind", "seen by", "first used to authenticate", "uses", "lead"],
-      (x) => [ent.actor(x.item), `<span class="nowrap">${esc(when(tOf(x.first_seen)))}</span>`, ent.rec(x.first_seen_id), esc(x.first_seen_kind), x.first_seen_actor ? ent.actor(x.first_seen_actor) : "–", `<span class="nowrap">${esc(when(tOf(x.first_used)))}</span>`, fmt(x.uses), x.lead_hours ? hoursWord(x.lead_hours) : '<span class="muted">same minute</span>'],
+    listView($("stuList"), "seen_then_used", ["token", "first seen as data", "in record", "record kind", "seen by", "sighting", "first used to authenticate", "uses", "lead"],
+      (x) => [ent.actor(x.item), `<span class="nowrap">${esc(when(tOf(x.first_seen)))}</span>`, ent.rec(x.first_seen_id), esc(x.first_seen_kind), x.first_seen_actor ? ent.actor(x.first_seen_actor) : "–", x.first_seen_how_label ? esc(x.first_seen_how_label) : "–", `<span class="nowrap">${esc(when(tOf(x.first_used)))}</span>`, fmt(x.uses), x.lead_hours ? hoursWord(x.lead_hours) : '<span class="muted">same minute</span>'],
       stuRows, stuRows.length);
   }
 

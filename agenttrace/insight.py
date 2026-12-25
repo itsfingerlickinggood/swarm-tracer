@@ -454,12 +454,21 @@ def simulate(s):
         if t is None:
             return
         rec = ref if ref in s.by_id else None
+        how = None
         if rec is None and (kind or key) == "token":
             x = next((x for x in s.rec["seen_then_used"] if x["item"] == ref), None)
             rec = x["first_seen_id"] if x else None
+            if x:
+                # how that earlier record holds the token (sightings.py: a heuristic); imported here because
+                # fx_lineage imports this module
+                from . import fx_lineage
+                how = fx_lineage.sighting_of(s, rec, ref)
         signals.append({"key": key, "name": name, "family": family, "kind": kind or key, "time": iso(t), "t": t,
                         "ref": ref, "record": rec, "actors": [a for a in actors if a], "why": why,
                         "harm_share_after": harm_share_after(s, t)})
+        if how:                         # two new keys on the token sign only
+            from . import sightings
+            signals[-1].update(seen_how=how, note=sightings.SIGN_NOTE[sightings.group(how)])
 
     # the tool's replay: first harmful action of each kind, coordination and spread signs
     from .evaluate import _parse

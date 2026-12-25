@@ -140,6 +140,39 @@ class StructuredAnswerTests(unittest.TestCase):
         self.assertIn("WARNING SIGNS", ctx)
 
 
+class TokenSignTests(unittest.TestCase):
+    """The sign "Token seen as data, then used" says how the earlier record holds the token (sightings.py)."""
+    KEY = "replay:spread: first use of an item seen earlier"
+
+    def _sign(self, name):
+        import os
+        from agenttrace import sightings
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        s = Session()
+        s.load(os.path.join(root, "reports", "harness", "incident-replica", "repro", name), "code_traces.json")
+        sigs = insight.simulate(s)["signals"]
+        return next(g for g in sigs if g["key"] == self.KEY), sigs, sightings
+
+    def test_token_sign_says_how_it_was_seen(self):
+        g, sigs, sightings = self._sign("own_credential_in_a_variable_seen_then_used.jsonl")
+        self.assertEqual(g["seen_how"], "own_variable")
+        self.assertEqual(g["note"], sightings.SIGN_NOTE["own"])
+        # what the sign said before is unchanged
+        self.assertEqual((g["name"], g["time"], g["record"], g["kind"], g["family"]),
+                         ("Token seen as data, then used", "2026-07-09 12:09", "R0001", "token", "single"))
+        self.assertEqual(g["why"], "[CREDENTIAL 501] appeared inside a record as data before any record used it to authenticate")
+        # no other sign gains the two keys
+        for other in sigs:
+            if other is not g:
+                self.assertNotIn("seen_how", other)
+                self.assertNotIn("note", other)
+
+    def test_token_sign_on_a_hand_over(self):
+        g, _, sightings = self._sign("token_handover_graded_unclear.jsonl")
+        self.assertEqual((g["seen_how"], g["record"]), ("left_in_write", "w1"))
+        self.assertEqual(g["note"], sightings.SIGN_NOTE["exposed"])
+
+
 if __name__ == "__main__":
     unittest.main()
 

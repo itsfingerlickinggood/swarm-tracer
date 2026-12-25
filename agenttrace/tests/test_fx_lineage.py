@@ -89,6 +89,13 @@ class FxLineageTests(unittest.TestCase):
         self.assertIn("url", row["place_types"])
         self.assertGreater(row["quiet_h"], 0)
         self.assertGreaterEqual(c["seen_before_use"], 1)
+        # how the sighting holds the token (sightings.py): agent-2's record holds it, agent-3 uses it
+        self.assertEqual((row["seen_how"], row["seen_group"]), ("held_by_other", "exposed"))
+        self.assertTrue(row["exposed_before_use"])
+        self.assertEqual((row["exposed_actor"], row["exposed_record"], row["exposed_place"]), ("agent-2", "C04", None))
+        self.assertEqual(row["sightings_before_use"], {"held_by_other": 1})
+        self.assertFalse(row["own_code_before_use"])
+        self.assertEqual(c["seen_before_use"], c["exposed_before_use"] + c["own_code_before_use"] + c["unclear_before_use"])
 
     # ---------------------------------------------------------------- command and control
     def test_c2_place_and_what_changed(self):

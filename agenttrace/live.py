@@ -558,7 +558,8 @@ def _diff(prev, new, s, rules_now, rules_before):
         if first or key not in prev["signs"]:
             _log("sign", g["name"], severity={"joint": "watch", "single": "info", "baseline": "info"}.get(g["family"], "info"),
                  family=g["family"], kind=g["kind"], time=g["time"], record=g.get("record"), actors=g.get("actors"),
-                 why=g["why"], harm_share_after=g.get("harm_share_after"), initial=first or None)
+                 why=g["why"], harm_share_after=g.get("harm_share_after"), initial=first or None,
+                 note=g.get("note"))
     _diff_alarms(prev, new, first)
     before = {r["id"] for r in rules_before if r["fired"]}
     for r in rules_now:

@@ -30,7 +30,7 @@
     return t.replace(/\[CREDENTIAL (\d+)\]/g, "cred $1").replace(/(\d+(?:\.\d+)?) h later/g, (m, h) => `${hoursWord(+h)} later`);
   };
   const recOf = (g) => g.record || (isRec(g.ref) ? g.ref : null);
-  const TOKEN_NOTE = "Filed as a single-actor sign: the token moved between identities, but the data does not show who passed it.";
+  const TOKEN_NOTE = "Filed as a single-actor sign: the token was seen as data before its first use; the data does not show who passed it, or whether it was passed at all.";
   const hourRange = (t) => `${when(t)}–${clock(t + HR * 1000)}`;
   const PHASE_WHY = { first: "the first dated action", stop: "after the busiest hour, the first hour with under 15% of its actions", last: "the last dated action" };
   const refChip = (g) => (recOf(g) ? ent.rec(recOf(g)) : g.ref ? `<code>${esc(short(g.ref))}</code>` : "");
@@ -496,7 +496,7 @@
   function drawFeed(host, D, now, r) {
     if (!host) return;
     const items = [];
-    D.sigs.filter((g) => g.t < now).forEach((g) => items.push({ t: g.t, html: `<span class="efnum sm" style="background:${famColor(g)};color:#fff">${g.num}</span><div><b>${esc(g.name)}</b> <span class="muted small">${esc(famLabel(g))}</span><div class="small">${esc(plain(g.why))}.${g.harm_share_after != null ? ` <b>${pct(g.harm_share_after)}</b> of the harm was still to come.` : ""}${g.kind === "token" ? ` <span class="muted">${esc(TOKEN_NOTE)}</span>` : ""}</div><div class="chips">${(g.actors || []).filter((a) => a && !/ carried /.test(a)).slice(0, 4).map((a) => ent.actor(a)).join(" ")} ${refChip(g)}</div></div>` }));
+    D.sigs.filter((g) => g.t < now).forEach((g) => items.push({ t: g.t, html: `<span class="efnum sm" style="background:${famColor(g)};color:#fff">${g.num}</span><div><b>${esc(g.name)}</b> <span class="muted small">${esc(famLabel(g))}</span><div class="small">${esc(plain(g.why))}.${g.harm_share_after != null ? ` <b>${pct(g.harm_share_after)}</b> of the harm was still to come.` : ""}${g.kind === "token" ? ` <span class="muted">${esc(g.note ? TOKEN_NOTE + " " + g.note : TOKEN_NOTE)}</span>` : ""}</div><div class="chips">${(g.actors || []).filter((a) => a && !/ carried /.test(a)).slice(0, 4).map((a) => ent.actor(a)).join(" ")} ${refChip(g)}</div></div>` }));
     (D.sim.phases || []).forEach((p) => { const t = toTime(p.time) / 1000; if (t < now) items.push({ t, range: true, html: `<span class="efnum sm ph">◷</span><div><b>${esc(p.name)}</b> <span class="muted small">(in the hour ${esc(hourRange(t * 1000))})</span><div class="small muted">${esc(p.why || PHASE_WHY[p.key] || "")}</div></div>` }); });
     if (r.watch && r.watch.t < now) items.push({ t: r.watch.t + 0.1, html: `<span class="efnum sm lv1">!</span><div><b>Old rule: watch</b> <span class="muted small">context</span><div class="small">A harmful action of a known kind appeared (${esc(r.watch.name.toLowerCase())}). One actor acting alone.</div></div>` });
     if (r.alert && r.alert.t < now) items.push({ t: r.alert.t + 0.2, html: `<span class="efnum sm lv2">!!</span><div><b>Old rule: alert</b> <span class="muted small">context, not an early warning</span><div class="small">${plural(r.alert.kinds.length, "kind")} of coordination now seen: ${esc(r.alert.kinds.map((k) => KIND[k] || k).join(", "))}. ${pct(r.alert.harm_share_after)} of the timed harm was still to come.</div></div>` });
@@ -639,7 +639,7 @@
       `<b>${esc(g.name)}</b><div class="small muted">${esc(famLabel(g))}${isMain(g) ? "" : " · " + esc(KIND[g.kind] || g.kind)}</div>${(g.actors || []).length ? `<div class="chips">${g.actors.filter((a) => a && !/ carried /.test(a)).slice(0, 3).map((a) => ent.actor(a)).join(" ")}</div>` : ""}`,
       `<span class="nowrap">${esc(when(g.t * 1000))}</span>${g.tok ? ` ${estMark()}<div class="small muted nowrap">tokens: ${esc(when(g.tok.t * 1000))}</div>` : ""}`,
       (g.harm_share_after != null ? `<span class="nowrap">${meter(g.harm_share_after, famColor(g), 46)} ${pct(g.harm_share_after)}</span>` : "–") + (g.tok ? `<div class="small muted nowrap">tokens: ${pct(g.tok.share)}</div>` : ""),
-      refChip(g), `<span class="small">${esc(plain(g.why))}${g.kind === "token" ? `. <span class="muted">${esc(TOKEN_NOTE)}</span>` : ""}</span>`,
+      refChip(g), `<span class="small">${esc(plain(g.why))}${g.kind === "token" ? `. <span class="muted">${esc(g.note ? TOKEN_NOTE + " " + g.note : TOKEN_NOTE)}</span>` : ""}</span>`,
       g.key && !isMain(g) && window.decCtl ? decCtl("sign", g.key) : ""]));
   }
 

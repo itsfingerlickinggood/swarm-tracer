@@ -388,7 +388,7 @@ const GLOSSARY = {
   overwrite: ["Overwrite", "Where every post replaces a whole page, an edit that keeps none of the lines the earlier editor added. The editor may never have seen it, so it is not counted as a message."],
   latency: ["Wait", "Time from a write to the read that picked it up."],
   program: ["Program", "The same code with ids, numbers and hashes masked. A shared program is run by two or more named actors: the first is its source, the rest adopted it."],
-  seen_used: ["Seen, then used", "A token that appears inside a record as data before any record uses it to authenticate: one way a credential passes between agents."],
+  seen_used: ["Seen, then used", "A token that appears inside a record as data before any record uses it to authenticate. It can mean the credential passed between agents. It also happens when an agent's own code holds its credential in a variable the pack does not follow; the credential view says which kind each sighting looks like (a heuristic)."],
   carried: ["Carried token", "A record that authenticates as one identity and holds another identity's token, before that token's own first use."],
   intent: ["Intent", "What an action's code tries to do: the first of the pack's intent patterns that matches it. A pattern match, not proof that it worked."],
   tag: ["Tag", "A behavior pattern found in the code (for example a POST, a bearer token, a shell command). Context tags are shown but never counted as evidence."],

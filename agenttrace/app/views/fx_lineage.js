@@ -195,13 +195,13 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
     host.innerHTML = `
       <div class="kpis">
         ${kpi(term("token", "identity tokens"), fmt(d.total), `${fmt(d.shared.length)} ${term("shared_key", "shared keys")}${identityLine(s) ? "; " + identityLine(s) : ""}`)}
-        ${kpi(term("seen_used", "seen before use"), fmt(d.seen_before_use), "first seen as data, then used")}
+        ${kpi(term("seen_used", "seen before use"), fmt(d.seen_before_use), seenSub(d))}
         ${kpi(term("carried", "carried edges"), fmt(d.carried_edges), "carrier → token, before its first use")}
         ${kpi(term("place", "place types"), fmt(d.place_types.length), d.place_types.map(human).join(", ") || "none")}
       </div>
       ${d.info_patterns ? "" : '<p class="note small">The pack has no info patterns, so tokens are never found as data: “first seen” and “carried by” stay empty.</p>'}
       ${card(term("fx_lifecycle", "Credential lifecycle"), '<div class="listbar small"><input id="crq" placeholder="Filter tokens, users or places" value="' + esc(CR.q) + '"> <span id="crn" class="muted"></span></div><div id="crtab"></div>',
-        { sub: `One row per token. The bar spans the dataset: <span class="fxkey seen"></span> first seen as data, <span class="fxkey used"></span> first to last use, <span class="fxkey quiet"></span> ${term("fx_quiet", "quiet")} until the end. Click a column to sort.` })}
+        { sub: `One row per token. The bar spans the dataset: <span class="fxkey seen"></span> first seen as data, <span class="fxkey used"></span> first to last use, <span class="fxkey quiet"></span> ${term("fx_quiet", "quiet")} until the end. Click a column to sort.${d.sighting_classes ? " How a sighting holds the token is read from the record's text and identity, not from parsed code: a heuristic. Hover a badge for what it means." : ""}` })}
       ${card(term("fx_exposure", "Exposure map"), '<div id="crmat"></div>', { sub: "Tokens (the 40 with the most places) by the type of place their records touched; the cell is the number of places. Click a token to inspect it." })}`;
     const draw = () => credTable($("crtab"), d);
     let t = null;
@@ -209,11 +209,39 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
     draw();
     exposure($("crmat"), d);
   }
+  // how the sightings before first use hold the token (agenttrace/sightings.py: a heuristic). Data without the new
+  // keys (an older export) draws as before.
+  const seenSub = (d) => {
+    if (d.exposed_before_use == null) return "first seen as data, then used";
+    const G = d.sighting_groups || {}, lab = (g, fallback) => esc(G[g]?.label || fallback);
+    return `first seen as data, then used: ${fmt(d.exposed_before_use)} ${lab("exposed", "in a reply, in a record that writes to a place, or in another identity's record")} · ${fmt(d.own_code_before_use)} ${lab("own", "in the token's own code (likely)")} · ${fmt(d.unclear_before_use)} ${lab("unclear", "unclear")} (a heuristic)`;
+  };
+  const sightRowGroup = (r) => !r.seen_before_use || r.seen_how == null ? null : r.exposed_before_use ? "exposed" : r.own_code_before_use ? "own" : "unclear";
+  function sightBadges(r, d) {
+    const SC = Object.fromEntries((d.sighting_classes || []).map((c) => [c.id, c])), G = d.sighting_groups || {};
+    const c = SC[r.seen_how];
+    if (!r.seen_before_use || !c) return "";
+    const counts = Object.entries(r.sightings_before_use || {}).map(([k, n]) => `${SC[k]?.label || k} ${n}`).join(", ");
+    const tip = (x) => esc(`${x.label}: ${x.note}${counts ? ` Sightings before first use: ${counts}.` : ""}`);
+    const badge = (x, text) => ` <span class="badge${x.group === "exposed" ? " warnb" : ""}" title="${tip(x)}">${esc(text)}</span>`;
+    let h = badge(c, r.own_code_before_use ? (G.own?.short || "own code (likely)") : c.label);
+    if (r.exposed_place && r.exposed_record === r.seen_record) h += ` <span class="muted small">writes to</span> ${ent.place(r.exposed_place)}`;
+    const x = SC[r.exposed_how];
+    if (r.exposed_before_use && x && r.exposed_record !== r.seen_record)
+      h += `<div class="small">${badge(x, x.label)} ${esc(r.exposed || "no time")} ${ent.rec(r.exposed_record)}${r.exposed_actor ? ` <span class="muted small">filed under</span> ${ent.actor(r.exposed_actor)}` : ""}${r.exposed_place ? ` <span class="muted small">writes to</span> ${ent.place(r.exposed_place)}` : ""}</div>`;
+    return h;
+  }
+  const sightWords = (r, d) => {
+    const g = sightRowGroup(r);
+    if (!g) return "";
+    const SC = Object.fromEntries((d.sighting_classes || []).map((c) => [c.id, c]));
+    return [d.sighting_groups?.[g]?.short || g, SC[r.seen_how]?.label || "", SC[r.exposed_how]?.label || ""].join(" ");
+  };
   const CR_COLS = [["token", "token"], ["life", "lifecycle", null], ["seen", "first seen as data"], ["first_use", "first use"], ["last_use", "last use"], ["uses", "uses"], ["users_total", "users"], ["places_total", "places opened"], ["carried_by_total", "carried by"], ["quiet_h", "quiet"]];
   function credTable(host, d) {
     const sp = span();
     const q = CR.q.replace(/\bcred (\d+)/g, "[credential $1]");
-    let rows = d.tokens.filter((r) => !q || [r.token, short(r.token), ...r.users.map((u) => u.actor + " " + short(u.actor)), ...r.places.map((p) => p.channel)].join(" ").toLowerCase().includes(q));
+    let rows = d.tokens.filter((r) => !q || [r.token, short(r.token), ...r.users.map((u) => u.actor + " " + short(u.actor)), ...r.places.map((p) => p.channel), sightWords(r, d)].join(" ").toLowerCase().includes(q));
     const k = CR.sort;
     rows = rows.slice().sort((a, b) => {
       const va = a[k], vb = b[k];
@@ -237,7 +265,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
     const body = rows.slice(0, CR.shown).map((r) => `<tr>
       <td>${ent.actor(r.token)}${r.shared ? ' <span class="badge warnb" title="a key many agents use">shared</span>' : ""}</td>
       <td>${bar(r)}</td>
-      <td>${r.seen_record ? `${esc(r.seen || "no time")} ${ent.rec(r.seen_record)}${r.seen_actor && r.seen_actor !== r.token ? ` <span class="muted small">by</span> ${ent.actor(r.seen_actor)}` : ""}${r.seen_before_use ? ' <span class="badge">before use</span>' : ""}` : '<span class="muted small">never as data</span>'}</td>
+      <td>${r.seen_record ? `${esc(r.seen || "no time")} ${ent.rec(r.seen_record)}${r.seen_actor && r.seen_actor !== r.token ? ` <span class="muted small">by</span> ${ent.actor(r.seen_actor)}` : ""}${r.seen_before_use ? ' <span class="badge">before use</span>' : ""}${sightBadges(r, d)}` : '<span class="muted small">never as data</span>'}</td>
       <td>${esc(r.first_use || "no time")} ${ent.rec(r.first_use_record)}</td>
       <td>${esc(r.last_use || "no time")} ${ent.rec(r.last_use_record)}</td>
       <td class="n">${fmt(r.uses)}</td>

@@ -67,7 +67,7 @@ import threading
 import time
 from collections import Counter, defaultdict, deque
 
-from . import baselines, insight, messages, model, packs, reconstruct
+from . import baselines, insight, messages, model, packs, reconstruct, sightings
 from .reconstruct import iso
 
 HOUR = 3600.0
@@ -214,7 +214,7 @@ class OnlineMonitor:
         self.votes = Bounded(c["thread_idents"])
         self.thread_ident = {}
         self.first_use = Bounded(c["tokens"])
-        self.seen_data = Bounded(c["tokens"])       # item -> (t, rid)
+        self.seen_data = Bounded(c["tokens"])       # item -> (t, rid, class of the sighting, the record's other identities)
         self.seen_carried = Bounded(c["tokens"])    # item -> (t, rid, carrier)
         self.places = Bounded(c["places"])
         self.chan = Bounded(c["channels"])
@@ -244,7 +244,7 @@ class OnlineMonitor:
         self.vol6_alarm = HourAlarm(v6["k_sigma"], v6["min_history_h"], v6["min_sd"])
 
     # ------------------------------------------------------------------ output
-    def _emit(self, key, name, family, kind, t, rid, actors, why, evidence_t=None):
+    def _emit(self, key, name, family, kind, t, rid, actors, why, evidence_t=None, extra=None):
         if key in self.fired:
             return
         self.fired.add(key)
@@ -253,6 +253,8 @@ class OnlineMonitor:
                                 "evidence_time": iso(evidence_t if evidence_t is not None else t),
                                 "evidence_t": evidence_t if evidence_t is not None else t,
                                 "record_index": self.n, "record": rid, "actors": [a for a in actors if a], "why": why})
+        if extra:                      # new keys of one sign, after the keys every event has
+            self.events_out[-1].update(extra)
         self._new.append(self.events_out[-1])
 
     # ------------------------------------------------------------------ time
@@ -440,13 +442,21 @@ class OnlineMonitor:
                 self.first_use[tok] = t
                 sd = self.seen_data.get(tok)
                 if sd and sd[0] < t and not done_s:
+                    # how the earlier record held the token (sightings.py: a heuristic, classed when it was seen).
+                    # If this first use carries every other identity that record had, it was the same actor's record.
+                    how = sd[2]
+                    if how == "held_by_other" and all(a in ids for a in sd[3]):
+                        how = "same_actor"
                     self._emit("replay:spread: first use of an item seen earlier", "Token seen as data, then used", "single", "token", t, e.id, [tok],
-                               f"{tok} appeared inside a record as data before any record used it to authenticate", evidence_t=t)
+                               f"{tok} appeared inside a record as data before any record used it to authenticate", evidence_t=t,
+                               extra={"seen_record": sd[1], "seen_how": how})
                 sc = self.seen_carried.get(tok)
                 if sc and sc[0] <= t and not done_c:
                     self._emit("replay:coordination: one identity carries another's token", "One identity carries another's token", "joint", "carried",
                                t, sc[1], [sc[2], tok], f"{sc[2]} holds {tok}'s token in {sc[1]}, before that token's own first use", evidence_t=sc[0])
-        for fam, item in sorted(reconstruct.info_of(e, self.pack)):       # a set: sorted, so the sign does not depend on the hash seed
+        items = sorted(reconstruct.info_of(e, self.pack))       # a set: sorted, so the sign does not depend on the hash seed
+        n_items = len({item for fam, item in items if item not in ids})
+        for fam, item in items:
             if item in ids:
                 continue
             tu = self.first_use.get(item)
@@ -459,7 +469,7 @@ class OnlineMonitor:
                             break
                 continue
             if item not in self.seen_data:
-                self.seen_data[item] = (t, e.id)
+                self.seen_data[item] = (t, e.id) + self._sighting(e, item, ids, n_items)
             if ids and item not in self.seen_carried:
                 for a in ids:
                     if a != item and a not in self.shared:
@@ -676,6 +686,16 @@ class OnlineMonitor:
                 a0, a2 = f["actors"][0], f["actors"][2]
                 self._emit("program3", "First program run by three actors", "joint", "program", a2[1], a2[2], [a0[0], a2[0]],
                            f"{a2[0]} became the third actor to run the program first run by {a0[0]} in {a0[2]}", evidence_t=a2[1])
+
+    def _sighting(self, e, item, ids, n_items):
+        """(class, other identities) of a record that holds item as data, with what the stream knows now: no write
+        places (operations are found later in feed, so 'left_in_write' never comes out here) and the thread's
+        identity so far (sightings.ONLINE_NOTE)."""
+        other = tuple(a for a in ids if a != item and a not in self.shared)
+        actor, ak = self._actor_simple(e, ids)
+        how = sightings.classify(e.text, item, reconstruct.is_action(e, self.pack),
+                                 e.kind in (self.pack.raw.get("reply_kinds") or ()), other, actor, ak, n_items)[0]
+        return how, other
 
     def _actor_simple(self, e, ids):
         toks = [x for x in ids if x not in self.shared]
