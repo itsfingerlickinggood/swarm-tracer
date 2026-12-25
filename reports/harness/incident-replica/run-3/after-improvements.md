@@ -1,12 +1,12 @@
 # Run 3, scored again after the improvements
 
-Run 3 ([summary.md](summary.md)) was scored with the tool as it stood then. Nine things were added to the tool afterwards; they are described, each with its limits and a repro, in [docs/known-issues.md](../../../../docs/known-issues.md) under "After run 3: what was added and what it changed". This page scores the same 20 worlds (18,048 records) again with the build that holds them.
+Run 3 ([summary.md](summary.md)) was scored with the tool as it stood then. Nine things were added to the tool afterwards, and two rounds of checks and fixes followed; the additions as they stand after both are described, each with its limits and a repro, in [docs/known-issues.md](../../../../docs/known-issues.md) under "After run 3: what was added and what it changed". This page scores the same 20 worlds (18,048 records) again with the build of this release, which holds them.
 
 **Run 3 is staged, and part of what is counted here is fitted on it.** 1,688 of its 2,790 hostile-cast records come from a scripted stand-in. These were written after the run, with its code or its truth log at hand, so their counts below are in-sample and are not a test: the variable rule and the DELETE rule of the wide pack, the sighting classes of the credential view, the two floors of the behaviour list, the rule for "own code" behind the thread card, the list of verb forms in the coverage checks, the choice of the quiet rule set, and the counts in the alarms' trust notes. Nothing on this page was run on the Swarm Traces release or on any other real dataset: they are not on the machine that ran it.
 
 ## The shipped pack: no score moved
 
-With `code_traces.json`, the pack as shipped, the build after the improvements gives the same pooled scores as the run: **0 of the 1,587 values of [scores.json](scores.json) differ**, and the regenerated `summary.md` is the committed one byte for byte. In the 20 per-world score files 34 of 25,198 values differ, all of them the seconds the tool took (`run/tool_seconds`).
+With `code_traces.json`, the pack as shipped, the build after the improvements gives the same pooled scores as the run: **0 of the 1,587 values of [scores.json](scores.json) differ**, and the regenerated `summary.md` is the committed one byte for byte. In the 20 per-world score files a few dozen of 25,198 values differ from one run of the check to the next (34 in the first, 35 in the one made after the second round of fixes), all of them the seconds the tool took (`run/tool_seconds`).
 
 To check it, without writing into the repository:
 
@@ -17,7 +17,7 @@ python3 /tmp/run-3/arena/agg.py /tmp/run-3
 python3 -c "import json; a, b = (json.load(open(p + '/scores.json')) for p in ('/tmp/run-3', 'reports/harness/incident-replica/run-3')); print(a == b)"
 ```
 
-It prints `True` and takes about a minute and a half.
+It prints `True` and takes about two minutes. With `--pack code_traces_wide.json` after `--repo .` on a fresh copy, and `reports/harness/incident-replica/whatif/run-3/scores_code_traces_wide.json` as the committed file to compare with, it prints `True` for the wide pack too (0 of 1,578 values differ).
 
 ## The shipped pack against the opt-in wide pack
 
@@ -58,7 +58,7 @@ Counts are for `code_traces.json` unless the line says otherwise. The scripts ar
 | Added | Measured on the 20 worlds | Script |
 |---|---|---|
 | What each alarm rests on, with a note on how far to trust it | no alarm fires at another time. New host: 16 of 16 worlds with a group, 4 of 4 control worlds. Volume: 14 of 16, 4 of 4. Secrets search: 14 of 16, 0 of 4, on 30 searches the stand-in script wrote (30 of 30). Distinct actors: 13 of 16, 0 of 4; read record by record it differs in 7 of 20 worlds | `trust_counts.py` |
-| The main alarms in the live feed | 3,231 cuts, 65 alarm lines, each announced once at the finished trace's time, 0 moved or withdrawn | `live_cuts.py` (about 20 minutes; not run again for this page) |
+| The main alarms in the live feed | 3,231 cuts, 65 alarm lines, each announced once at the finished trace's time, 0 moved or withdrawn; 65 of the 65 lines say that the alarm can still move | `live_cuts.py` (about 20 minutes; these are the counts the second round of fixes reported from its own run, not run again for this page) |
 | A quiet rule set, opt-in | each of its three rules: 14 of 16 worlds with a group, 0 of 4 control worlds, 0 of 20 on the benign records alone, its record written by the stand-in script in 14 of 14. The default rules `watch-harm` and `alert-coord2`, unchanged: 20 of 20 worlds | `trust_counts.py` |
 | How a sighting holds the token (credential view) | the 105 marks: 22 in a record that writes to a place (22 really taken), 83 own code (0 taken), 0 unclear; control worlds 16, all own code. The mark itself is unchanged | `credview.py reports/harness/incident-replica/run-3 --classified OUT.json` |
 | A list of behaviour changes | 121 entries; an entry within -1 h to +8 h of the wake for 24 of 42 sleepers; an entry for 22 of 696 benign agents and 46 of 128 attackers | `behaviour_check.py` |
@@ -66,7 +66,7 @@ Counts are for `code_traces.json` unless the line says otherwise. The scripts ar
 | Possible deliveries into write-back records, never counted | 1,221 rows, 901 right; they hold 887 of the 2,214 true deliveries into such records (the count: 315). Wide pack: 1,856 rows, 1,656 right; 1,622 of 2,214 (the count: 20) | `writeback_check.py code_traces.json`, `writeback_check.py code_traces_wide.json` |
 | A pack coverage report | `poor` in 20 of 20 worlds; 5,371 of 17,453 records with a credential placeholder and 3,483 of 13,446 records on the pack's places counted. Wide pack: 0 of 17,453 and 2,487 of 13,446 | `python3 -m agenttrace flow reports/harness/incident-replica/run-3/worlds/<id>/trace.jsonl --pack code_traces.json --out DIR`, then `coverage` in `DIR/flow.json` |
 | A route index | 112 routes, 90 GET and 22 POST; not a score | `python3 -m agenttrace routes --json` |
-| Nine tester findings closed | not a score; 35 tests | `python3 -m unittest agenttrace.tests.test_tester_open` |
+| Nine tester findings closed | not a score; 35 tests, and 33 more for what the second round of fixes added to them | `python3 -m unittest agenttrace.tests.test_tester_open agenttrace.tests.test_round2_g3` |
 
 ## What the scores still do not show
 
@@ -80,4 +80,4 @@ The limits of the run are those of [summary.md](summary.md), "What these scores 
 - **Whether the tool helps an analyst is still not shown.** Every verdict was right with and without the tool, because the trace gives the cast away to anyone who reads the records. No analyst has worked with any of the additions: the analyst part of the run was not repeated.
 - **Two worlds per cell, one story, one model family, one helper, simple stand-in services, a scripted first harm.** As in the summary.
 - **Nothing here is about a real dataset.** The Swarm Traces release was not on the machine. The wide pack has never read it, and no published number was computed again.
-- **What this round found and did not fix** is listed in [docs/known-issues.md](../../../../docs/known-issues.md) under "Found in this round and not fixed": among it, the checked-in hosted demo is still the export of the commit before the additions and shows none of them.
+- **What this round found and did not fix** is listed in [docs/known-issues.md](../../../../docs/known-issues.md) under "Found in this round and not fixed". Among it: two agents that take turns in one thread can be offered as one agent, and a sighting stamped later than the use it led to is not read as earlier; the behaviour list names a record by its thread's credential where the streaming form does not; both code packs still read some writes as reads; the coverage count can call a trace `poor` in which nothing is read wrongly; and live mode tells a replaced file from a grown one by a sample that has two known limits. The hosted demo is exported from this release and shows the additions; it does not answer every drill-down.
