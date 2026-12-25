@@ -4,6 +4,7 @@
 // Deep links: #tab=trace&q=<text> and #tab=trace&harm=<record id>.
 (function () {
   const TRC = { q: "", harm: "", run: 0 };
+  document.addEventListener("datasetchange", () => { TRC.q = ""; TRC.harm = ""; });   // another trace: its records are not the ones asked about
   const enc = encodeURIComponent;
   const PROGRAM = "#0f766e", PLACEC = PALETTE.place.msg, NEXTC = "#9aa5b1";
   const KIND = {

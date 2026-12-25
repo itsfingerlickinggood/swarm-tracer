@@ -45,18 +45,21 @@ def rate_alarm(times, harm_times, k=3.0, min_history=12):
     start = math.floor(min(times) / HOUR)
     counts = Counter(math.floor(t / HOUR) - start for t in times)
     last = max(counts)
-    hist = []
+    # the count, sum and sum of squares of the earlier hours, kept as exact integers: one step per hour. Recomputing
+    # the mean and sd from the whole history each hour took hours squared, so one stray record dated years before
+    # the rest (a time of 0 is 1970) made a three-record trace hang at load.
+    n = s1 = s2 = 0
     for h in range(last + 1):
         c = counts.get(h, 0)
-        if len(hist) >= min_history:
-            mu = sum(hist) / len(hist)
-            sd = math.sqrt(sum((x - mu) ** 2 for x in hist) / len(hist))
+        if n >= min_history:
+            mu = s1 / n
+            sd = math.sqrt(max(n * s2 - s1 * s1, 0)) / n
             if c > mu + k * max(sd, 1.0):
                 t_alarm = (start + h + 1) * HOUR      # known at the end of the hour
                 after = sum(1 for x in harm_times if x > t_alarm)
                 return {"hour": reconstruct.iso((start + h) * HOUR), "count": c, "threshold": round(mu + k * max(sd, 1.0), 1),
                         "harm_share_after": round(after / len(harm_times), 3) if harm_times else None}
-        hist.append(c)
+        n, s1, s2 = n + 1, s1 + c, s2 + c * c
     return None
 
 
@@ -158,7 +161,7 @@ def external_check(events, rec, milestones_path=MILESTONES):
                     if nxt >= 3 * max(prev, 1) and nxt >= 0.05 * total:
                         ours = h * HOUR
                         break
-            else:                         # after the peak, first hour below 15% of the peak
+            elif hours:                   # after the peak, first hour below 15% of the peak (no dated action: no peak)
                 peak_h = max(hours, key=lambda h: hourly[h])
                 for h in range(peak_h, hours[-1] + 1):
                     if hourly.get(h, 0) < 0.15 * hourly[peak_h] and h > peak_h + 6:

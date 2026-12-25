@@ -76,7 +76,13 @@ def _all_patterns(raw):
 
 def load_pack(path):
     with open(path, encoding="utf-8") as f:
-        raw = json.load(f)
+        try:
+            raw = json.load(f)
+        except ValueError as e:
+            raise ValueError(f"{os.path.basename(str(path))} is not a pack: it is not valid JSON ({e})") from None
+    if not isinstance(raw, dict) or not all(isinstance(b, dict) and b.get("name") for b in raw.get("behaviors") or []):
+        raise ValueError(f"{os.path.basename(str(path))} is not a pack: a pack is a JSON object, and each entry of its "
+                         "\"behaviors\" list is an object with a \"name\" (see docs/packs.md)")
     safe_regex.check(_all_patterns(raw), what=f"pack {os.path.basename(str(path))}")
     behaviors = []
     seen = set()

@@ -171,7 +171,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
       <div class="kpis">
         ${kpi(term("stage", "stages reached"), fmt(r.stages.length), "by any action")}
         ${kpi("named actors on the ladder", fmt(r.actors_total), `${fmt(three)} at 3+ stages`)}
-        ${kpi("most stages, one actor", fmt(r.actors[0]?.stages ?? 0), r.actors[0] ? short(r.actors[0].actor) : "")}
+        ${kpi("most stages, one actor", fmt(r.actors[0]?.stages ?? 0), r.actors[0] ? esc(short(r.actors[0].actor)) : "")}
       </div>
       ${r.dated ? card("Attack stages over time", `<div id="fxbLad"></div><div id="fxbLadKey" class="legend"></div>`, { sub: `Stages as rows (the usual order of an attack, top to bottom); time left to right. The black diamond is the swarm's first action at each stage (by any actor, anonymous runs included). Thin lines: the ${fmt(top.length)} named actors who reached the most stages, each joining its first arrival at every stage it reached. Hover for details, click a mark to open its record.` }) : '<p class="warn">No action at any stage has a time, so only the counts are shown.</p>'}
       ${card("Each stage", `<div id="fxbLadT"></div>`, { sub: "First: the first dated action at the stage. Named actors: how many distinct named actors had at least one action there. Via: what put actions at the stage (an evidence tag or an intent)." })}

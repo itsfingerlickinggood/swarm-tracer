@@ -13,6 +13,7 @@ Workflow:
 Sample size matters: intervals at n=10 are wide. Report them.
 """
 import csv
+import os
 import random
 
 
@@ -53,8 +54,13 @@ def _preview(text, n):
 def precision(path):
     tags = {}
     controls = {"n": 0, "missed": 0, "clean": 0, "unclear": 0}
-    with open(path, encoding="utf-8", newline="") as f:
-        for r in csv.DictReader(f):
+    with open(path, encoding="utf-8", errors="replace", newline="") as f:
+        reader = csv.DictReader(f)
+        missing = [c for c in ("tag", "label") if c not in (reader.fieldnames or [])]
+        if missing:
+            raise ValueError(f"{os.path.basename(str(path))} is not a labels sheet: it has no {' or '.join(missing)} column "
+                             "(a labels sheet is the CSV that `swarm-tracer sample` writes, with its label column filled in)")
+        for r in reader:
             lab = (r.get("label") or "").strip()
             if r["tag"] == "control":
                 controls["n"] += 1

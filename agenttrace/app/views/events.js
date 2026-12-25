@@ -76,7 +76,7 @@
         total = r.total; rows.push(...r.rows);
         if (off + 500 >= r.total) break;
       }
-      const q = (v) => { const t = String(v ?? ""); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+      const q = (v) => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };   // a leading quote keeps a spreadsheet from running record text as a formula (the server's CSV exports do the same)
       const head = ["id", "time_utc", "actor", "actor_kind", "kind", "intent", "tags", "messages_in", "messages_out", "places_touched", "preview"];
       const lines = [head.join(",")].concat(rows.map((x) => [x.id, x.time, x.actor, x.actor_kind, x.kind, x.intent, (x.tags || []).join(" "), x.in, x.out, x.ops, x.preview].map(q).join(",")));
       const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv" });

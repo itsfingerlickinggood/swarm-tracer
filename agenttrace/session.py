@@ -83,6 +83,8 @@ class Session:
             self.pack_choice = {"pack": pack_file, "why": why}
         pack_path = pack_file if os.path.isabs(pack_file) else os.path.join(PACK_DIR, pack_file)
         self.pack = packs.load_pack(pack_path)
+        # opt-in: a trace with no times at all is read in file order (see model.apply_order_clock)
+        self.order_clock = reconstruct.maybe_order_clock(self.events, self.pack)
         self.res = analysis.analyze(self.events, self.pack)
         self.auto_shared = []
         if self.pack.raw.get("auto_shared_identities") and not self.pack.raw.get("shared_identities"):
@@ -241,6 +243,7 @@ class Session:
             "auto_shared": [{"identity": t, "share_of_runs": s} for t, s in self.auto_shared],
             "read_report": self.read_report,
             "warnings": self.warnings(),
+            "order_clock": bool(getattr(self, "order_clock", False)),
             "records": n,
             "kinds": res["kinds"],
             "threads": res["threads"],
@@ -277,6 +280,16 @@ class Session:
     def warnings(self):
         """Plain-language notes about how the input was read that change what the numbers mean."""
         out = []
+        if getattr(self, "order_clock", False):
+            out.append(reconstruct.ORDER_CLOCK_NOTE)
+        elif len(self.events) > 1 and not self.rec["_times"]:
+            out.append(reconstruct.UNDATED_NOTE)
+        set_aside = (self.read_report or {}).get("stray_times")
+        if set_aside:
+            out.append(reconstruct.set_aside_note(set_aside))
+        stray = reconstruct.stray_times_note(self.rec["_times"])
+        if stray:
+            out.append(stray)
         for f in (self.read_report or {}).get("files", []):
             r = f.get("repeated_ids")
             if r:

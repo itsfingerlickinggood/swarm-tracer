@@ -11,6 +11,7 @@ IDs the report cites. For each claim the tool reports:
 Nothing here is specific to one report or one dataset.
 """
 import json
+import os
 import re
 from collections import Counter, defaultdict
 
@@ -20,9 +21,18 @@ from .reconstruct import iso, info_of, places_of
 def load_claims(path):
     with open(path, encoding="utf-8") as f:
         cfg = json.load(f)
-    for c in cfg["claims"]:
+    name = os.path.basename(str(path))
+    if not isinstance(cfg, dict) or not isinstance(cfg.get("claims"), list) or not cfg.get("name"):
+        raise ValueError(f"{name} is not a claims file: it needs a \"name\" and a \"claims\" list "
+                         "(agenttrace/claims/swarm_traces_report.json is an example)")
+    for i, c in enumerate(cfg["claims"]):
+        if not isinstance(c, dict) or not c.get("id") or not isinstance(c.get("patterns"), list) or not c["patterns"]:
+            raise ValueError(f"{name}: claim {i + 1} needs an \"id\" and a non-empty \"patterns\" list")
         flags = re.I if "i" in c.get("flags", "") else 0
-        c["_rx"] = re.compile("|".join(f"(?:{p})" for p in c["patterns"]), flags)
+        try:
+            c["_rx"] = re.compile("|".join(f"(?:{p})" for p in c["patterns"]), flags)
+        except (re.error, TypeError) as e:
+            raise ValueError(f"{name}: claim {c['id']!r} has a pattern that is not a regular expression ({e})") from None
     return cfg
 
 

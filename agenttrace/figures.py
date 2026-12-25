@@ -330,10 +330,11 @@ def network(pairs, W=720, short=lambda a: a.replace("[CREDENTIAL ", "cred ").rep
 def write_all(session, evaluation, out_dir, top_pairs=24):
     s = session.summary()
     written = []
-    path = os.path.join(out_dir, "fig_early_flag.svg")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(early_flag(s, evaluation))
-    written.append(path)
+    if s["harm_remaining_by_hour"]:          # a trace with no dated harmful action has no such curve to draw
+        path = os.path.join(out_dir, "fig_early_flag.svg")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(early_flag(s, evaluation))
+        written.append(path)
     pairs = s["flow"]["top_pairs"][:top_pairs]
     if pairs:
         path = os.path.join(out_dir, "fig_network.svg")

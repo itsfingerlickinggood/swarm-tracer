@@ -31,7 +31,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
       ["folders named", f.folders, "#9aa5b1"], ["write seen", f.written, "#2f6fb3"], ["read seen", f.read, "#2e9d5b"],
       ["both seen", f.both, "#c9a227"], ["linked delivery", f.linked, "#c2410c"]];
     const bars = rows.map((x, i) => {
-      const w = Math.max(2, bw * x[1] / f.folders), y = 4 + i * 30;
+      const w = Math.max(2, bw * x[1] / (f.folders || 1)), y = 4 + i * 30;   // no board folder at all: 0 of 0 is an empty bar, not NaN
       return `<g><text x="${L - 8}" y="${y + 16}" text-anchor="end" font-size="13" fill="#39424d">${esc(x[0])}</text>
         <rect x="${L}" y="${y}" width="${bw}" height="22" rx="4" fill="#f2f4f6"/><rect x="${L}" y="${y}" width="${w.toFixed(1)}" height="22" rx="4" fill="${x[2]}"><title>${esc(x[0])}: ${x[1]}</title></rect>
         <text x="${L + bw + 6}" y="${y + 16}" font-size="13" font-weight="650" fill="#1f2933">${fmt(x[1])}</text></g>`;

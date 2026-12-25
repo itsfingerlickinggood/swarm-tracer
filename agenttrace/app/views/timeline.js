@@ -8,6 +8,7 @@
   const RUNS = "(anonymous runs)";
   const dl = typeof deepLink === "function" ? deepLink() : {};   // #tab=timeline&order=messages&rows=messages
   const st = { z: null, sort: dl.order || "messages", show: dl.rows || "messages", lines: "named", off: new Set(), group: false, one: null, groups: null };
+  document.addEventListener("datasetchange", () => { st.z = null; st.one = null; st.off = new Set(); st.groups = null; });   // another trace: its own lanes and hours
   let seq = 0;
   const hourKey = (t) => new Date(t).toISOString().slice(0, 13).replace("T", " ");
   const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

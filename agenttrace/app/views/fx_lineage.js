@@ -65,6 +65,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
 
   // ================================================================ 1. trace anything
   const TR = { q: "", data: null, shown: 100 };
+  document.addEventListener("datasetchange", () => Object.assign(TR, { q: "", data: null, shown: 100 }));   // another trace: nothing traced yet
   async function renderTrace(host, s) {
     const linked = takeLink("trace");
     if (linked != null) TR.q = linked;
@@ -396,6 +397,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
 
   // ================================================================ 5. better search
   const SR = { q: "", kind: "", intent: "", actor: "", hour: "", offset: 0, like: "" };
+  document.addEventListener("datasetchange", () => Object.assign(SR, { q: "", kind: "", intent: "", actor: "", hour: "", offset: 0, like: "" }));
   const SAVED = "swarm-tracer.fx_saved_searches";
   const loadSaved = () => { try { return JSON.parse(localStorage.getItem(SAVED) || "[]"); } catch { return []; } };
   const storeSaved = (x) => { try { localStorage.setItem(SAVED, JSON.stringify(x.slice(0, 40))); } catch { /* blocked */ } };

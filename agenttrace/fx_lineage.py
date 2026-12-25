@@ -486,6 +486,11 @@ def drops(s):
     return out
 
 
+def _csv_text(x):
+    t = "" if x is None else str(x)
+    return "'" + t if t[:1] in ("=", "+", "-", "@", "\t", "\r") else t
+
+
 def drops_csv(s):
     d = drops(s)
     buf = io.StringIO()
@@ -494,13 +499,16 @@ def drops_csv(s):
                 "reader", "read_time", "read_record", "picked_up_write_record", "wait_hours"])
     n = 0
     for r in d["rows"]:
-        base = [r["channel"], r["type"], r["writer"], r["writes"], r["first_write"] or "", r["first_write_record"], r["status"]]
+        # place names, actors and record ids come from the trace: a cell a spreadsheet would run as a formula gets a
+        # leading quote, as in the other CSV exports (fx_whatif._cell)
+        base = [_csv_text(r["channel"]), r["type"], _csv_text(r["writer"]), r["writes"], r["first_write"] or "",
+                _csv_text(r["first_write_record"]), r["status"]]
         pk = _all_pickups(s, r)
         if not pk:
             w.writerow(base + ["", "", "", "", ""])
             n += 1
         for p in pk:
-            w.writerow(base + [p["actor"], p["read_time"] or "", p["read_record"], p["write_record"],
+            w.writerow(base + [_csv_text(p["actor"]), p["read_time"] or "", _csv_text(p["read_record"]), _csv_text(p["write_record"]),
                                "" if p["wait_h"] is None else p["wait_h"]])
             n += 1
     return {"csv": buf.getvalue(), "rows": n, "filename": "dead_drops.csv"}

@@ -26,16 +26,99 @@ def parse_map(items):
     return out
 
 
+PACK_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "packs")
+PACK_HELP = "a pack: a file name in agenttrace/packs (with or without .json), a path to your own pack, or auto (picked from the data)"
+
+
+def _port(v):
+    try:
+        n = int(v)
+    except ValueError:
+        n = -1
+    if not 1 <= n <= 65535:
+        raise argparse.ArgumentTypeError(f"{v!r} is not a port (1 to 65535)")
+    return n
+
+
+def _count(v):
+    try:
+        n = int(v)
+    except ValueError:
+        n = -1
+    if n < 0:
+        raise argparse.ArgumentTypeError(f"{v!r} is not a count (0 or more)")
+    return n
+
+
+def _bundled_packs():
+    return sorted(f for f in os.listdir(PACK_DIR) if f.endswith(".json"))
+
+
+def resolve_pack(name, bundled_first=False):
+    """Where a --pack value points: 'auto', or the absolute path of a pack file. A path on disk wins over a
+    bundled pack of the same name unless bundled_first (the app's own rule: a bare name is a bundled pack).
+    Exits with one line naming the bundled packs when nothing fits."""
+    if not name or name in ("auto", "auto.json"):
+        return "auto"
+    here = [name] if os.path.isfile(name) else []
+    shipped = [os.path.join(PACK_DIR, n) for n in (name, name + ".json")
+               if os.path.basename(n) == n and os.path.isfile(os.path.join(PACK_DIR, n))]
+    found = (shipped + here) if bundled_first else (here + shipped)
+    if not found:
+        raise SystemExit(f"swarm-tracer: no pack {name!r}: it is not a file, and not one of the bundled packs "
+                         f"({', '.join(_bundled_packs())}). Use --pack auto to pick one from the data.")
+    return os.path.abspath(found[0])
+
+
+def _load_pack(name, events):
+    """The pack for a command that reads the trace itself (analyze, sample, flow, claims)."""
+    path = resolve_pack(name)
+    if path == "auto":
+        if not events:
+            raise SystemExit("swarm-tracer: the input has no records, so no pack can be picked for it")
+        chosen, why = packs.choose(events, model.LAST_REPORT)
+        print(f"pack: {chosen} ({why})", file=sys.stderr)
+        path = os.path.join(PACK_DIR, chosen)
+    try:
+        return packs.load_pack(path)
+    except (ValueError, KeyError, TypeError, AttributeError) as e:       # not a pack: bad JSON, or a JSON file of another shape
+        raise SystemExit(f"swarm-tracer: {path} is not a usable pack: {e}")
+
+
+ORDER_CLOCK_HELP = ("for a trace with no times at all: use the order of the records in the file as the clock. "
+                    "Order only: every time, wait and rate shown is then invented (also SWARM_TRACER_ORDER_CLOCK=1)")
+
+
+def _order_clock(events, pack):
+    """The order-only clock, when asked for and the trace has no times; says so on stderr. True when set."""
+    if reconstruct.maybe_order_clock(events, pack):
+        print("note: " + reconstruct.ORDER_CLOCK_NOTE, file=sys.stderr)
+        return True
+    return False
+
+
+def _undated_note(events, rec, clocked):
+    if model.LAST_REPORT.get("stray_times"):
+        print("note: " + reconstruct.set_aside_note(model.LAST_REPORT["stray_times"]), file=sys.stderr)
+    if not clocked and len(events) > 1 and not rec["_times"]:
+        print("note: " + reconstruct.UNDATED_NOTE, file=sys.stderr)
+
+
 def cmd_analyze(a):
-    pack = packs.load_pack(a.pack)
     events = model.load(a.input, parse_map(a.map))
+    pack = _load_pack(a.pack, events)
+    clocked = _order_clock(events, pack)
     res = analysis.analyze(events, pack)
     rec = reconstruct.reconstruct(events, pack, res)
+    _undated_note(events, rec, clocked)
     prec = labels.precision(a.labels) if a.labels else None
     os.makedirs(a.out, exist_ok=True)
 
     public = {k: v for k, v in res.items() if not k.startswith("_")}
     public["reconstruct"] = {k: v for k, v in rec.items() if not k.startswith("_")}
+    public["order_clock"] = clocked
+    if clocked:
+        public["order_clock_note"] = reconstruct.ORDER_CLOCK_NOTE
     if prec:
         public["precision"] = prec
     with open(os.path.join(a.out, "summary.json"), "w", encoding="utf-8") as f:
@@ -47,7 +130,7 @@ def cmd_analyze(a):
                     "evidence_tags", "context_tags"])
         for e in events:
             t = rec["_times"].get(e.id)
-            src = "time_field" if e.time else ("estimated" if t is not None else "")
+            src = "order_clock" if clocked else "time_field" if e.time else ("estimated" if t is not None else "")
             w.writerow([e.id, e.kind, e.parent or "", res["_root"][e.id], res["_attr"][e.id] or "",
                         reconstruct.iso(t) or "", src,
                         "|".join(f"{k}:{v}" for k, v in rec["_ids"][e.id].items()), rec["_intents"][e.id] or "",
@@ -64,8 +147,8 @@ def cmd_analyze(a):
 
 
 def cmd_claims(a):
-    pack = packs.load_pack(a.pack)
     events = model.load(a.input, parse_map(a.map))
+    pack = _load_pack(a.pack, events)
     res = analysis.analyze(events, pack)
     rec = reconstruct.reconstruct(events, pack, res)
     cfg = claims.load_claims(a.claims)
@@ -82,14 +165,16 @@ def cmd_claims(a):
 
 
 def cmd_flow(a):
-    pack = packs.load_pack(a.pack)
     events = model.load(a.input, parse_map(a.map))
+    pack = _load_pack(a.pack, events)
+    clocked = _order_clock(events, pack)
     res = analysis.analyze(events, pack)
     rec = reconstruct.reconstruct(events, pack, res)
+    _undated_note(events, rec, clocked)
     flow = messages.message_flow(events, pack, rec, res)
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "flow.json"), "w", encoding="utf-8") as f:
-        json.dump({k: v for k, v in flow.items() if not k.startswith("_")}, f, indent=2, ensure_ascii=False)
+        json.dump({**{k: v for k, v in flow.items() if not k.startswith("_")}, "order_clock": clocked}, f, indent=2, ensure_ascii=False)
     with open(os.path.join(a.out, "deliveries.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["channel", "from", "from_kind", "to", "to_kind", "write_id", "read_id", "write_time", "read_time", "latency_h"])
@@ -107,7 +192,7 @@ def cmd_flow(a):
 def cmd_serve(a):
     from . import server
     try:
-        server.serve(a.port, a.input, a.pack, parse_map(a.map), allow_paths=a.allow_path or [])
+        server.serve(a.port, a.input, resolve_pack(a.pack, bundled_first=True), parse_map(a.map), allow_paths=a.allow_path or [])
     except (ValueError, OSError) as e:          # an unreadable or empty --input: one line, not a traceback
         raise SystemExit(f"swarm-tracer: could not analyze {a.input}: {e}")
 
@@ -155,7 +240,7 @@ def cmd_demo(a):
     if not a.no_browser:
         _open_when_up(a.port)
     from . import server
-    server.serve(a.port, path, a.pack, {})
+    server.serve(a.port, path, resolve_pack(a.pack, bundled_first=True), {})
 
 
 def cmd_compare(a):
@@ -164,7 +249,7 @@ def cmd_compare(a):
     out = []
     for path, pack in ((a.first, a.pack), (a.second, a.pack2 or a.pack)):
         s = Session()
-        s.load(path, pack, {})
+        s.load(path, resolve_pack(pack, bundled_first=True), {})
         out.append(compare.measures(s))
     diff = compare.differences(out[0], out[1])
     if a.json:
@@ -195,8 +280,8 @@ def cmd_library(a):
 
 
 def cmd_sample(a):
-    pack = packs.load_pack(a.pack)
     events = model.load(a.input, parse_map(a.map))
+    pack = _load_pack(a.pack, events)
     res = analysis.analyze(events, pack)
     d = os.path.dirname(a.out)
     if d:
@@ -209,7 +294,7 @@ def cmd_evaluate(a):
     from . import evaluate, figures
     from .session import Session
     s = Session()
-    s.load(a.input, a.pack, parse_map(a.map))
+    s.load(a.input, resolve_pack(a.pack, bundled_first=True), parse_map(a.map))
     out = evaluate.evaluate(s)
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "evaluation.json"), "w", encoding="utf-8") as f:
@@ -242,25 +327,27 @@ def main(argv=None):
 
     p = sub.add_parser("analyze", help="analyze a trace file and write a report")
     p.add_argument("input")
-    p.add_argument("--pack", required=True)
+    p.add_argument("--pack", default="auto", help=PACK_HELP)
     p.add_argument("--out", required=True)
     p.add_argument("--map", action="append", help="role=column, e.g. text=body (roles: id,text,kind,parent,actor,time,tool)")
     p.add_argument("--labels", help="filled labels CSV, to show precision and recall in the report")
     p.add_argument("--title")
+    p.add_argument("--order-clock", action="store_true", help=ORDER_CLOCK_HELP)
     p.set_defaults(fn=cmd_analyze)
 
     s = sub.add_parser("sample", help="write records to label")
     s.add_argument("input")
-    s.add_argument("--pack", required=True)
+    s.add_argument("--pack", default="auto", help=PACK_HELP)
     s.add_argument("--out", required=True)
     s.add_argument("--map", action="append")
-    s.add_argument("--per-tag", type=int, default=10)
-    s.add_argument("--controls", type=int, default=30)
+    s.add_argument("--per-tag", type=_count, default=10)
+    s.add_argument("--controls", type=_count, default=30)
     s.add_argument("--seed", type=int, default=1)
+    s.add_argument("--order-clock", action="store_true", help=ORDER_CLOCK_HELP)
     s.set_defaults(fn=cmd_sample)
 
     sv = sub.add_parser("serve", help="run the Swarm Tracer web app on 127.0.0.1")
-    sv.add_argument("--port", type=int, default=8010)
+    sv.add_argument("--port", type=_port, default=8010)
     sv.add_argument("--input", help="a file to analyze at start (optional; you can upload in the app)")
     sv.add_argument("--pack", default="auto", help="pack file name in agenttrace/packs, a path, or auto (pick from the data)")
     sv.add_argument("--map", action="append")
@@ -268,23 +355,26 @@ def main(argv=None):
                     help="a folder whose files live mode and Compare may read (repeatable); also allowed: "
                          "SWARM_TRACER_DATA, the --input folder and the bundled samples (not the current folder); only "
                          ".csv .tsv .json .jsonl .txt .log files are read")
+    sv.add_argument("--order-clock", action="store_true", help=ORDER_CLOCK_HELP)
     sv.set_defaults(fn=cmd_serve)
 
     fl = sub.add_parser("flow", help="message flow: who wrote to which channel, who read it, how content spread")
     fl.add_argument("input")
-    fl.add_argument("--pack", required=True)
+    fl.add_argument("--pack", default="auto", help=PACK_HELP)
     fl.add_argument("--out", required=True)
     fl.add_argument("--map", action="append")
     fl.add_argument("--title")
+    fl.add_argument("--order-clock", action="store_true", help=ORDER_CLOCK_HELP)
     fl.set_defaults(fn=cmd_flow)
 
     c = sub.add_parser("claims", help="check a report's claims against the traces")
     c.add_argument("input")
-    c.add_argument("--pack", required=True)
+    c.add_argument("--pack", default="auto", help=PACK_HELP)
     c.add_argument("--claims", required=True)
     c.add_argument("--out", required=True)
     c.add_argument("--map", action="append")
     c.add_argument("--title")
+    c.add_argument("--order-clock", action="store_true", help=ORDER_CLOCK_HELP)
     c.set_defaults(fn=cmd_claims)
 
     ev = sub.add_parser("evaluate", help="baselines, robustness, counting rules, external timing check, and report figures")
@@ -292,12 +382,14 @@ def main(argv=None):
     ev.add_argument("--pack", default="auto")
     ev.add_argument("--out", required=True)
     ev.add_argument("--map", action="append")
+    ev.add_argument("--order-clock", action="store_true", help=ORDER_CLOCK_HELP)
     ev.set_defaults(fn=cmd_evaluate)
 
     dm = sub.add_parser("demo", help="open the app on the bundled demo swarm (agenttrace/samples/demo_swarm)")
-    dm.add_argument("--port", type=int, default=8010)
+    dm.add_argument("--port", type=_port, default=8010)
     dm.add_argument("--pack", default="auto")
     dm.add_argument("--no-browser", action="store_true", help="do not open a browser tab")
+    dm.add_argument("--order-clock", action="store_true", help=ORDER_CLOCK_HELP)
     dm.set_defaults(fn=cmd_demo)
 
     cp = sub.add_parser("compare", help="compare two swarms: the same measures side by side, and what differs")
@@ -306,6 +398,7 @@ def main(argv=None):
     cp.add_argument("--pack", default="auto", help="pack for both (or the first, with --pack2)")
     cp.add_argument("--pack2", help="pack for the second dataset")
     cp.add_argument("--json", action="store_true")
+    cp.add_argument("--order-clock", action="store_true", help=ORDER_CLOCK_HELP)
     cp.set_defaults(fn=cmd_compare)
 
     lb = sub.add_parser("library", help="known datasets and incidents, and whether each is on this machine")
@@ -322,7 +415,17 @@ def main(argv=None):
     vf.set_defaults(fn=cmd_verify)
 
     a = ap.parse_args(argv)
-    a.fn(a)
+    if getattr(a, "order_clock", False):
+        os.environ[model.ORDER_CLOCK_ENV] = "1"
+    try:
+        a.fn(a)
+    except (ValueError, OSError) as e:
+        # a file that is missing, unreadable, empty or not what its name says: one line and exit code 1, not a
+        # traceback (SWARM_TRACER_DEBUG=1 shows the traceback)
+        if os.environ.get("SWARM_TRACER_DEBUG"):
+            raise
+        what = f"{e.strerror}: {e.filename}" if isinstance(e, OSError) and e.filename else str(e) or type(e).__name__
+        raise SystemExit(f"swarm-tracer: {what}")
 
 
 if __name__ == "__main__":

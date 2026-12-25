@@ -2,6 +2,8 @@
 .fxbspin{display:inline-block;width:10px;height:10px;border:2px solid #c9d1da;border-top-color:var(--accent);border-radius:50%;animation:fxbspin .8s linear infinite;vertical-align:-1px}
 @keyframes fxbspin{to{transform:rotate(360deg)}}
 .fxbscroll{overflow-x:auto;max-width:100%}
+/* the stage ladder and the anomaly strips are drawn at a minimum width: in a narrower pane they scroll inside their card, not the page */
+#fxbLad,#fxbAn{overflow-x:auto;max-width:100%;min-width:0}
 .fxbname{cursor:pointer}
 .fxbname:hover{text-decoration:underline}
 /* evolution */

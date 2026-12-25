@@ -61,7 +61,7 @@ TEXT_FIELDS_TO_SKIP_IN_FALLBACK = {"hunks", "source_refs", "body_sha256"}
 CHAIN_ROLES = {"actor", "parent", "channel", "time", "kind"}
 WEAK_ACTOR_FIELDS = {"ip16", "ip", "client_ip", "remote_addr"}
 
-LAST_REPORT = {"files": [], "skipped_files": [], "dropped_pointer_records": 0, "format": None}
+LAST_REPORT = {"files": [], "skipped_files": [], "dropped_pointer_records": 0, "format": None, "stray_times": None}
 
 
 @dataclass
@@ -111,23 +111,51 @@ def parse_time(s):
     if s is None or s == "" or isinstance(s, (list, dict, bool)):
         return None
     if isinstance(s, (int, float)):
-        v = float(s)
-        if v > 1e12:  # milliseconds
-            v /= 1000
         try:
+            v = float(s)                     # an integer of hundreds of digits does not fit a float
+            if v > 1e12:  # milliseconds
+                v /= 1000
             return dt.datetime.fromtimestamp(v, dt.timezone.utc)
         except (OverflowError, OSError, ValueError):
             return None
     s = str(s).strip()
-    if re.fullmatch(r"\d{13}", s):
-        return dt.datetime.fromtimestamp(int(s) / 1000, dt.timezone.utc)
-    if re.fullmatch(r"\d{10}(\.\d+)?", s):
-        return dt.datetime.fromtimestamp(float(s), dt.timezone.utc)
     try:
+        if re.fullmatch(r"\d{13}", s):
+            return dt.datetime.fromtimestamp(int(s) / 1000, dt.timezone.utc)
+        if re.fullmatch(r"\d{10}(\.\d+)?", s):
+            return dt.datetime.fromtimestamp(float(s), dt.timezone.utc)
         d = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
-        return d if d.tzinfo else d.replace(tzinfo=dt.timezone.utc)
-    except ValueError:
+        d = d if d.tzinfo else d.replace(tzinfo=dt.timezone.utc)
+        d.astimezone(dt.timezone.utc)        # year 1 or 9999 with an offset has no UTC form: not a usable time
+        return d
+    except (OverflowError, OSError, ValueError):
         return None
+
+
+# ---- the order-only clock --------------------------------------------------------------------------------
+# A trace with no time on any record cannot be ordered, so the tool finds no delivery, no replay and no alarm
+# in it. When the file lists its records in the order they happened, that order can stand in for the clock:
+# each record gets a time from its position. It is opt-in (--order-clock, or SWARM_TRACER_ORDER_CLOCK=1),
+# because the result says who came before whom and nothing about when, how long or how fast. The year 2000
+# marks the times as not real, as the step clock of the v2.3.0 measurements does (readers_public.step_clock).
+ORDER_STEP_SECONDS = 60
+ORDER_BASE = dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc)
+ORDER_CLOCK_ENV = "SWARM_TRACER_ORDER_CLOCK"
+
+
+def order_clock_on():
+    """True when the user asked for the order-only clock."""
+    return os.environ.get(ORDER_CLOCK_ENV, "").strip().lower() not in ("", "0", "no", "false", "off")
+
+
+def apply_order_clock(events, step=ORDER_STEP_SECONDS):
+    """Give every record a time from its position (record i = ORDER_BASE + i * step seconds), only when no
+    record has a time: a trace with some times and some gaps is left as it is. True when the clock was set."""
+    if len(events) < 2 or any(e.time for e in events):
+        return False
+    for i, e in enumerate(events):
+        e.time = ORDER_BASE + dt.timedelta(seconds=i * step)
+    return True
 
 
 def get_path(obj, dotted):
@@ -192,6 +220,23 @@ def _fallback_text(row, cols):
     return json.dumps(keep, ensure_ascii=False, sort_keys=True)[:20000]
 
 
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _printable(v):
+    """Text that can be written out as UTF-8: a lone surrogate (JSON can carry one as \\ud800) becomes U+FFFD,
+    so no report, export or reply fails on it later."""
+    return _SURROGATE.sub("\ufffd", v) if _SURROGATE.search(v) else v
+
+
+def _first_tool_name(calls):
+    """The function name of the first tool call of a chat message, whatever shape the field has."""
+    first = calls[0] if isinstance(calls, list) and calls else calls
+    fn = first.get("function") if isinstance(first, dict) else None
+    name = fn.get("name") if isinstance(fn, dict) else None
+    return name if isinstance(name, (str, int, float)) else None
+
+
 def _events_from_row(row, cols, stem, line):
     def g(role):
         for f in cols.get(role, []):
@@ -208,7 +253,7 @@ def _events_from_row(row, cols, stem, line):
             if v not in (None, "", []):
                 return v
         return None
-    s = lambda v: None if v in (None, "") else str(v)
+    s = lambda v: None if v in (None, "") else _printable(str(v))
     rid = s(g("id")) or f"{stem}:{line}"
     msgs = row.get("messages") if isinstance(row, dict) else None
     if isinstance(msgs, list) and msgs and all(isinstance(m, dict) for m in msgs) and any("content" in m for m in msgs):
@@ -218,10 +263,10 @@ def _events_from_row(row, cols, stem, line):
             if isinstance(content, list):  # content parts
                 content = " ".join(str(p.get("text", p)) if isinstance(p, dict) else str(p) for p in content)
             mid = f"{rid}#{i}"
-            out.append(Event(id=mid, text="" if content is None else str(content),
+            out.append(Event(id=mid, text="" if content is None else _printable(str(content)),
                              kind=str(m.get("role") or "message"), parent=prev,
                              actor=s(m.get("name") or m.get("role")), time=parse_time(m.get("timestamp") or g("time")),
-                             tool=s((m.get("tool_calls") or [{}])[0].get("function", {}).get("name") if m.get("tool_calls") else None),
+                             tool=s(_first_tool_name(m.get("tool_calls"))),
                              channel=s(g("channel")) or rid,
                              to=s(m.get("to") or m.get("recipient")), raw={}))
             prev = mid
@@ -230,7 +275,7 @@ def _events_from_row(row, cols, stem, line):
     fallback = text is None
     return [Event(
         id=rid,
-        text=_fallback_text(row, cols) if fallback else str(text),
+        text=_printable(_fallback_text(row, cols) if fallback else str(text)),
         kind=s(g("kind")) or stem,
         parent=s(g("parent")),
         actor=s(g("actor")),
@@ -286,14 +331,28 @@ def _read_rows(path):
     with open(path, encoding=enc, errors="replace") as f:
         head = f.read(2048)
         f.seek(0)
+        data = whole = None
         if ext == ".json" or head.lstrip().startswith("["):
+            whole = True
             try:
                 data = json.load(f)
             except RecursionError:
-                raise ValueError(f"{os.path.basename(path)} is nested too deeply to read as JSON "
-                                 "(hundreds of levels); flatten it or send the records as a list") from None
-            except json.JSONDecodeError as e:
-                raise ValueError(f"{os.path.basename(path)} is not valid JSON: {e}") from None
+                if ext == ".json":
+                    raise ValueError(f"{os.path.basename(path)} is nested too deeply to read as JSON "
+                                     "(hundreds of levels); flatten it or send the records as a list") from None
+                whole = False
+            except ValueError as e:              # not JSON, or a number too long to read
+                if ext == ".json":
+                    raise ValueError(f"{os.path.basename(path)} is not valid JSON: {e}") from None
+                whole = False
+            # a file of another extension that starts with "[" is a JSON list only if it reads as one and holds
+            # records; a log whose lines start with a bracketed time or name ("[10:00:01] agent-a ...") is read
+            # line by line, as formats.md says
+            if whole and ext != ".json" and not (isinstance(data, list) and any(isinstance(r, dict) for r in data)):
+                whole = False
+            if not whole:
+                f.seek(0)
+        if whole:
             if data is None or not isinstance(data, (dict, list)):
                 raise ValueError(f"{os.path.basename(path)} holds a JSON {'null' if data is None else type(data).__name__}, "
                                  "not a list of records or an object that holds one")
@@ -307,7 +366,7 @@ def _read_rows(path):
             if line:
                 try:
                     obj = json.loads(line)
-                except (json.JSONDecodeError, RecursionError):
+                except (ValueError, RecursionError):     # not JSON, or a number too long to read
                     plain.append({"line": n, "text": line})
                     continue
                 if isinstance(obj, dict):
@@ -333,7 +392,12 @@ def load_file(path, mapping=None, rows=None):
     if not mapping:
         # a known agent-framework format (OpenTelemetry, LangSmith, AutoGen, MCP ...) is read by its
         # own reader into fixed fields; anything else is read by field name
-        fmt, rows = readers.read(rows, stem)
+        try:
+            fmt, rows = readers.read(rows, stem)
+        except (TypeError, AttributeError, KeyError, IndexError, OverflowError) as e:
+            raise ValueError(f"{os.path.basename(path)} looks like an agent-framework export, but a field in it has a "
+                             f"shape its reader does not expect ({type(e).__name__}: {e}). Check the file, or name the "
+                             "columns yourself with --map (or the app's column mapping) to read it by field name.") from None
     cols = dict(readers.COLUMNS) if fmt else resolve_columns(rows, mapping or {})
     events = []
     for i, r in enumerate(rows, start=1):
@@ -387,7 +451,7 @@ def load(path_or_paths, mapping=None, rows=None):
     the order given (folders: event tables only, sorted by name). rows: {path: rows already read}
     for files whose rows the caller has parsed itself (see load_file)."""
     mapping = mapping or {}
-    LAST_REPORT.update({"files": [], "skipped_files": [], "dropped_pointer_records": 0, "format": None})
+    LAST_REPORT.update({"files": [], "skipped_files": [], "dropped_pointer_records": 0, "format": None, "stray_times": None})
     if isinstance(path_or_paths, (list, tuple)):
         paths, from_folder = list(path_or_paths), False
     elif os.path.isdir(path_or_paths):
@@ -434,4 +498,41 @@ def load(path_or_paths, mapping=None, rows=None):
             LAST_REPORT["dropped_pointer_records"] += 1
             continue
         kept.append(e)
+    LAST_REPORT["stray_times"] = set_aside_stray_times(kept)
     return kept
+
+
+# ---- stray times ------------------------------------------------------------------------------------------
+# A time field of 0 reads as 1970-01-01 and an unset one as year 1. One such record among thousands dated 2026
+# makes the trace "span" 56 or 2,025 years: every chart and alarm that walks the trace hour by hour then walks
+# half a million or 17 million empty hours (minutes of work and gigabytes of memory for a three-record file), and
+# every share "of the span" is wrong. A few records dated more than STRAY_YEARS from the middle of the trace are
+# therefore read as undated, and the read report says how many and shows examples. They stay in every count.
+STRAY_YEARS = 5
+KEEP_STRAY_ENV = "SWARM_TRACER_KEEP_STRAY_TIMES"
+
+
+def set_aside_stray_times(events, years=STRAY_YEARS):
+    """Clear the time of the few records dated more than `years` from the median time of the trace. Only when they
+    are few (one record, or up to 1% of the dated ones): a trace that really spans a decade is left as it is.
+    Returns {"records": n, "years": years, "examples": [...]} or None. SWARM_TRACER_KEEP_STRAY_TIMES=1 turns it off."""
+    if os.environ.get(KEEP_STRAY_ENV, "").strip().lower() not in ("", "0", "no", "false", "off"):
+        return None
+    dated = []
+    for e in events:
+        if e.time:
+            try:
+                dated.append((e.time.timestamp(), e))
+            except (OverflowError, OSError, ValueError):
+                continue
+    if len(dated) < 3:
+        return None
+    ts = sorted(t for t, _ in dated)
+    mid, lim = ts[len(ts) // 2], years * 365.25 * 86400
+    far = [(t, e) for t, e in dated if abs(t - mid) > lim]
+    if not far or len(far) > max(1, len(dated) // 100):
+        return None
+    examples = [f"{e.id}: {e.time.isoformat()}" for _, e in far[:3]]
+    for _, e in far:
+        e.time = None
+    return {"records": len(far), "years": years, "examples": examples}

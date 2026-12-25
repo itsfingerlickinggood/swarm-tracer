@@ -14,6 +14,7 @@
   const roleBadge = (r) => r ? `<span class="agrole" style="--c:${ROLE_COLOR[r] || "#999"}">${esc(ROLE_WORD[r] || r)}</span>` : "";
   const confBadge = (c) => c ? `<span class="agconf ${c}">${esc(c)}</span>` : '<span class="agconf none">no rule</span>';
   const ST = { conf: "", q: "", undecided: false, shown: 10, role: "", roleShown: 60 };
+  document.addEventListener("datasetchange", () => Object.assign(ST, { conf: "", q: "", undecided: false, shown: 10, role: "", roleShown: 60 }));   // another trace: no filter carried over
 
   function reportsCount(ctx) {
     return (ctx?.numbers || []).filter((x) => /agent/i.test(x.label) && !/name/i.test(x.label)).slice(0, 2);

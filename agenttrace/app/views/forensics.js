@@ -35,7 +35,10 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
     } catch { /* file: or sandboxed */ }
     const sec = secs.find((x) => x.id === current), host = $("fxbody");
     host.innerHTML = `<h2>${esc(sec.title)}</h2>${sec.blurb ? `<p class="lead">${sec.blurb}</p>` : ""}<div id="fxsec"><p class="muted">Loading…</p></div>`;
-    try { await sec.render($("fxsec"), s); } catch (e) { $("fxsec").innerHTML = `<p class="warn">${esc(e.message)}</p>`; console.error(e); }
+    // a slow section that finishes (or fails) after the reader moved on must not write over the section now shown:
+    // its own box is then detached, and whatever it throws while looking for its elements is dropped
+    const box = $("fxsec");
+    try { await sec.render(box, s); } catch (e) { if (box.isConnected) { box.innerHTML = `<p class="warn">${esc(e.message)}</p>`; console.error(e); } }
   }
   VIEWS.forensics = forensics;
 })();

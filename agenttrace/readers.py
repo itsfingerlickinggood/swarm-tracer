@@ -86,10 +86,10 @@ def _iso(v):
     if v in (None, "", [], {}):
         return None
     if isinstance(v, (int, float)) or (isinstance(v, str) and re.fullmatch(r"\d{10,19}(\.\d+)?", v.strip())):
-        x = float(v)
-        while x > 1e11:  # ms, us, ns -> seconds
-            x /= 1000
         try:
+            x = float(v)                     # an integer of hundreds of digits does not fit a float
+            while x > 1e11:  # ms, us, ns -> seconds
+                x /= 1000
             return dt.datetime.fromtimestamp(x, dt.timezone.utc).isoformat()
         except (OverflowError, OSError, ValueError):
             return None
@@ -987,7 +987,9 @@ def save_pack(raw, overwrite=False, pack_dir=None):
     pack_dir = pack_dir or PACK_DIR
     if not isinstance(raw, dict):
         raise ValueError("a pack is a JSON object")
-    name = str(raw.get("name") or "").strip()
+    if not isinstance(raw.get("name"), str):
+        raise ValueError("the pack needs a name (text)")
+    name = raw["name"].strip()
     if not name:
         raise ValueError("the pack needs a name")
     if len(name) > 120:

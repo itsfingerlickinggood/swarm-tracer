@@ -5,6 +5,7 @@
 (() => {
   let U = "actor";   // what is counted: "agent" (estimated agents) or "actor" (named actors, i.e. tokens)
   const ST = { sel: null, q: "", sort: "reach", matrixAll: false, tree: true, heard: null };
+  document.addEventListener("datasetchange", () => { ST.sel = null; ST.q = ""; ST.heard = null; });   // another trace: no selection or filter carried over
   let RUN = 0;
   const H = 3600e3;
   const tOf = (s) => toTime(s);

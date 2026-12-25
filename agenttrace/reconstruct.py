@@ -241,6 +241,60 @@ def intent_of(e, pack):
 
 # ------------------------------------------------------------------ main
 
+def maybe_order_clock(events, pack):
+    """Set the order-only clock (model.apply_order_clock) when the user asked for it and nothing in the trace
+    can be dated: no record has a time field, and none can be dated from a timestamp in its own text either
+    (an estimated real time is worth more than a position). True when the clock was set. Callers say so
+    wherever times are shown: after this, order is real and every time, gap and rate is not."""
+    from . import model
+    if not model.order_clock_on() or len(events) < 2 or any(e.time for e in events):
+        return False
+    if infer_times(events, pack)[0]:
+        return False
+    return model.apply_order_clock(events)
+
+
+ORDER_CLOCK_NOTE = ("No record in this trace carries a time, so the order-only clock is on: each record was given a time "
+                    "from its position in the file (one record = 60 s, starting 2000-01-01). The order of events is as "
+                    "logged; every clock time, wait, hour and rate shown is invented and means nothing. A delivery here "
+                    "says a read came later in the file than the write, not how much later.")
+UNDATED_NOTE = ("No record in this trace could be dated, so nothing can be put in order: the tool can find no "
+                "delivery, replay or alarm in it, and the zeros below mean \"not measurable\", not \"none\". If the file "
+                "lists its records in the order they happened, load it again with the order-only clock "
+                "(swarm-tracer serve --order-clock, or SWARM_TRACER_ORDER_CLOCK=1) to use that order.")
+
+
+STRAY_YEARS = 5
+
+
+def set_aside_note(info):
+    """The sentence for records whose time the loader set aside (model.set_aside_stray_times)."""
+    return (f"{info['records']} record(s) carry a time more than {info['years']} years from the rest of the trace (for "
+            f"example {'; '.join(info['examples'][:2])}). That is usually a default value (a time of 0 reads as 1970-01-01, "
+            "an unset one as year 1), not when the record was made, so the tool reads those records as undated: they "
+            "stay in every count, and take no part in ordering, the replay or the alarms. Set "
+            "SWARM_TRACER_KEEP_STRAY_TIMES=1 to keep the times as logged.")
+
+
+def stray_times_note(times):
+    """A sentence when a few records are dated years away from the rest (a time field of 0 reads as 1970-01-01, an
+    unset one as year 1), else None. They stay dated, because the tool does not know they are wrong; the note says
+    what they do to every chart and alarm that walks the trace hour by hour. times: {record id: epoch seconds}."""
+    ts = sorted(times.values())
+    if len(ts) < 3:
+        return None
+    mid = ts[len(ts) // 2]
+    far = [t for t in ts if abs(t - mid) > STRAY_YEARS * 365.25 * 86400]
+    if not far or len(far) > max(1, len(ts) // 100):
+        return None
+    years = (ts[-1] - ts[0]) / (365.25 * 86400)
+    return (f"{len(far)} record(s) carry a time more than {STRAY_YEARS} years from the rest of the trace (for example "
+            f"{iso(far[0])}). That is usually a default value (a time of 0 reads as 1970-01-01), not when the record was "
+            f"made. The tool keeps the time as logged, so the trace appears to span {years:,.0f} years: charts by hour are "
+            "mostly empty, and an alarm that compares an hour with all earlier hours sees years of silence first. "
+            "Correct or remove those times to see the trace at its real scale.")
+
+
 def reconstruct(events, pack, res):
     times, time_test = infer_times(events, pack)
     ids = {e.id: identities_of(e, pack) for e in events}

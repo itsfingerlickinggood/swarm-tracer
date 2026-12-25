@@ -331,7 +331,9 @@ class Handler(BaseHTTPRequestHandler):
         super().end_headers()
 
     def send_json(self, obj, code=200):
-        body = json.dumps(obj, ensure_ascii=False, default=str).encode("utf-8")
+        # errors="replace": a lone surrogate in a path or a record (JSON can carry one as \\ud800) must not make the
+        # reply itself fail, or the client gets no answer at all
+        body = json.dumps(obj, ensure_ascii=False, default=str).encode("utf-8", errors="replace")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -497,7 +499,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.analyze_staged(q)
             if u.path.startswith("/api/x/") and u.path[7:] in XPOST:
                 name = u.path[7:]
-                return self.send_json(XPOST[name](STATE, q, self.read_body(X_BODY_LIMITS.get(name, MAX_JSON))))
+                raw = self.read_body(X_BODY_LIMITS.get(name, MAX_JSON))
+                _object_body(raw)
+                try:
+                    return self.send_json(XPOST[name](STATE, q, raw))
+                except (AttributeError, TypeError, OverflowError, RecursionError) as e:
+                    # the routes read fields of the body as they come: one of an unexpected type is a bad request,
+                    # not a server fault. The traceback still goes to the log, in case it is a fault after all.
+                    traceback.print_exc()
+                    raise ValueError(f"a field in the request body has a type or size this route does not expect "
+                                     f"({type(e).__name__}: {str(e)[:200]})") from None
             if u.path == "/api/ai":
                 return self.ai_chat()
             if u.path in ("/api/ai/models", "/api/ai/check"):
@@ -528,6 +539,8 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.read_body(limit)
         try:
             body = json.loads(raw or b"{}")
+        except RecursionError:
+            raise ValueError("the request body is nested too deeply to read as JSON") from None
         except ValueError:
             raise ValueError("the request body is not valid JSON")
         if not isinstance(body, dict):
@@ -634,6 +647,15 @@ class Handler(BaseHTTPRequestHandler):
         body = self.json_body(5_000_000)
         s = self.need_session()
         key = str(body.get("apiKey") or "")
+        # a field of the wrong type is the caller's mistake (400), not a failure of the AI provider (502)
+        msgs = body.get("messages", [])
+        if not isinstance(msgs, list) or not all(isinstance(m, dict) and isinstance(m.get("role"), str)
+                                                 and isinstance(m.get("content"), str) for m in msgs):
+            raise ValueError('messages must be a list of {"role": text, "content": text} objects')
+        if body.get("selectedId") is not None and not isinstance(body["selectedId"], str):
+            raise ValueError("selectedId must be a record id (text)")
+        if body.get("selected") is not None and not isinstance(body["selected"], dict):
+            raise ValueError("selected must be an object")
         try:
             return self._ai_chat(body, s, key)
         except (LookupError, ValueError):
@@ -654,7 +676,35 @@ class Handler(BaseHTTPRequestHandler):
                         "usage": usage, "context_ids": ids})
 
 
+def _object_body(raw):
+    """Every /api/x POST route takes a JSON object (or nothing). A list, a number, null or a body nested hundreds of
+    levels deep is refused here in words; text that is not JSON is left to the route, which says what it expects."""
+    if not raw or not raw.strip():
+        return
+    try:
+        v = json.loads(raw)
+    except RecursionError:
+        raise ValueError("the request body is nested too deeply to read as JSON") from None
+    except ValueError:
+        return
+    if not isinstance(v, dict):
+        raise ValueError("the request body must be a JSON object")
+
+
+def _port_free(port):
+    """Exit in one line when the port cannot be listened on, before any analysis is started for nothing."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("127.0.0.1", port))
+        except (OSError, OverflowError) as e:
+            raise SystemExit(f"swarm-tracer: cannot listen on port {port} ({getattr(e, 'strerror', None) or e}). "
+                             "Another Swarm Tracer may be running there: stop it, or pick another port with --port.") from None
+
+
 def serve(port=8010, input_path=None, pack="generic.json", mapping=None, allow_paths=()):
+    _port_free(port)
     clean_stale_uploads()
     for d in allow_paths or ():
         d = os.path.abspath(os.path.expanduser(d))

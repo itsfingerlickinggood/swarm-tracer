@@ -108,9 +108,13 @@ def content_fingerprint(pack_file=None):
 def key(path, pack_file, mapping=None):
     files = _files(path)
     h = hashlib.sha1()
-    h.update(json.dumps({"v": VERSION, "path": os.path.abspath(path), "files": files, "pack": pack_file or "auto",
-                         "map": sorted((mapping or {}).items()), "code": code_fingerprint(),
-                         "content": content_fingerprint(pack_file)}).encode())
+    from . import model
+    spec = {"v": VERSION, "path": os.path.abspath(path), "files": files, "pack": pack_file or "auto",
+            "map": sorted((mapping or {}).items()), "code": code_fingerprint(),
+            "content": content_fingerprint(pack_file)}
+    if model.order_clock_on():           # an undated trace analysed in file order is a different result
+        spec["order_clock"] = True
+    h.update(json.dumps(spec).encode())
     return h.hexdigest(), sum(f[1] for f in files)
 
 

@@ -608,7 +608,10 @@ window.INSPECTOR_EXTRAS = window.INSPECTOR_EXTRAS || [];
 window.INSPECTOR_BIND = window.INSPECTOR_BIND || [];
 const extras = (kind, key, data) => window.INSPECTOR_EXTRAS.map((f) => { try { return f(kind, key, data) || ""; } catch (e) { console.error(e); return ""; } }).join("");
 const bindExtras = (host, kind, key) => window.INSPECTOR_BIND.forEach((f) => { try { f(host, kind, key); } catch (e) { console.error(e); } });
-function inspect(kind, key, render) {
+// load() fetches, draw(host, data) fills the pane. The last click wins: a reply that arrives after a later click is
+// dropped, or the header would name one record while the body showed another.
+function inspect(kind, key, load, draw) {
+  const seq = INS.seq = (INS.seq || 0) + 1;
   const cur = INS.stack.at(-1);
   if (!cur || cur.kind !== kind || cur.key !== key) INS.stack.push({ kind, key });
   if (INS.stack.length > 30) INS.stack.shift();
@@ -616,18 +619,19 @@ function inspect(kind, key, render) {
   if ($("insBack")) $("insBack").addEventListener("click", () => { INS.stack.pop(); const p = INS.stack.pop(); if (p) ({ record: selectEvent, actor: inspectActor, place: inspectPlace })[p.kind](p.key); });
   const host = $("trace");
   host.innerHTML = '<div class="empty">Loading…</div>';
-  render(host).then(() => { host.scrollTop = 0; }).catch((e) => { host.innerHTML = `<p class="warn">${esc(e.message)}</p>`; });
+  load().then((data) => { if (seq !== INS.seq) return; draw(host, data); host.scrollTop = 0; })
+    .catch((e) => { if (seq === INS.seq) host.innerHTML = `<p class="warn">${esc(e.message)}</p>`; });
 }
 function selectEvent(id) {
   if (!id) return;
   S.selected = id;
-  inspect("record", id, async (host) => { const t = await api("/api/event?id=" + encodeURIComponent(id)); host.innerHTML = recordDossier(t) + extras("record", id, t); bindExtras(host, "record", id); });
+  inspect("record", id, () => api("/api/event?id=" + encodeURIComponent(id)), (host, t) => { host.innerHTML = recordDossier(t) + extras("record", id, t); bindExtras(host, "record", id); });
 }
 function inspectActor(a) {
-  inspect("actor", a, async (host) => { const p = await cached("/api/actor?a=" + encodeURIComponent(a)); host.innerHTML = actorDossier(p) + extras("actor", a, p); bindDossier(host); bindExtras(host, "actor", a); });
+  inspect("actor", a, () => cached("/api/actor?a=" + encodeURIComponent(a)), (host, p) => { host.innerHTML = actorDossier(p) + extras("actor", a, p); bindDossier(host); bindExtras(host, "actor", a); });
 }
 function inspectPlace(ch) {
-  inspect("place", ch, async (host) => { const p = await cached("/api/place?ch=" + encodeURIComponent(ch)); host.innerHTML = placeDossier(p) + extras("place", ch, p); bindDossier(host); bindExtras(host, "place", ch); });
+  inspect("place", ch, () => cached("/api/place?ch=" + encodeURIComponent(ch)), (host, p) => { host.innerHTML = placeDossier(p) + extras("place", ch, p); bindDossier(host); bindExtras(host, "place", ch); });
 }
 function bindDossier(host) {
   host.querySelectorAll("[data-goevents]").forEach((b) => b.addEventListener("click", () => goEvents(JSON.parse(b.dataset.goevents))));
@@ -819,9 +823,18 @@ function hashTab(tab, from) {
 }
 window.addEventListener("hashchange", () => {
   const d = deepLink();
-  if (!S.summary || !d.tab || !VIEWS[d.tab]) return;
+  if (!S.summary) return;
+  // a link pasted or edited in the open app names more than a tab: the unit, a conversation, and the record, actor
+  // or place in the Inspector are applied as a fresh load of the link applies them (openDeepLink)
+  if ((d.unit === "agent" || d.unit === "token") && S.unit !== d.unit) setUnit(d.unit);   // redraws the tab shown
+  const convChanged = d.a && d.b && !(S.conv && S.conv.a === d.a && S.conv.b === d.b);
+  if (convChanged) { S.conv = { a: d.a, b: d.b }; if (!d.tab) d.tab = "network"; }
+  const shown = INS.stack.at(-1);
+  const want = d.rec ? ["record", d.rec] : d.actor ? ["actor", d.actor] : d.place ? ["place", d.place] : null;
+  if (want && !(shown && shown.kind === want[0] && shown.key === want[1])) ({ record: selectEvent, actor: inspectActor, place: inspectPlace })[want[0]](want[1]);
+  if (!d.tab || !VIEWS[d.tab]) return;
   const fxNow = document.querySelector(".fxnav button.on")?.dataset.fx;
-  if (d.tab === S.tab && !(d.tab === "forensics" && d.fx && d.fx !== fxNow)) return;
+  if (d.tab === S.tab && !convChanged && !(d.tab === "forensics" && d.fx && d.fx !== fxNow)) return;
   if (d.fx) FX_WANT = d.fx;
   goTab(d.tab);
 });
@@ -882,8 +895,10 @@ function drawRibbon(s) {
   const sp = s.time_test?.span, u = S.units, agent = byAgent() && u;
   const named = s.actions?.named_actors ?? Object.entries(s.actor_kinds || {}).filter(([k]) => k !== "run").reduce((a, [, v]) => a + v, 0);
   $("ribbon").innerHTML = [
-    sp ? [term("dated", "span"), (() => { const a = toTime(sp[0]), b = toTime(sp[1]); const da = dayWord(a), db = dayWord(b); return da.split(" ")[0] === db.split(" ")[0] ? `${da}–${db.split(" ")[1]}` : `${da}–${db}`; })()] : null,
-    [term("dated", "dated"), pct(s.timed / s.records)],
+    // an undated trace read in file order (--order-clock): the span and the dated share would be invented numbers
+    s.order_clock ? ['<span title="No record carries a time. Each record was given a time from its position in the file, so order is as logged and every clock time, wait and rate is invented.">order-only clock: times are not real</span>', "file order"]
+    : sp ? [term("dated", "span"), (() => { const a = toTime(sp[0]), b = toTime(sp[1]); const da = dayWord(a), db = dayWord(b); return da === db ? da : da.split(" ")[0] === db.split(" ")[0] ? `${da}–${db.split(" ")[1]}` : `${da}–${db}`; })()] : null,
+    s.order_clock ? null : [term("dated", "dated"), pct(s.timed / s.records)],
     agent ? [`${term("agent", "estimated agents")} ${estMark()} <em class="ribsub">${u.no_merges ? UNIT_NONE : `(${fmt(u.tokens)} tokens)`}</em>`, fmt(u.agents)]
       : [`${term("named", "named actors")}${s.identities_total != null && s.actions?.named_actors != null && s.identities_total !== s.actions.named_actors ? ` <em class="ribsub">of ${fmt(s.identities_total)} identities seen</em>` : ""}`, fmt(named)],
     [term("place", "places"), fmt(s.flow.channels)],
@@ -895,7 +910,21 @@ function drawRibbon(s) {
 }
 function status(t, bad) { const el = $("status"); el.textContent = t || ""; el.className = "status" + (bad ? " bad" : t ? " busy" : ""); }
 function setSummary(s) {
+  // another file was loaded (not the same trace growing in live mode): filters, selections and queries typed for the
+  // old one name actors and records this one may not hold, and a view that kept them said false things about it
+  // ("0 message lines drawn" for a lane that does not exist). Views listen for "datasetchange" and start afresh;
+  // the address keeps the tab and drops the rest.
+  const changed = !!S.summary && S.summary.name !== s.name;
   S.summary = s;
+  if (changed) {
+    S.scroll = {};
+    try {
+      const p = new URLSearchParams(location.hash.replace(/^#/, "")), keep = new URLSearchParams();
+      for (const k of ["tab", "fx", "ai"]) if (p.get(k)) keep.set(k, p.get(k));
+      history.replaceState(null, "", "#" + keep.toString());
+    } catch { /* file: or sandboxed */ }
+    document.dispatchEvent(new CustomEvent("datasetchange"));
+  }
   S.conv = null;
   S.cache = new Map();
   INS.stack = [];
@@ -933,6 +962,7 @@ function setSummary(s) {
       try {
         const r = await api("/api/search?q=" + encodeURIComponent(q));
         if (my !== seq) return;
+        out.dataset.q = q;          // which query this list answers (Enter checks it)
         const sec = (title, items) => items.length ? `<div class="oh">${title}</div>${items.join("")}` : "";
         out.innerHTML = sec("Actors", r.actors.map((a) => `<div class="oi" data-actor="${esc(a.actor)}" data-nocard><span class="ent actor${a.kind === "run" ? " run" : ""}"><i></i>${esc(short(a.actor))}</span><span class="muted">${esc({ token: "token", token_via_thread: "token via thread", handle: "self-chosen name", run: "anonymous run", named: "actor field" }[a.kind] || a.kind)} · ${fmt(a.records)} records</span></div>`)) +
           sec("Places", r.places.map((p) => `<div class="oi" data-place="${esc(p.channel)}" data-nocard><span class="ent place wrap"><i></i>${esc(placeLabel(p.channel))}</span><span class="muted">${p.messages ? plural(p.messages, "message") : plural(p.ops, "operation")}</span></div>`)) +
@@ -949,7 +979,27 @@ function setSummary(s) {
     const o = opts(), cur = o.findIndex((x) => x.classList.contains("on"));
     if (e.key === "ArrowDown" && !out.hidden && o.length) { e.preventDefault(); activate((cur + 1) % o.length); }
     else if (e.key === "ArrowUp" && !out.hidden && o.length) { e.preventDefault(); activate((cur - 1 + o.length) % o.length); }
-    else if (e.key === "Enter") { const pick = cur >= 0 ? o[cur] : o[0]; if (pick) pick.click(); }
+    else if (e.key === "Enter") {
+      // the list on screen may still answer an older query (the search waits 180 ms, then for the server): Enter then
+      // opened the first hit of what was typed before. Ask for the text now in the box and open its first hit.
+      const typed = box.value.trim();
+      if (!out.hidden && out.dataset.q === typed) { const pick = cur >= 0 ? o[cur] : o[0]; if (pick) pick.click(); return; }
+      if (!typed || !S.summary) return;
+      e.preventDefault(); clearTimeout(t);
+      const my = ++seq;
+      api("/api/search?q=" + encodeURIComponent(typed)).then((r) => {
+        if (my !== seq || box.value.trim() !== typed) return;
+        const rec = r.records.find((x) => x.id === typed) || null, actor = r.actors.find((a) => a.actor === typed) || null, place = r.places.find((p) => p.channel === typed) || null;
+        if (rec) selectEvent(rec.id);
+        else if (actor) inspectActor(actor.actor);
+        else if (place) inspectPlace(place.channel);
+        else if (r.actors[0]) inspectActor(r.actors[0].actor);
+        else if (r.places[0]) inspectPlace(r.places[0].channel);
+        else if (r.records[0]) selectEvent(r.records[0].id);
+        else { goEvents({ q: typed }); }
+        close();
+      }).catch(() => { /* the list shows the error when the debounced search runs */ });
+    }
     else if (e.key === "Escape" || e.key === "Tab") close();   // Tab moves on: the list must not stay open behind the focus
   });
   out.addEventListener("click", () => setTimeout(close, 0));
