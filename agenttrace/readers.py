@@ -980,8 +980,32 @@ def _pack_file(raw):
     return _slug(raw.get("name")) + ".json"
 
 
-def save_pack(raw, overwrite=False, pack_dir=None):
-    """Validate a pack (as packs.load_pack would read it) and save it as packs/<name>.json, atomically."""
+# The keys of a pack that state a rule: something to look for in a record's text, or a way to find places. A pack
+# with none of them matches nothing in the text of any record. It is not empty-handed on every trace: identities still
+# come from a trace's own actor field and places from its own thread or channel field (messages.py reads those unless
+# the pack says "structural_channels": false). On a trace without such fields, code traces for one, it finds nothing.
+# The other keys (harm, time, action_kinds, reply_kinds, coarse_channels, shared_identities, handle_families,
+# write_pattern, read_pattern ...) only change how a match is counted. tests/test_tester_open.py checks this list
+# against the keys the shipped packs use.
+RULE_LISTS = ("behaviors", "intents", "identity_patterns", "info_patterns", "channels", "handles", "shared_names", "tool_places")
+RULE_SWITCHES = ("structural_channels", "mention_channels")
+RULE_OTHER = ("variable_identity",)
+NOT_RULES = ("name", "description", "written_from", "actor_note", "harm", "time", "action_kinds", "reply_kinds",
+             "write_only_kinds", "full_body_posts", "coarse_channels", "shared_identities", "auto_shared_identities",
+             "handle_families", "intent_descriptions", "intent_stages", "write_pattern", "read_pattern")
+
+
+def pack_rules(raw):
+    """How many rules a pack states: the entries of its rule lists, plus one for each switch that is on and for
+    variable_identity. 0 means the pack gives no record an intent or a tag, and finds an identity or a place only
+    where the trace itself names one in an actor, thread or channel field."""
+    n = sum(len(raw[k]) for k in RULE_LISTS if isinstance(raw.get(k), (list, dict)))
+    return n + sum(1 for k in RULE_SWITCHES if raw.get(k) is True) + sum(1 for k in RULE_OTHER if raw.get(k))
+
+
+def save_pack(raw, overwrite=False, pack_dir=None, require_rules=False):
+    """Validate a pack (as packs.load_pack would read it) and save it as packs/<name>.json, atomically.
+    require_rules (the app's route sets it): refuse a pack that states no rule at all (pack_rules)."""
     from . import packs
     from .session import PACK_DIR
     pack_dir = pack_dir or PACK_DIR
@@ -1008,6 +1032,14 @@ def save_pack(raw, overwrite=False, pack_dir=None):
         raise ValueError(f"a pack named {fname} already exists; pick another name or overwrite it")
     if os.path.islink(path) or (os.path.exists(path) and not os.path.isfile(path)):
         raise ValueError(f"{fname} exists and is not a plain pack file; pick another name")
+    if require_rules and not pack_rules(raw):
+        raise ValueError("this pack holds no rules, so it would match nothing in the text of any record: no record would "
+                         "get an intent or a tag, and identities and places would come only from a trace's own actor, "
+                         "thread or channel fields (a trace without them, such as a code trace, would show no identity, "
+                         "no place and no message). Give it at least one entry in " + ", ".join(RULE_LISTS)
+                         + ", or " + RULE_OTHER[0] + ". If reading the trace's own structure is all you want, say so "
+                         "with \"" + RULE_SWITCHES[0] + "\": true. The pack builder starts from the general pack's "
+                         "rules; docs/packs.md describes each key.")
     # written next to the target (same disk, so the final rename is atomic) under a name list_packs ignores
     fd, tmp = tempfile.mkstemp(prefix=".pack-", suffix=".part", dir=pack_dir)
     try:
@@ -1033,7 +1065,7 @@ def _pack_save(state, q, body):
         raw = json.loads(body.decode("utf-8") if isinstance(body, bytes) else body)
     except ValueError as e:
         raise ValueError(f"the pack is not valid JSON: {e}")
-    return save_pack(raw, overwrite=q.get("overwrite") in ("1", "true", "yes"))
+    return save_pack(raw, overwrite=q.get("overwrite") in ("1", "true", "yes"), require_rules=True)
 
 
 def _formats(state, q):

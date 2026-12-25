@@ -15,6 +15,10 @@ The dataset's name, span, dated share, named actors, places and messages. The se
 
 Links to any view can be shared: `#tab=early&hour=2026-07-11T06`, `#tab=network&rec=R0006587`, `#actor=…`, `#place=…`.
 
+When the trace was read with a note (no record could be dated, times were set aside as stray, the order-only clock is on, ids repeat), the top bar starts with **N notes on how the trace was read**. Click it for the Overview, where the notes stand open at the top; the Timeline and the Forensics story show them too. With the order-only clock the Overview chart, the Timeline captions, the Inspector's time line and the exports say "position in the file", not a time. The time captions of Channels, Early signs, Network and Agents still say UTC under that clock: there the note in the top bar is the warning.
+
+A unit in a link (`&unit=token` or `&unit=agent`) is applied once and then taken out of the address, so Back does not set it again over the unit you chose since. The app remembers the unit you chose in this browser.
+
 ## Overview
 
 The incident brief from the public reports (only when a context file matches the dataset), the whole incident on one chart (activity by intent, the reports' phases, every warning sign, and the reports' times against the tool's estimates), short answers to the challenge's questions, the swarm by the numbers, what the swarm is made of, the most active actors, what the investigators reported, and, collapsed at the bottom, exactly how the data was read and dated.

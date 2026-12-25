@@ -104,6 +104,20 @@ function span() {
   return sp ? [toTime(sp[0]), toTime(sp[1]) + 3600e3] : null;
 }
 
+// ------------------------------------------------------------------ notes on how the data was read
+// summary.warnings: the server's sentences about an undated trace, times set aside or kept as logged, the order-only
+// clock, repeated ids. They change what every number of time means, so they are shown open wherever times are drawn
+// (Overview, Timeline) and counted in the top bar, not only in the Overview's collapsed "How the data was read".
+const orderClock = () => !!S.summary?.order_clock;
+// what a caption calls the times it shows
+const timesWord = (usual) => (orderClock() ? "order-only clock: positions in the file, not real times" : usual);
+function dataNotes(s = S.summary) {
+  const w = s?.warnings || [];
+  if (!w.length) return "";
+  // lit for a moment after the top bar's note was clicked (see the data-gonotes handler), so the click shows where it led
+  return `<div class="datanote${(S.notesLit || 0) > Date.now() ? " lit" : ""}" role="note"><b>${w.length === 1 ? "A note on how this trace was read. It changes" : `${w.length} notes on how this trace was read. They change`} what the numbers below mean.</b>${w.map((x) => `<p class="small">${esc(x)}</p>`).join("")}</div>`;
+}
+
 // ------------------------------------------------------------------ text measuring
 const textWidth = (() => {
   const ctx = document.createElement("canvas").getContext("2d");
@@ -288,7 +302,8 @@ function listView(host, name, headers, rowFn, rows, total, onRow) {
 function onResize(host, draw) {
   if (!window.ResizeObserver || !host) return;
   let w = host.clientWidth, t = null;
-  new ResizeObserver(() => { if (host.isConnected && Math.abs(host.clientWidth - w) > 24) { w = host.clientWidth; clearTimeout(t); t = setTimeout(draw, 120); } }).observe(host);
+  // the redraw waits 120 ms: by then the reader may have left the tab, and a draw into a view that is gone throws
+  new ResizeObserver(() => { if (host.isConnected && Math.abs(host.clientWidth - w) > 24) { w = host.clientWidth; clearTimeout(t); t = setTimeout(() => { if (host.isConnected) draw(); }, 120); } }).observe(host);
 }
 
 // ------------------------------------------------------------------ label placement (for charts with many labelled dots)
@@ -675,7 +690,7 @@ function recordDossier(t) {
   const pos = a.position && a.timed ? `record ${fmt(a.position)} of ${fmt(a.timed)} dated records by this actor` : "";
   return `
   <div class="dhead"><div><span class="ent rec big" data-noclick data-id="${esc(t.id)}">${esc(t.id)}</span> <span class="badge" title="${esc(KIND_WORD[t.kind] || t.kind)}">${esc(t.kind)}</span> ${ent.intent(t.intent)}</div>
-    <div class="muted small">${esc(t.time ? t.time + " UTC" : "no time")}${t.time_source ? ` (${t.time_source === "estimated" ? term("dated", "estimated") : esc(t.time_source)})` : ""} · by ${ent.actor(t.actor)} <span class="muted">(${actorKind(t.actor_kind)})</span></div></div>
+    <div class="muted small">${t.time_source === "order_clock" ? `<span title="No record of this trace carries a time. ${esc(t.time || "")} is where this record stands in the file, written as a clock time: one minute per record. It is not a real time.">position in the file (order-only clock)</span>` : `${esc(t.time ? t.time + " UTC" : "no time")}${t.time_source ? ` (${t.time_source === "estimated" ? term("dated", "estimated") : esc(t.time_source)})` : ""}`} · by ${ent.actor(t.actor)} <span class="muted">(${actorKind(t.actor_kind)})</span></div></div>
   ${x.copy_of ? `<div class="note small">Not an ${term("action")} itself: ${esc(KIND_WORD[t.kind] || t.kind)}. It repeats or answers ${ent.rec(x.copy_of.record)} (${esc(x.copy_of.why)}), so its identities and places are counted there, not twice.</div>` : ""}
   <div class="dsec what"><h4>What it is</h4><ul>${(x.what || []).map((w) => `<li>${richText(w)}</li>`).join("")}</ul>
     ${t.tags.length || t.context_tags.length ? `<div class="chips"><span class="small muted">${term("tag", "tags")}:</span>${t.tags.map((g) => `<span class="chip" title="${esc(tagName(g))}">${esc(human(g))}</span>`).join("")}${t.context_tags.map((g) => `<span class="chip ctx" title="context only, not evidence: ${esc(tagName(g))}">${esc(human(g))}</span>`).join("")}</div>` : ""}</div>
@@ -826,7 +841,7 @@ window.addEventListener("hashchange", () => {
   if (!S.summary) return;
   // a link pasted or edited in the open app names more than a tab: the unit, a conversation, and the record, actor
   // or place in the Inspector are applied as a fresh load of the link applies them (openDeepLink)
-  if ((d.unit === "agent" || d.unit === "token") && S.unit !== d.unit) setUnit(d.unit);   // redraws the tab shown
+  if (d.unit === "agent" || d.unit === "token") { if (S.unit !== d.unit) setUnit(d.unit); takeUnitLink(); }   // setUnit redraws the tab shown
   const convChanged = d.a && d.b && !(S.conv && S.conv.a === d.a && S.conv.b === d.b);
   if (convChanged) { S.conv = { a: d.a, b: d.b }; if (!d.tab) d.tab = "network"; }
   const shown = INS.stack.at(-1);
@@ -894,7 +909,11 @@ function tabCounts(s) {
 function drawRibbon(s) {
   const sp = s.time_test?.span, u = S.units, agent = byAgent() && u;
   const named = s.actions?.named_actors ?? Object.entries(s.actor_kinds || {}).filter(([k]) => k !== "run").reduce((a, [, v]) => a + v, 0);
-  $("ribbon").innerHTML = [
+  // first in the bar, where a narrow window does not cut it off: how many notes the server has on how the trace was read.
+  // Its class is rbnote alone, not rb: the items after it keep their positions among "#ribbon .rb" (tools/interact.py reads them by index)
+  const w = s.warnings || [];
+  const notes = w.length ? `<span class="rbnote"><b>${fmt(w.length)}</b><button type="button" class="link" data-gonotes title="${esc(w.join("\n\n"))}">${w.length === 1 ? "note" : "notes"} on how the trace was read</button></span>` : "";
+  $("ribbon").innerHTML = notes + [
     // an undated trace read in file order (--order-clock): the span and the dated share would be invented numbers
     s.order_clock ? ['<span title="No record carries a time. Each record was given a time from its position in the file, so order is as logged and every clock time, wait and rate is invented.">order-only clock: times are not real</span>', "file order"]
     : sp ? [term("dated", "span"), (() => { const a = toTime(sp[0]), b = toTime(sp[1]); const da = dayWord(a), db = dayWord(b); return da === db ? da : da.split(" ")[0] === db.split(" ")[0] ? `${da}–${db.split(" ")[1]}` : `${da}–${db}`; })()] : null,
@@ -908,6 +927,16 @@ function drawRibbon(s) {
         : [term("message", "messages"), fmt(s.flow.deliveries)],
   ].map((x, i) => (x ? `<span class="rb${i === 2 || i === 4 ? " rbkey" : ""}"><b>${x[1]}</b>${x[0]}</span>` : "")).join("");
 }
+// the note in the top bar leads to the notes at the top of the Overview and lights them for a moment: for a reader who
+// is on the Overview already, that is all the click can show
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-gonotes]")) return;
+  S.scroll.overview = 0;
+  S.notesLit = Date.now() + 2000;
+  if (S.tab !== "overview") { goTab("overview"); return; }
+  $("left").scrollTop = 0;
+  document.querySelectorAll("#left .datanote").forEach((el) => { el.classList.remove("lit"); void el.offsetWidth; el.classList.add("lit"); });
+});
 function status(t, bad) { const el = $("status"); el.textContent = t || ""; el.className = "status" + (bad ? " bad" : t ? " busy" : ""); }
 function setSummary(s) {
   // another file was loaded (not the same trace growing in live mode): filters, selections and queries typed for the
@@ -928,6 +957,7 @@ function setSummary(s) {
   S.conv = null;
   S.cache = new Map();
   INS.stack = [];
+  INS.seq = (INS.seq || 0) + 1;     // an answer still on its way belongs to the previous dataset: inspect() drops it
   // whatever the Inspector showed belonged to the previous dataset
   if ($("trace")) { $("trace").innerHTML = '<div class="empty">Hover any record id, actor or place anywhere in the app for a quick card. Click it to inspect it here.</div>'; $("traceid").textContent = "select a record, actor or place"; }
   S.ev = { q: "", kind: "", intent: "", tag: "", actor: "", hour: "", channels: false, offset: 0 };
@@ -1113,13 +1143,23 @@ function bothSharesText(asCounted, after) {
   return same ? pct(asCounted) : `${pct(asCounted)} as counted, ${pct(after)} ${WI_IF}`;
 }
 
+// A unit named in the address is applied once and then taken out of it (as Forensics does with q): left there, Back or
+// Forward to that entry set the unit again, over what the reader has chosen since. The choice is kept in this browser (st.unit).
+function takeUnitLink() {
+  try {
+    const p = new URLSearchParams(location.hash.replace(/^#/, ""));
+    if (!p.has("unit")) return;
+    p.delete("unit");
+    history.replaceState(null, "", location.pathname + location.search + (p.toString() ? "#" + p.toString() : ""));
+  } catch { /* file: or sandboxed */ }
+}
 function deepLink() {
   return Object.fromEntries(new URLSearchParams(location.hash.replace(/^#/, "")).entries());
 }
 function openDeepLink() {
   const d = deepLink();
   if (d.ai === "wide") document.body.classList.add("aiwide");
-  if (d.unit === "agent" || d.unit === "token") setUnit(d.unit);     // #unit=token: count by tokens (also used to capture figures)
+  if (d.unit === "agent" || d.unit === "token") { setUnit(d.unit); takeUnitLink(); }     // #unit=token: count by tokens (also used to capture figures)
   if (d.a && d.b) { S.conv = { a: d.a, b: d.b }; if (!d.tab) d.tab = "network"; }   // a conversation link
   if (d.tab === "live") $("livebtn")?.click();                       // the Live drawer is not a tab
   else if (d.tab && VIEWS[d.tab]) goTab(d.tab);

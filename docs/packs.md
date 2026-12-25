@@ -17,6 +17,8 @@ With **Pack: auto** (the default) the tool picks a pack from the data's shape an
 
 In **Load data**, press **Build a pack from a sample…** and choose a sample file. The tool proposes columns, identity-token patterns, places, intents and which record kinds are actions, each with counts and examples. Tick what fits, name the pack, and save: it appears in the pack list.
 
+A pack saved from the app (the pack builder, `POST /api/x/pack_save`) must state at least one rule: an entry in `behaviors`, `intents`, `identity_patterns`, `info_patterns`, `channels`, `handles`, `shared_names` or `tool_places`, a `variable_identity`, or `structural_channels` or `mention_channels` set to `true`. A pack with none of these (only a name, say) is refused with a message that says why: it would match nothing in the text of any record, so no record would get an intent or a tag. It would not be empty-handed on every trace: identities still come from a trace's own actor field and places from its own thread or channel field, so on the eight bundled framework samples a name-only pack still finds identities and messages, and on the bundled demo swarm (code, no actor field) it finds none. If reading that structure is all you want, say so with `"structural_channels": true` and the pack is saved. The other fields (`harm`, `time`, `action_kinds`, `coarse_channels`, `shared_identities` and the rest) change how a match is counted and do not count as a rule. A pack file you write by hand and pass with `--pack` is not checked this way.
+
 ## What a pack can say
 
 All fields are optional; the tool skips what a pack does not define. Patterns are Python regular expressions.

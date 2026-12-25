@@ -74,9 +74,10 @@ def _load_pack(name, events):
     """The pack for a command that reads the trace itself (analyze, sample, flow, claims)."""
     path = resolve_pack(name)
     if path == "auto":
-        if not events:
-            raise SystemExit("swarm-tracer: the input has no records, so no pack can be picked for it")
-        chosen, why = packs.choose(events, model.LAST_REPORT)
+        if events:
+            chosen, why = packs.choose(events, model.LAST_REPORT)
+        else:       # nothing to pick from: the general pack, as a named pack would be taken, and every count is 0
+            chosen, why = "generic.json", "the input has no records, so there is nothing to pick a pack from: the general pack is used"
         print(f"pack: {chosen} ({why})", file=sys.stderr)
         path = os.path.join(PACK_DIR, chosen)
     try:

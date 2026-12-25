@@ -432,7 +432,9 @@ class Session:
         row.update({
             "text": text[:text_limit], "text_truncated": len(text) > text_limit, "text_length": len(text),
             "parent": e.parent, "thread_root": self.res["_root"][rid],
-            "time_source": "time field" if e.time else ("estimated" if t is not None else None),
+            # with the order-only clock e.time is a position in the file (model.apply_order_clock wrote it), not a time field
+            "time_source": "order_clock" if getattr(self, "order_clock", False)
+                           else "time field" if e.time else ("estimated" if t is not None else None),
             "identities": self.rec["_ids"].get(rid, {}),
             "context_tags": self.res["_context"][rid],
             "parent_chain": chain,

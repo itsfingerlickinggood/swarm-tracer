@@ -846,6 +846,9 @@ def custody(s):
                                     "files": [f.get("sha256") for f in files], "tool": out["tool"]}, sort_keys=True).encode()).hexdigest()
     out["fingerprint"] = fp
     out["generated_at"] = _now_iso()
+    if getattr(s, "order_clock", False):     # after the fingerprint, which says what was analysed, not how its times read
+        out["order_clock"] = True
+        out["time_note"] = reconstruct.ORDER_CLOCK_NOTE
     return out
 
 
@@ -864,6 +867,8 @@ def custody_lines(c):
                  (f", code {t['code_fingerprint']}" if t.get("code_fingerprint") else ""))
     lines.append(f"Loaded: {c.get('loaded_at') or 'not recorded'}; exported: {c['generated_at']}")
     lines.append(f"Analysis fingerprint: {c['fingerprint']}")
+    if c.get("time_note"):
+        lines.append("TIMES ARE NOT REAL. " + c["time_note"])
     return lines
 
 
@@ -920,7 +925,9 @@ def _dated_rows(s):
         places = sorted({o["channel"] for o in s.ops_by_id.get(rid, [])})
         yield {"t": t, "e": e, "actor": a, "actor_kind": ak, "intent": s.rec["_intents"].get(rid) or "",
                "tags": s.res["_evidence"][rid],
-               "places": places, "harmful": rid in harm, "time_source": "time field" if e.time else "estimated"}
+               "places": places, "harmful": rid in harm,
+               # with the order-only clock e.time is a position in the file that model.apply_order_clock wrote: not a time field
+               "time_source": "order_clock" if getattr(s, "order_clock", False) else "time field" if e.time else "estimated"}
 
 
 def timeline_csv(s, c):
@@ -952,7 +959,7 @@ def timesketch_csv(s, c):
         msg = f"{insight_short(r['actor'])} {e.kind or 'record'}" + (f" ({r['intent']})" if r["intent"] and r["intent"] != "other" else "") + \
               (f" [harmful]" if r["harmful"] else "") + f": {preview}"
         w.writerow([_cell(msg), dt.datetime.fromtimestamp(r["t"], UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
-                    "Record time" if r["time_source"] == "time field" else "Estimated record time",
+                    {"time field": "Record time", "order_clock": "Position in the file (order-only clock, not a real time)"}.get(r["time_source"], "Estimated record time"),
                     _cell(e.id), _cell(r["actor"]), r["actor_kind"], _cell(e.kind), _cell(r["intent"]), _cell(";".join(r["tags"])),
                     _cell(";".join(r["places"])), "yes" if r["harmful"] else "no", "swarmtracer:record", ""])
         n += 1
@@ -1149,8 +1156,11 @@ def export(s, fmt):
     stem, ext, mime, fn = EXPORTS[fmt]
     c = custody(s)
     content, n = fn(s, c)
-    return {"filename": f"{stem}-{_slug(s.name)}{ext}", "mime": mime, "content": content, "count": n,
-            "bytes": len(content.encode("utf-8")), "custody": {k: c[k] for k in ("fingerprint", "record_ids_sha256", "generated_at")}}
+    out = {"filename": f"{stem}-{_slug(s.name)}{ext}", "mime": mime, "content": content, "count": n,
+           "bytes": len(content.encode("utf-8")), "custody": {k: c[k] for k in ("fingerprint", "record_ids_sha256", "generated_at")}}
+    if c.get("time_note"):
+        out["order_clock"], out["note"] = True, c["time_note"]
+    return out
 
 
 # ================================================================== routes

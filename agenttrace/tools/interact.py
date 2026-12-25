@@ -22,7 +22,9 @@ Input.dispatchMouseEvent / dispatchKeyEvent / insertText) and asserts something 
   marks with a hover handler    something visible changes on hover (a tooltip, a highlight) or the mark has a title
   every step                    no console error or exception, no "undefined" / "NaN" / "[object Object]" in visible text
 
-and, once per dataset: the tab bar sets #tab= and browser back / forward restore the tab; Forensics sections set
+and, once per dataset: what the testers found and a later round fixed (tester_checks: Forensics filters and a late
+Inspector answer after another dataset is loaded, a resize followed by a tab change, a unit in the address, the note
+in the top bar); the tab bar sets #tab= and browser back / forward restore the tab; Forensics sections set
 fx= and back restores the section; the search box finds a record and Enter opens it; Escape closes every panel;
 arrow keys move along the tab bar and Tab moves a visible focus; the Inspector's back button; and the Count-by
 switch on every tab: ribbon and tab badges move in the direction /api/x/units_summary and /api/x/units_map give,
@@ -67,7 +69,7 @@ KIND_ORDER = CLICK_KINDS + ("select", "input", "range") + PASSIVE_KINDS + ("file
 INIT_JS = r"""(() => {
   if (window.__ix) return;
   const L = new WeakMap();
-  const ix = window.__ix = { net: 0, writes: 0, downloads: 0, clip: 0, dialogs: 0, opens: 0, L, lastWrite: '' };
+  const ix = window.__ix = { net: 0, writes: 0, downloads: 0, clip: 0, dialogs: 0, opens: 0, L, lastWrite: '', hold: null, held: 0 };
   const add = EventTarget.prototype.addEventListener;
   EventTarget.prototype.addEventListener = function (type, fn, o) {
     try { if (this instanceof Element) { let s = L.get(this); if (!s) L.set(this, s = new Set()); s.add(type); } } catch (e) { /* keep going */ }
@@ -81,8 +83,12 @@ INIT_JS = r"""(() => {
       ix.writes++; ix.lastWrite = m + ' ' + String((input && input.url) || input).split('?')[0];
       return Promise.resolve(new Response(JSON.stringify({ error: '__BLOCK__' }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
     }
+    // tester_checks: hold one kind of answer back ({ match, ms }), as a slow route on a large trace would
+    if (ix.hold && String((input && input.url) || input).includes(ix.hold.match)) { const t = this, a = arguments; return new Promise((r) => setTimeout(r, ix.hold.ms)).then(() => f.apply(t, a)).finally(() => { setTimeout(() => ix.held++, 0); }); }
     return f.apply(this, arguments);
   };
+  // tester_checks: which elements a view watches for a resize
+  try { const ob = ResizeObserver.prototype.observe; ix.observed = []; ResizeObserver.prototype.observe = function (el) { ix.observed.push(el); return ob.apply(this, arguments); }; } catch (e) { /* no ResizeObserver */ }
   window.confirm = () => { ix.dialogs++; return false; };
   window.prompt = () => { ix.dialogs++; return null; };
   window.alert = () => { ix.dialogs++; };
@@ -834,6 +840,120 @@ class Runner:
         errs = self.errors()
         self.check("no console errors during history navigation", not errs, " | ".join(errs[:3]))
 
+    def tester_checks(self):
+        """What the testers found in the app and a later round fixed (docs/known-issues.md). Each check fails on the
+        code before its fix. Another dataset is loaded inside the page only (setSummary with another name, which is
+        what the app does when a load ends), so nothing is written to the server."""
+        br = self.br
+        other = "Object.assign({}, S.summary, { name: S.summary.name + ' (another trace)' })"
+        # Forensics: a filter typed for one dataset is gone when another is loaded
+        self.goto("tab=forensics&fx=credentials")
+        br.mark()
+        if self.js("!!document.getElementById('crq')"):
+            self.click_sel("#crq")
+            br.call("Input.insertText", {"text": "zzz-no-such-token"})
+            br.wait_until("/^0 of /.test(document.getElementById('crn').textContent)", timeout=5)
+            typed = self.js("({ q: document.getElementById('crq').value, n: document.getElementById('crn').textContent })")
+            self.js(f"setSummary({other})")
+            self.settle(quiet=0.4)
+            br.wait_until("!!document.getElementById('crq') && !!document.getElementById('crn').textContent", timeout=10 * self.slow)
+            after = self.js("({ q: document.getElementById('crq').value, n: document.getElementById('crn').textContent })")
+            self.check("another dataset: the Credential-lifecycle filter starts empty", typed["n"].startswith("0 of") and after["q"] == "" and not after["n"].startswith("0 of"),
+                       f"typed {typed['q']!r} ({typed['n']}); after the change {after['q']!r} ({after['n']})")
+        else:
+            sys.stdout.write(f"    note [{self.label}] no credential in this dataset: the Credential-lifecycle filter was not checked\n")
+        self.goto("tab=forensics&fx=drops")
+        br.mark()
+        if self.click_sel('.fxst[data-st="never"]'):
+            br.pump(0.2)
+            on = "(() => { const b = document.querySelector('.fxst.on'); return b ? { st: b.dataset.st, n: (document.getElementById('drn') || {}).textContent || '' } : null; })()"
+            picked = self.js(on)
+            self.js(f"setSummary({other})")
+            self.settle(quiet=0.4)
+            br.wait_until("!!document.querySelector('.fxst.on')", timeout=10 * self.slow)
+            after = self.js(on) or {"st": None, "n": ""}
+            self.check("another dataset: the Dead-drop status filter starts at all", bool(picked) and picked["st"] == "never" and after["st"] == "",
+                       f"picked {picked and picked['st']!r} ({picked and picked['n']}); after the change {after['st']!r} ({after['n']})")
+        else:
+            sys.stdout.write(f"    note [{self.label}] no dead drop in this dataset: the Dead-drop status filter was not checked\n")
+        # the Inspector: an answer that arrives after another dataset was loaded is not shown under it
+        self.goto("tab=events")
+        br.mark()
+        self.js("__ix.hold = { match: '/api/event?', ms: 1500 }")
+        self.js(f"selectEvent({json.dumps(self.record_id)})")
+        br.pump(0.25)
+        self.js(f"setSummary({other})")
+        came = br.wait_until("__ix.held >= 1", timeout=30 * self.slow)      # the held answer is back
+        br.pump(0.3)
+        self.settle()
+        st = self.js("({ head: document.getElementById('traceid').textContent, body: document.getElementById('trace').textContent.replace(/\\s+/g, ' ').slice(0, 90) })")
+        self.js("__ix.hold = null")
+        self.check("another dataset: a late Inspector answer for the previous one is dropped", came and st["head"].startswith("select a record") and self.record_id not in st["body"] and "Hover any record" in st["body"],
+                   f"asked for {self.record_id}, answer held 1.5 s{'' if came else ' and never seen to arrive'}; Inspector then: {st['head']!r} / {st['body']!r}")
+        # a redraw that waits out a resize must not draw into a view the reader has left. The views redraw a moment after
+        # a resize (onResize in core.js); that timer is caught here and run once the other tab is up, so the check does
+        # not depend on which of the two happens to be faster
+        for tab, part in (("overview", "glance"), ("network", "nwGraph")):
+            self.goto(f"tab={tab}")
+            br.mark()
+            if not self.js(f"!!document.getElementById({json.dumps(part)})"):
+                sys.stdout.write(f"    note [{self.label}] {tab} draws no #{part} for this dataset: the resize check was not run on it\n")
+                continue
+            w0 = self.js("document.getElementById('left').clientWidth")
+            # the elements this view watches for a resize, and how wide each is now
+            self.js("window.__ixw = (window.__ix.observed || []).filter((e) => e.isConnected && document.getElementById('left').contains(e)).map((e) => [e, e.clientWidth])")
+            self.js("(() => { const st = window.setTimeout; window.__ixst = st; window.__ixheld = []; window.setTimeout = function (fn, ms) { "
+                    "if (typeof fn === 'function' && ms >= 100 && ms <= 300) { window.__ixheld.push(fn); return 0; } return st.apply(this, arguments); }; })()")
+            br.call("Emulation.setDeviceMetricsOverride", {"width": 1000, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+            waiting = br.wait_until("window.__ixheld.length > 0", timeout=5)
+            w1 = self.js("window.setTimeout = window.__ixst, document.getElementById('left').clientWidth")
+            if not waiting and not self.js("window.__ixw.some(([e, w]) => Math.abs(e.clientWidth - w) > 24)"):
+                # nothing on this view is redrawn after a resize for this dataset (a trace with no message has no graph to redraw)
+                br.call("Emulation.setDeviceMetricsOverride", {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+                sys.stdout.write(f"    note [{self.label}] {tab}: no part of the view changes width with the window for this dataset, so the resize check was not run on it\n")
+                continue
+            self.js("goTab('events')")
+            gone = br.wait_until(f"S.tab === 'events' && !document.getElementById({json.dumps(part)})", timeout=20 * self.slow)
+            self.settle()
+            thrown = self.js("window.__ixheld.map((fn) => { try { fn(); return null; } catch (e) { return String(e && e.stack || e).split('\\n').slice(0, 2).join(' '); } }).filter(Boolean)")
+            br.pump(0.4)
+            errs = thrown + self.errors()
+            br.call("Emulation.setDeviceMetricsOverride", {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+            br.pump(0.3)
+            self.check(f"resize on {tab}, then another tab before the delayed redraw: no error", waiting and gone and not errs,
+                       " | ".join(str(e)[:160] for e in errs[:2]) or (f"width {w0} to {w1}; the redraw ran after the tab was left" if waiting and gone
+                                                                      else f"not checked as meant: delayed redraw seen {bool(waiting)}, {tab} left {bool(gone)}"))
+        # a unit named in the address is applied once: Back does not bring it back over the reader's choice
+        self.goto("tab=overview&unit=token")
+        br.mark()
+        s0 = self.js("({ unit: S.unit, hash: location.hash })")
+        self.click_sel('[data-setunit="agent"]')
+        self.settle()
+        self.click_sel('#tabs button[data-tab="network"]')
+        self.settle()
+        self.js("history.back()")
+        br.pump(0.3)
+        self.settle()
+        s1 = self.js("({ unit: S.unit, hash: location.hash, tab: S.tab, stored: (() => { try { return localStorage.getItem('st.unit'); } catch (e) { return null; } })() })")
+        self.check("a unit in the address is applied once: Back keeps the unit chosen since",
+                   s0["unit"] == "token" and "unit=" not in s0["hash"] and s1["unit"] == "agent" and s1["tab"] == "overview" and s1["stored"] in ("agent", None),
+                   f"opened #tab=overview&unit=token: unit {s0['unit']}, address {s0['hash']!r}; chose agent, changed tab, went back: unit {s1['unit']}, tab {s1['tab']}, address {s1['hash']!r}, kept {s1['stored']!r}")
+        # the top bar's note on how the trace was read does not move the items read by position (unit_checks reads them)
+        self.goto("tab=network")
+        br.mark()
+        rb = "[...document.querySelectorAll('#ribbon .rb')].map((e) => e.innerText.replace(/\\s+/g, ' '))"
+        plain = self.js(rb)
+        self.js("drawRibbon(Object.assign({}, S.summary, { warnings: (S.summary.warnings || []).concat(['A note for the interaction test.']) }))")
+        noted = self.js(rb)
+        n = self.js("document.querySelectorAll('#ribbon .rbnote [data-gonotes]').length")
+        went = self.click_sel("#ribbon [data-gonotes]")
+        self.settle()
+        tab = self.js("S.tab")
+        self.js("drawRibbon(S.summary)")
+        errs = self.errors()
+        self.check("top bar: the note on how the trace was read sits beside the counts, not among them, and opens the Overview",
+                   n == 1 and noted == plain and went and tab == "overview" and not errs, f"{len(plain)} counted items before and {len(noted)} with a note; note buttons {n}; click led to {tab}" + (" | " + errs[0] if errs else ""))
+
     def keyboard_checks(self):
         br = self.br
         self.goto("tab=overview")
@@ -1109,7 +1229,9 @@ class Runner:
         want = {"units": sign(us["agents"], us["tokens"]), "messages": sign(us["messages"], um["messages"]["token"]), "pairs": sign(us["pairs"], um["pairs"]["token"])}
         self.check("Count-by: units_summary agrees with units_map", us["agents"] == um["agents"] and us["tokens"] == um["tokens"] and us["messages"] == um["messages"]["agent"] and us["pairs"] == um["pairs"]["agent"],
                    f"summary {us['agents']}/{us['tokens']} agents/tokens, {us['messages']} messages, {us['pairs']} pairs; map {um['agents']}/{um['tokens']}, {um['messages']}, {um['pairs']}")
-        read = r"""(() => { const rb = [...document.querySelectorAll('#ribbon .rb')].map((e) => ({ n: +(e.querySelector('b').innerText.replace(/[^\d.]/g, '')), t: e.innerText.replace(/\s+/g, ' ') }));
+        # the two counts this check reads carry the class rbkey (units, then messages): read by class, not by position,
+        # so a bar with fewer items (the order-only clock shows no dated share) or with the note in front reads the same
+        read = r"""(() => { const rb = [...document.querySelectorAll('#ribbon .rb.rbkey')].map((e) => ({ n: +(e.querySelector('b').innerText.replace(/[^\d.]/g, '')), t: e.innerText.replace(/\s+/g, ' ') }));
             const txt = document.getElementById('left').innerText;
             const grab = (re) => [...txt.matchAll(re)].map((m) => +m[1].replace(/,/g, ''));
             return { unit: S.unit, ribbon: rb, badge: (document.querySelector('#tabs button[data-tab="network"] .cnt') || {}).innerText || '',
@@ -1139,15 +1261,15 @@ class Runner:
             if not ok_click or t["unit"] != "token" or t["pressed"] != "token" or a2["unit"] != "agent":
                 probs.append(f"the switch did not take (unit {t['unit']}, pressed {t['pressed']})")
             ra, rt = a["ribbon"], t["ribbon"]
-            if len(ra) >= 5 and len(rt) >= 5:
-                if ra[2]["n"] != um["agents"]:
-                    probs.append(f"ribbon shows {ra[2]['n']} estimated agents, API {um['agents']}")
-                if ra[4]["n"] != um["messages"]["agent"]:
-                    probs.append(f"ribbon shows {ra[4]['n']} messages between agents, API {um['messages']['agent']}")
-                if sign(ra[2]["n"], rt[2]["n"]) != want["units"]:
-                    probs.append(f"ribbon agents {ra[2]['n']} vs tokens {rt[2]['n']}: API says {us['agents']} vs {us['tokens']}")
-                if sign(ra[4]["n"], rt[4]["n"]) != want["messages"]:
-                    probs.append(f"ribbon messages {ra[4]['n']} (agent) vs {rt[4]['n']} (token): API says {us['messages']} vs {um['messages']['token']}")
+            if len(ra) == 2 and len(rt) == 2:
+                if ra[0]["n"] != um["agents"]:
+                    probs.append(f"ribbon shows {ra[0]['n']} estimated agents, API {um['agents']}")
+                if ra[1]["n"] != um["messages"]["agent"]:
+                    probs.append(f"ribbon shows {ra[1]['n']} messages between agents, API {um['messages']['agent']}")
+                if sign(ra[0]["n"], rt[0]["n"]) != want["units"]:
+                    probs.append(f"ribbon agents {ra[0]['n']} vs tokens {rt[0]['n']}: API says {us['agents']} vs {us['tokens']}")
+                if sign(ra[1]["n"], rt[1]["n"]) != want["messages"]:
+                    probs.append(f"ribbon messages {ra[1]['n']} (agent) vs {rt[1]['n']} (token): API says {us['messages']} vs {um['messages']['token']}")
             else:
                 probs.append("ribbon not drawn")
             num = lambda s: int("".join(c for c in s if c.isdigit()) or 0)      # noqa: E731
@@ -1177,7 +1299,7 @@ class Runner:
             errs = self.errors()
             if errs:
                 probs.append("console: " + " | ".join(errs[:2]))
-            note = "; ".join(probs) if probs else (f"ribbon {ra[2]['n']}→{rt[2]['n']} units, {ra[4]['n']}→{rt[4]['n']} messages; view numbers "
+            note = "; ".join(probs) if probs else (f"ribbon {ra[0]['n']}→{rt[0]['n']} units, {ra[1]['n']}→{rt[1]['n']} messages; view numbers "
                                                     f"{'change' if a['nums'] != t['nums'] else 'the same'} and come back")
             self.check(f"Count-by on {name}", not probs, note)
 
@@ -1255,7 +1377,7 @@ def run_dataset(label, base, mode="sample", tabs=None, verbose=False, slow=1.0, 
             sys.stdout.write(f"  {label}: {p.name:28} found {f:5}  exercised {e:3}  passed {ok:3}  failed {len(row['failed']):2}  skipped {len(row['skipped']):2}  ({row.get('seconds', 0)} s)\n")
             sys.stdout.flush()
         if scripted:
-            for name, fn in (("history", r.history_checks), ("keyboard", r.keyboard_checks), ("keyboard access", r.keyboard_access_checks),
+            for name, fn in (("history", r.history_checks), ("tester findings", r.tester_checks), ("keyboard", r.keyboard_checks), ("keyboard access", r.keyboard_access_checks),
                              ("units", lambda: r.unit_checks([p for p in pages if p.scope == "left" and (not quick or p.name in UNIT_TABS_QUICK)]))):
                 try:
                     fn()

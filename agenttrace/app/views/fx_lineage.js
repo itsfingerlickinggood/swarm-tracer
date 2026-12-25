@@ -189,6 +189,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
 
   // ================================================================ 2. credential lifecycle
   const CR = { sort: "first_use", dir: 1, q: "", shown: 60 };
+  document.addEventListener("datasetchange", () => Object.assign(CR, { sort: "first_use", dir: 1, q: "", shown: 60 }));   // another trace: its own tokens, no filter carried over
   async function renderCred(host, s) {
     const d = await cached("/api/x/fx_credentials");
     if (!d.total) { host.innerHTML = `<p class="note">No record authenticates with an ${term("token")}: the pack finds none in this dataset, so there is no credential lifecycle to draw.</p>`; return; }
@@ -263,6 +264,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
 
   // ================================================================ 3. command-and-control
   const C2 = { ch: null, all: false };
+  document.addEventListener("datasetchange", () => Object.assign(C2, { ch: null, all: false }));
   async function renderC2(host, s) {
     const d = await cached("/api/x/fx_c2");
     if (!d.total) { host.innerHTML = `<p class="note">No ${term("fx_c2", "command place")}: the pack names no command files or boards here, and no place has two or more readers.</p>`; return; }
@@ -341,6 +343,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
 
   // ================================================================ 4. dead-drop ledger
   const DR = { status: "", q: "", shown: 80 };
+  document.addEventListener("datasetchange", () => Object.assign(DR, { status: "", q: "", shown: 80 }));   // another trace: every drop listed again
   async function renderDrops(host, s) {
     const d = await cached("/api/x/fx_drops");
     if (!d.total) { host.innerHTML = `<p class="note">No place is written by exactly one actor${d.multi_writer_places ? ` (${plural(d.multi_writer_places, "place")} with several writers are not ${term("fx_drop", "dead drops")})` : ""}.</p>`; return; }

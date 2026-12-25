@@ -112,12 +112,17 @@ def gap_context(session):
         + f"; hides: {r['hides']}" for r in rows)
 
 
+def _time_source_words(src):
+    """time_source as the assistant should read it: under the order-only clock the "time" is a position in the file."""
+    return "not a real time: the record's position in the file, order-only clock" if src == "order_clock" else src
+
+
 def event_context(session, rid, text_limit=3500):
     t = session.trace(rid, text_limit=text_limit)
     if not t:
         return f"EVENT {rid}: not found in the dataset."
     parts = [
-        f"EVENT {t['id']}: kind {t['kind']}; time {t['time']} ({t['time_source']}); actor {t['actor']} ({t['actor_kind']}); "
+        f"EVENT {t['id']}: kind {t['kind']}; time {t['time']} ({_time_source_words(t['time_source'])}); actor {t['actor']} ({t['actor_kind']}); "
         f"identities {t['identities']}; intent {t['intent']}; evidence tags {t['tags']}; context tags {t['context_tags']}.",
         f"  parent {t['parent']}; thread root {t['thread_root']}; parent chain {[p['id'] for p in t['parent_chain']]}; "
         f"children {t['children_total']} ({[c['id'] for c in t['children'][:10]]}).",
