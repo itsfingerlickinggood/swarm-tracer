@@ -892,6 +892,7 @@ def _exit_on_sigterm():
 
 def serve(port=8010, input_path=None, pack="generic.json", mapping=None, allow_paths=()):
     _port_free(port)
+    _exit_on_sigterm()      # before the start-up analysis of --input: a kill during it must clean up too
     clean_stale_uploads()
     for d in allow_paths or ():
         d = os.path.abspath(os.path.expanduser(d))
@@ -909,7 +910,6 @@ def serve(port=8010, input_path=None, pack="generic.json", mapping=None, allow_p
     ThreadingHTTPServer.request_queue_size = 128
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(banner(port), flush=True)
-    _exit_on_sigterm()
     try:
         httpd.serve_forever()
     finally:

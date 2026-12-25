@@ -5348,7 +5348,7 @@
    "dataset": "repo",
    "computed_by": "unittest discovery over agenttrace/tests",
    "kind": "number",
-   "value": 1034,
+   "value": 1559,
    "computed": true,
    "format": "int",
    "places": []

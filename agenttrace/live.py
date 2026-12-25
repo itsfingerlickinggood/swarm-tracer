@@ -531,7 +531,8 @@ def _snapshot(path, workdir):
         f.seek(size - back)
         tail = f.read(back)
         cut = tail.rfind(b"\n")
-        if cut >= 0 and cut != back - 1:
+        # a .json file is one document, not lines: its last line ("]" or "}") often has no newline after it
+        if cut >= 0 and cut != back - 1 and os.path.splitext(path)[1].lower() != ".json":
             f.truncate(size - back + cut + 1)
     os.replace(dst + ".part", dst)
     return dst
@@ -601,6 +602,11 @@ def _other_trace(prev, sess):
     both = [(rid, d) for rid, d in (prev.get("sample") or {}).items() if rid in sess.by_id]
     changed = sum(1 for rid, d in both if _record_digest(sess.by_id[rid]) != d)
     if both and 2 * changed > len(both):
+        # records named by their position get other ids when rows are added before them or dropped at the head (a
+        # rolling window, an export with the newest row first): the same records are then still in the file
+        here = {_record_digest(e) for e in sess.events}
+        if 2 * sum(1 for _rid, d in both if d in here) > len(both):
+            return None
         return (f"{changed} of {len(both)} records sampled from the previous load read differently in this one "
                 "(same ids, other content)")
     return None

@@ -650,7 +650,7 @@ def holdout(s, seeds=(1, 2), agent_of=None, big=3, merged_of=None, agent=None, m
         first_links = set(res["links"])
         new = _extra_links(s, res, hide, agent, model) if model else {}
         true_of = {}
-        for u in hide:
+        for u in sorted(hide):       # a fixed order: wrong_evidence lists its kinds as they are first met
             recs = res["unit_recs"].get(u)
             if recs:
                 true_of[u] = truth(s.actor[recs[0]][0])

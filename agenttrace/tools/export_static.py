@@ -623,6 +623,12 @@ def export(dataset, out, clicks=60, browser=True, max_records=None, log=print):
         more = follow_ups(responses)
         log(f"fetching {len(more)} drill-downs that the saved lists link to ...")
         fetch(more)
+        for _ in range(2):      # what the drill-downs themselves link to: the trace of a spread-map item, then its harm record
+            again = [r for r in follow_ups(responses) if (r[0], canon(r[0], r[1])) not in responses]
+            if not again:
+                break
+            more += again
+            fetch(again)
         published = validation_published(responses)
         for line in published:
             log(line)
@@ -654,8 +660,9 @@ def export(dataset, out, clicks=60, browser=True, max_records=None, log=print):
 def follow_ups(responses):
     """Drill-downs that a saved list links to and expand() cannot see, because they name something that is not a
     sample record, actor or place: a command place, a spread-map item, the origin of a harm record, a credential
-    (its trace, and its card where the credential is no actor: the server's own refusal is saved then). Not covered:
-    free-text searches, the Spread map's subsets of kinds, and the trace of a spread-map item."""
+    (its trace, and its card where the credential is no actor: the server's own refusal is saved then), the trace
+    a spread-map item's card links to, and the second example of Forensics > Trace (the busiest place). Not covered:
+    free-text searches, the Spread map's subsets of kinds, and the Inspector's "Trace a string" buttons for addresses."""
     out = []
     for (path, _key), d in list(responses.items()):
         if not isinstance(d, dict):
@@ -670,6 +677,12 @@ def follow_ups(responses):
             for t in d.get("tokens") or []:
                 if isinstance(t, dict) and t.get("token"):
                     out += [("/api/x/fx_trace", {"q": t["token"]}), ("/api/actor", {"a": t["token"]})]
+        elif path == "/api/x/spreadmap_item" and d.get("trace_q"):      # the item card's button "Trace this item"
+            out.append(("/api/x/trace_path", {"q": d["trace_q"]}))
+        elif path == "/api/state":      # the second example Forensics > Trace offers: the busiest place, without its type
+            ch = (((d.get("summary") or {}).get("top_channels") or [{}])[0] or {}).get("channel") or ""
+            if ":" in ch:
+                out.append(("/api/x/fx_trace", {"q": ch.split(":", 1)[1]}))
     return out
 
 

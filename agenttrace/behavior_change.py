@@ -50,7 +50,7 @@ LIMITS = ["The history is a credential (or name) or a thread, not an agent: an a
           "A pack's catch-all label (a pattern that matches any text, such as \"message\" in generic.json) means \"none of "
           "the other labels\" and is treated like \"other\": it counts in a history and is never listed as new. A label is "
           "taken for a catch-all when its pattern matches each of a few one-character texts (a letter, a digit, a space, "
-          "a sign), however the pattern is written.",
+          "a sign) and one longer text of two lines, however the pattern is written.",
           "This list reads the whole trace at once and names a record by its thread's most used credential, also a record "
           "that shows no credential (the thread's later records count for that choice). Such a record counts in that "
           "credential's history, so an entry can say \"from\" a credential \"after N earlier actions\" where those earlier "
@@ -66,14 +66,15 @@ ONLINE_APPROXIMATION = ("Actor: the token of the record, else the thread's most 
 FLOORS = (12.0, 24.0, 48.0)     # the higher floors (hours) the app offers beside the one asked for
 
 
-CATCH_ALL_PROBES = ("x", "Z", "0", " ", "#", "\u00e9")     # one-character texts a catch-all pattern must all match
+CATCH_ALL_PROBES = ("x", "Z", "0", " ", "#", "\u00e9",     # one-character texts a catch-all pattern must all match,
+                    "two lines of text, 0 to 9:\n" + "word " * 20)     # and a longer one: a label for short texts is not a catch-all
 
 
 def catch_all_labels(pack):
     """Intent labels of a pack whose pattern matches any text: the pack's own word for "none of the other labels".
     They count in a history and are never listed as new, like "other". Recognised by what the pattern does, not by
-    how it is written: it must match every text of CATCH_ALL_PROBES (a letter, a capital, a digit, a space, a sign
-    and a letter outside ASCII), so ".", ".*", ".+", "(?s).", "" and "^" are all catch-alls, and "\\w" or "\\S" (no
+    how it is written: it must match every text of CATCH_ALL_PROBES (a letter, a capital, a digit, a space, a sign,
+    a letter outside ASCII and one longer text of two lines), so ".", ".*", ".+", "(?s).", "" and "^" are all catch-alls, and "\\w" or "\\S" (no
     match on a space) are not. The four shipped packs that have one write it "."."""
     return frozenset(name for name, rx in pack.intents if all(rx.search(t) for t in CATCH_ALL_PROBES))
 

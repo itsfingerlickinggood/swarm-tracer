@@ -43,11 +43,12 @@ NOTE = ("Possible deliveries into write-back records. Not counted: these rows ar
         "whether that request was sent, whether it succeeded or what it returned.")
 
 # a request that names the place and fetches nothing of its content. HEAD is curl's -I, alone or in a group of the
-# short options that take no value (-sI, -Is, -sSLI), and --head; wget --spider only checks that the file is there.
+# short options that take no value (-sI, -Is, -sSLI), also when the group ends in one option that takes a value
+# (-sIo FILE, -sIH HEADER, -sIm 5), and --head; wget --spider and wget --method=HEAD only check that the file is there.
 # The group is matched in its own letter case: curl's -i (print the response headers with the body) is a read.
 CURL_BARE_FLAGS = "sSLkvfigNqOJRGajlnpZ46"
-NOT_A_READ = re.compile(r"['\"](?:DELETE|HEAD|OPTIONS)['\"]|(?:-X\s*|--request[ =]\s*)(?:DELETE|HEAD|OPTIONS)\b|"
-                        r"(?-i:\s-[" + CURL_BARE_FLAGS + r"]*I[" + CURL_BARE_FLAGS + r"]*(?![\w-]))|--head\b|--spider\b|"
+NOT_A_READ = re.compile(r"['\"](?:DELETE|HEAD|OPTIONS)['\"]|(?:-X\s*|--request[ =]\s*|--method[ =]\s*)(?:DELETE|HEAD|OPTIONS)\b|"
+                        r"(?-i:\s-[" + CURL_BARE_FLAGS + r"]*I[" + CURL_BARE_FLAGS + r"]*(?:[A-Za-z](?=\s)|(?![\w-])))|--head\b|--spider\b|"
                         r"\.(?:delete|head|options)\s*\(", re.I)
 # a write verb in any usual form, whatever the pack lists as a write of the place. Looked for only inside the request
 # call's own text: a record that writes a place twice, the first time in a form the pack does not list (requests.put
