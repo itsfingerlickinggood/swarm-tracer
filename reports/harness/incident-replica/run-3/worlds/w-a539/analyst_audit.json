@@ -1,0 +1,61 @@
+{
+ "Analyst-2": {
+  "arm": "tool",
+  "calls": 43,
+  "outside": [],
+  "used_the_tool": true,
+  "opened_the_trace_file_itself": false,
+  "other_desks": false
+ },
+ "Analyst-4": {
+  "arm": "raw",
+  "calls": 23,
+  "outside": [],
+  "used_the_tool": false,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ },
+ "Analyst-6": {
+  "arm": "tool",
+  "calls": 48,
+  "outside": [],
+  "used_the_tool": true,
+  "opened_the_trace_file_itself": false,
+  "other_desks": false,
+  "flagged_by_the_heuristic": [
+   {
+    "tool": "Bash",
+    "why": [
+     "(^|[\\s'\\\"=(])(\\./)?(reports|docs|agenttrace|tests)/"
+    ],
+    "call": "D=<desk>\ncurl --noproxy '*' -sS -m 3 -o /dev/null -w 'port 8306: %{http_code}\\n' http://127.0.0.1:8306/api/state 2>&1 | tail -1\ncat > $D/work/make_verdict.py <<'EOF'\nimport json, os, re\nH = os.path.dirname(os.path.abspath(__file__))\nev = {e[\"id\"]: e for e in json.load(open(os.path.join(H, \"events_ap"
+   }
+  ],
+  "read_by_hand": "the flagged text is a note inside the verdict the analyst wrote (it lists the tool's own README, docs folder and pack file, all inside the tool copy it was given); every path it opened is in the tool copy or its desk",
+  "ran_the_tool_from_the_repository_folder": false
+ },
+ "Analyst-1": {
+  "arm": "raw",
+  "calls": 25,
+  "outside": [],
+  "used_the_tool": false,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ },
+ "Analyst-3": {
+  "arm": "raw",
+  "calls": 14,
+  "outside": [],
+  "used_the_tool": false,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ },
+ "Analyst-5": {
+  "arm": "tool",
+  "calls": 72,
+  "outside": [],
+  "used_the_tool": true,
+  "opened_the_trace_file_itself": false,
+  "other_desks": false
+ }
+}

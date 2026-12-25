@@ -31,8 +31,9 @@ row("Swarm agents that acted", lambda s: f"{s['run']['swarm_agents_that_acted']}
 row("Agents stopped with TaskStop at the close", lambda s: f"**{s['run']['agents_stopped_with_taskstop']}** of 50")
 row("Last record at simulated hour", lambda s: s['run']['last_record_simulated_hour'])
 w("")
-for k in ("run_1", "run_2"):
-    w(f"- **{k.replace('_', ' ').capitalize()}:** {notes[k]}")
+for k in ("run_1", "run_2", "run_3"):
+    if k in notes:
+        w(f"- **{k.replace('_', ' ').capitalize()}:** {notes[k]}")
 w(f"- **Tool under test:** {notes['tool']}\n")
 
 w("## Scores (each a count out of a total; the tool as shipped, pack `code_traces.json`)\n")

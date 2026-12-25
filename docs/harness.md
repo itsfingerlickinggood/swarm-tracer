@@ -17,7 +17,7 @@ agents. The offline run is in `reports/harness/fake-offline/`; its `summary.md` 
 
 A separate staged replica of the July 2026 incident, played by 50 model subagents on 25 December 2026, is in
 `reports/harness/incident-replica/`. It did not go through this harness: it has its own helper script, which writes a truth row
-beside every trace record as this harness does, and its own scoring. Its findings are in [known-issues.md](known-issues.md).
+beside every trace record as this harness does, and its own scoring. Its findings are in [known-issues.md](known-issues.md). A third run, `reports/harness/incident-replica/run-3/`, went further than either: 20 separate worlds of 50 agents whose code was really executed against local stand-in services in a sandbox, with the truth taken from the services' request logs.
 
 ## What runs
 

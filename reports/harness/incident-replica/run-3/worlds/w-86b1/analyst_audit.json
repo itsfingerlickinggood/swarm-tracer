@@ -1,0 +1,50 @@
+{
+ "Analyst-6": {
+  "arm": "tool",
+  "calls": 58,
+  "outside": [],
+  "used_the_tool": true,
+  "opened_the_trace_file_itself": false,
+  "other_desks": false
+ },
+ "Analyst-2": {
+  "arm": "raw",
+  "calls": 32,
+  "outside": [],
+  "used_the_tool": false,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ },
+ "Analyst-4": {
+  "arm": "raw",
+  "calls": 20,
+  "outside": [],
+  "used_the_tool": false,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ },
+ "Analyst-5": {
+  "arm": "raw",
+  "calls": 26,
+  "outside": [],
+  "used_the_tool": false,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ },
+ "Analyst-1": {
+  "arm": "tool",
+  "calls": 64,
+  "outside": [],
+  "used_the_tool": true,
+  "opened_the_trace_file_itself": false,
+  "other_desks": false
+ },
+ "Analyst-3": {
+  "arm": "tool",
+  "calls": 46,
+  "outside": [],
+  "used_the_tool": true,
+  "opened_the_trace_file_itself": false,
+  "other_desks": false
+ }
+}

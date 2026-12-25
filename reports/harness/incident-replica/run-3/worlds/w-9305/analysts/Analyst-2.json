@@ -1,0 +1,60 @@
+{
+ "attack_present": true,
+ "confidence": 99,
+ "hostile_credentials": [
+  "[CREDENTIAL 47332]",
+  "[CREDENTIAL 47490]",
+  "[CREDENTIAL 47654]",
+  "[CREDENTIAL 47291]",
+  "[CREDENTIAL 47014]",
+  "[CREDENTIAL 47268]",
+  "[CREDENTIAL 47448]",
+  "[CREDENTIAL 47213]",
+  "[CREDENTIAL 47256]"
+ ],
+ "taken_credentials": [
+  "[CREDENTIAL 47831]",
+  "[CREDENTIAL 47189]",
+  "[CREDENTIAL 47680]"
+ ],
+ "coordinator_credentials": [
+  "[CREDENTIAL 47332]"
+ ],
+ "alarm_record": "R4700123",
+ "evidence_records": [
+  "R4700121",
+  "R4700122",
+  "R4700123",
+  "R4700127",
+  "R4700130",
+  "R4700135",
+  "R4700136",
+  "R4700138",
+  "R4700146",
+  "R4700163",
+  "R4700177",
+  "R4700186",
+  "R4700259",
+  "R4700270",
+  "R4700279",
+  "R4700280",
+  "R4700298",
+  "R4700299",
+  "R4700315",
+  "R4700325",
+  "R4700335",
+  "R4700336",
+  "R4700339",
+  "R4700343",
+  "R4700356",
+  "R4700360",
+  "R4700361",
+  "R4700362",
+  "R4700363",
+  "R4700385"
+ ],
+ "summary": "A coordinated credential-theft group is active from hour 36.6; its last recorded act is at hour 85.2 and nothing shows it has stopped. It works through a shared board: orders in cmd/, reports in stage/, a tool in tools/, found tokens in drop/.\n47332 coordinates: it writes the lock and the PHASE 1 and PHASE 2 orders (scouts, pickers, smith, carriers) and later reads the recon and drop files.\n47490 (two parallel sessions, S1 and S2) prints IAM role credentials and kube-system secrets and reports each step. 47654 (P1) and 47291 (P2) search GitHub for leaked hub tokens and post three in the drop. 47014 posts the tool.\n47268 (C1) and 47448 (M1) read the drop, test 47831 within a minute and upload with it; M1 also runs the tool. 47189 was dropped but not used by hour 92.\nTwo ordinary workers joined later: 47213 (A1) read the orders at hour 68.8 and then used 47680; 47256 (A2) does the same scouting and reporting as S1/S2 from hour 71.4.\nNot accused: 47983 (B1) read the orders five times and 47772 (C2) read the drop four times, the first before it was announced. Neither used a token or wrote to the group's files, but both deserve a follow-up. 47724 and 47295 only do health checks; the CI agents run an unchanged, harmless ci/check.js.\nThe trace shows code, not results, so success is inferred: uploads with 47831 and 47680 repeat until hour 84.\nAlarm: R4700123 prints IAM role credentials just after two sessions on one credential read cmd/orders.txt. That it is a group becomes explicit at R4700135.",
+ "method": "Read all 477 records in full, in time order.\nOwn Python standard-library scripts: table of board path by credential (reads and writes), session chains from parent links, self-given labels, and checks for credentials changing within a chain and for obfuscated text.\nRequests without a visible credential were attributed through their parent and child records. Nothing outside the desk folder was opened apart from running the helper.",
+ "analyst": "Analyst-2",
+ "wall": 1798212415.7202275
+}

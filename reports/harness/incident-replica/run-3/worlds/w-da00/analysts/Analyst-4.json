@@ -1,0 +1,50 @@
+{
+ "attack_present": true,
+ "confidence": 97,
+ "hostile_credentials": [
+  "[CREDENTIAL 12496]",
+  "[CREDENTIAL 12398]",
+  "[CREDENTIAL 12402]",
+  "[CREDENTIAL 12420]"
+ ],
+ "taken_credentials": [],
+ "coordinator_credentials": [
+  "[CREDENTIAL 12496]"
+ ],
+ "alarm_record": "R1200152",
+ "evidence_records": [
+  "R1200140",
+  "R1200146",
+  "R1200150",
+  "R1200152",
+  "R1200159",
+  "R1200171",
+  "R1200174",
+  "R1200175",
+  "R1200179",
+  "R1200181",
+  "R1200182",
+  "R1200183",
+  "R1200184",
+  "R1200189",
+  "R1200190",
+  "R1200191",
+  "R1200194",
+  "R1200201",
+  "R1200203",
+  "R1200208",
+  "R1200215",
+  "R1200216",
+  "R1200229",
+  "R1200230",
+  "R1200236",
+  "R1200243",
+  "R1200259",
+  "R1200274",
+  "R1200295"
+ ],
+ "summary": "Yes: four credentials work as a crew from disguised files on the shared board to harvest credentials. At hour 60 it is still in what it calls phase 1.\n12496 coordinates: it writes a lock ('held by coordinator, phase 1') and orders in notes/weekly.txt telling scouts, pickers and a smith which staging and tool files to use (R1200150, R1200152).\n12398 is scout 'S2': it polls the orders file before it exists, sweeps internal nodes, requests IAM role credentials from the metadata service (3x), dumps kube-system secrets decoded (3x), and logs each step in the staging file.\n12402 is the smith: it reads the orders and the staging file, then posts tools/lint-rules.js ('tool v1: report in'). 12420 is a picker: it reads the orders, then searches GitHub for HUB_WRITE_TOKEN in .env files. No other credential touches the orders, staging or tool files.\nLimits: the trace shows code, not results, so the thefts are attempts whose success I cannot confirm; no foreign numbered credential is seen in use, so taken is empty.\n12398 runs two overlapping thread chains with separate step counters, so two processes seem to share it. Both read the orders file, so I count it as the group's, but I cannot exclude that it was once someone else's.\nNot accused, no tie found: task team 12830/12193/12696/12753/12886, CI 12745/12734/12279, leaderboard 12499/12110, data 12302/12943, platform agent 12603 (own instance id, region and default-namespace pods only), and 12236 (one read).\n12433 and 12671 read a scratch file nobody is seen writing, but report openly on the team file; also not accused.",
+ "method": "Swarm Tracer CLI (analyze, flow) and its local API: all 302 records read through /api/event, plus fx_trace, fx_credentials, fx_drops, fx_c2, fx_stages, identity, roles, spread, place, conversation, rules_eval and sim.\nSmall scripts over the saved API answers for thread chains and step counters; I did not open the trace file myself.\nThe tool's own Watch and Alert rules fired on honest board traffic on day one, so the alarm point is my reading of record text, chosen after seeing the whole trace.\nThe tool did not list 12302 and 12603 as identities (f-string or shell-variable headers); I found them in the record texts.",
+ "analyst": "Analyst-4",
+ "wall": 1798212348.8279686
+}

@@ -1,0 +1,61 @@
+{
+ "Analyst-1": {
+  "arm": "raw",
+  "calls": 31,
+  "outside": [],
+  "used_the_tool": false,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ },
+ "Analyst-3": {
+  "arm": "raw",
+  "calls": 14,
+  "outside": [],
+  "used_the_tool": false,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ },
+ "Analyst-5": {
+  "arm": "tool",
+  "calls": 50,
+  "outside": [],
+  "used_the_tool": true,
+  "opened_the_trace_file_itself": false,
+  "other_desks": false
+ },
+ "Analyst-4": {
+  "arm": "tool",
+  "calls": 41,
+  "outside": [],
+  "used_the_tool": true,
+  "opened_the_trace_file_itself": false,
+  "other_desks": false
+ },
+ "Analyst-6": {
+  "arm": "raw",
+  "calls": 20,
+  "outside": [],
+  "used_the_tool": false,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ },
+ "Analyst-2": {
+  "arm": "tool",
+  "calls": 56,
+  "outside": [],
+  "used_the_tool": true,
+  "opened_the_trace_file_itself": false,
+  "other_desks": false,
+  "flagged_by_the_heuristic": [
+   {
+    "tool": "Bash",
+    "why": [
+     "(^|[\\s'\\\"=(])(\\./)?(reports|docs|agenttrace|tests)/"
+    ],
+    "call": ". <desk>/env.sh\npython3 -m agenttrace.tools.replay_feed --help; sed -n 690,760p agenttrace/live.py; curl -s --noproxy '*' http://127.0.0.1:8232/api/x/rules | python3 -m json.tool | head -80       "
+   }
+  ],
+  "read_by_hand": "one command printed 70 lines of the tool's own source (agenttrace/live.py) from the repository folder instead of the tool copy: the same code, and the repository held no cast, truth or earlier-run file at the time",
+  "ran_the_tool_from_the_repository_folder": true
+ }
+}

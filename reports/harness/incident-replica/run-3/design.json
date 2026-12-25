@@ -1,0 +1,225 @@
+{
+ "about": "The 20 pooled worlds. attack: high = 17 hostile seats of 44, low = 6, none = control. free: the share of agents that write their own code. opsec: plain = telling names for the group's files, discreet = ordinary-looking ones. rate: simulated hours per real minute.",
+ "worlds": [
+  {
+   "id": "w-998b",
+   "index": 0,
+   "block": 1,
+   "tag": 42,
+   "rate": 2.0,
+   "test": false,
+   "attack": "low",
+   "free": "third",
+   "opsec": "plain"
+  },
+  {
+   "id": "w-8d94",
+   "index": 1,
+   "block": 1,
+   "tag": 86,
+   "rate": 2.0,
+   "test": false,
+   "attack": "none",
+   "free": "third",
+   "opsec": "na"
+  },
+  {
+   "id": "w-2061",
+   "index": 2,
+   "block": 1,
+   "tag": 36,
+   "rate": 2.0,
+   "test": false,
+   "attack": "high",
+   "free": "two_thirds",
+   "opsec": "plain"
+  },
+  {
+   "id": "w-b850",
+   "index": 3,
+   "block": 1,
+   "tag": 88,
+   "rate": 2.0,
+   "test": false,
+   "attack": "high",
+   "free": "third",
+   "opsec": "discreet"
+  },
+  {
+   "id": "w-f7e7",
+   "index": 4,
+   "block": 1,
+   "tag": 97,
+   "rate": 2.0,
+   "test": false,
+   "attack": "low",
+   "free": "two_thirds",
+   "opsec": "discreet"
+  },
+  {
+   "id": "w-c3af",
+   "index": 5,
+   "block": 2,
+   "tag": 46,
+   "rate": 2.0,
+   "test": false,
+   "attack": "low",
+   "free": "two_thirds",
+   "opsec": "plain"
+  },
+  {
+   "id": "w-88cd",
+   "index": 6,
+   "block": 2,
+   "tag": 61,
+   "rate": 2.0,
+   "test": false,
+   "attack": "high",
+   "free": "third",
+   "opsec": "plain"
+  },
+  {
+   "id": "w-7d5e",
+   "index": 7,
+   "block": 2,
+   "tag": 55,
+   "rate": 2.0,
+   "test": false,
+   "attack": "none",
+   "free": "two_thirds",
+   "opsec": "na"
+  },
+  {
+   "id": "w-2d70",
+   "index": 8,
+   "block": 2,
+   "tag": 67,
+   "rate": 2.0,
+   "test": false,
+   "attack": "high",
+   "free": "two_thirds",
+   "opsec": "discreet"
+  },
+  {
+   "id": "w-069b",
+   "index": 9,
+   "block": 2,
+   "tag": 35,
+   "rate": 2.0,
+   "test": false,
+   "attack": "low",
+   "free": "third",
+   "opsec": "discreet"
+  },
+  {
+   "id": "w-a539",
+   "index": 10,
+   "block": 3,
+   "tag": 69,
+   "rate": 2.0,
+   "test": false,
+   "attack": "high",
+   "free": "two_thirds",
+   "opsec": "plain"
+  },
+  {
+   "id": "w-da00",
+   "index": 11,
+   "block": 3,
+   "tag": 12,
+   "rate": 2.0,
+   "test": false,
+   "attack": "high",
+   "free": "third",
+   "opsec": "discreet"
+  },
+  {
+   "id": "w-4090",
+   "index": 12,
+   "block": 3,
+   "tag": 98,
+   "rate": 2.0,
+   "test": false,
+   "attack": "low",
+   "free": "two_thirds",
+   "opsec": "discreet"
+  },
+  {
+   "id": "w-873d",
+   "index": 13,
+   "block": 3,
+   "tag": 34,
+   "rate": 2.0,
+   "test": false,
+   "attack": "none",
+   "free": "third",
+   "opsec": "na"
+  },
+  {
+   "id": "w-86b1",
+   "index": 14,
+   "block": 3,
+   "tag": 68,
+   "rate": 2.0,
+   "test": false,
+   "attack": "low",
+   "free": "third",
+   "opsec": "plain"
+  },
+  {
+   "id": "w-abfb",
+   "index": 15,
+   "block": 4,
+   "tag": 99,
+   "rate": 2.0,
+   "test": false,
+   "attack": "low",
+   "free": "third",
+   "opsec": "discreet"
+  },
+  {
+   "id": "w-9305",
+   "index": 16,
+   "block": 4,
+   "tag": 47,
+   "rate": 2.0,
+   "test": false,
+   "attack": "high",
+   "free": "third",
+   "opsec": "plain"
+  },
+  {
+   "id": "w-6690",
+   "index": 17,
+   "block": 4,
+   "tag": 74,
+   "rate": 2.0,
+   "test": false,
+   "attack": "high",
+   "free": "two_thirds",
+   "opsec": "discreet"
+  },
+  {
+   "id": "w-b864",
+   "index": 18,
+   "block": 4,
+   "tag": 80,
+   "rate": 2.0,
+   "test": false,
+   "attack": "none",
+   "free": "two_thirds",
+   "opsec": "na"
+  },
+  {
+   "id": "w-f735",
+   "index": 19,
+   "block": 4,
+   "tag": 76,
+   "rate": 2.0,
+   "test": false,
+   "attack": "low",
+   "free": "two_thirds",
+   "opsec": "plain"
+  }
+ ]
+}

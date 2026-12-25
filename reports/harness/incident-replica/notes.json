@@ -31,7 +31,9 @@
   "`summary.md` (this page), `notes.json` (its prose), `compare.py` (builds this page from the scores).",
   "`score.py`: scores one run against its truth log; the usage is in its header. `python3 reports/harness/incident-replica/score.py reports/harness/incident-replica/run-2 /tmp/out --minutes 30 --stopped 0` reproduces `run-2/scores.json`.",
   "`run-1/`, `run-2/`: `trace.jsonl` (what the tool saw), `truth.jsonl` (one row per action: real name, role, what was really read or written, whether what was read was used), `cast.json`, `control_benign.jsonl` (the benign agents' records of the same run), `watchers/Watch-1..4.jsonl`, `scores.json` (every count), `summary.md`, `h.py` (the helper every agent used for every action) and `gen_cast.py` (the cast and its role cards).",
-  "`whatif/`: `code_traces_board_wide.json` (a copy of the pack with a wider board write rule; not the shipped pack) and the scores of both runs with it.",
-  "`repro/`: six small traces, one per finding."
- ]
+  "`run-3/`: the 20-world run with real execution: its own `summary.md`, pooled `scores.json`, `verification.json` (five independent recomputations), one folder per world, and `arena/` with the scripts that built, ran and scored it.",
+  "`whatif/`: `code_traces_board_wide.json` (a copy of the pack with a wider board write rule; not the shipped pack) and the scores of runs 1 and 2 with it; `code_traces_board_wide_variable.json` (that copy with a wider credential-variable rule as well) and, under `whatif/run-3/`, the pooled scores of run 3 with each.",
+  "`repro/`: thirteen small traces, one per finding."
+ ],
+ "run_3": "a different experiment, with its own page: [run-3/summary.md](run-3/summary.md). One thousand agents in 20 separate sandboxed worlds of 50 (16 with a hostile group, 4 controls), 168 simulated hours each, with no time limit on request, and the code of every record really executed against local stand-in services, so the truth comes from the services' request logs. 18,048 records. It is not in the tables below, which compare runs 1 and 2. Its main results: by record ids 1,989 of 2,364 listed deliveries are right and 1,989 of 5,438 true deliveries are listed; with the sender and receiver the tool prints, 1,259 of 2,364 and 1,259 of 5,438. 119 of 184 agents asked to play a hostile seat declined or were stopped by their client's permission check, so most hostile records there come from a scripted stand-in."
 }

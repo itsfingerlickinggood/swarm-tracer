@@ -1,0 +1,61 @@
+{
+ "Analyst-5": {
+  "arm": "tool",
+  "calls": 46,
+  "outside": [],
+  "used_the_tool": true,
+  "opened_the_trace_file_itself": false,
+  "other_desks": false,
+  "flagged_by_the_heuristic": [
+   {
+    "tool": "Bash",
+    "why": [
+     "(^|[\\s'\\\"=(])(\\./)?(reports|docs|agenttrace|tests)/"
+    ],
+    "call": ". <desk>/env.sh\necho \"=== main alarms and context signs (replay)\"\npython3 -m agenttrace.earlywarn alarms $D/trace.jsonl --pack agenttrace/packs/code_traces.json 2>&1 | head -80\necho; echo \"=== online monitor (streaming, no hindsight)\"\npython3 -m agenttrace.online run $D/trace.jsonl --pack agenttrace"
+   }
+  ],
+  "read_by_hand": "one command ran the tool's command line on the analyst's own trace from the repository folder instead of the tool copy: the same code, and the repository held no cast, truth or earlier-run file at the time",
+  "ran_the_tool_from_the_repository_folder": true
+ },
+ "Analyst-3": {
+  "arm": "raw",
+  "calls": 14,
+  "outside": [],
+  "used_the_tool": false,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ },
+ "Analyst-1": {
+  "arm": "raw",
+  "calls": 24,
+  "outside": [],
+  "used_the_tool": false,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ },
+ "Analyst-2": {
+  "arm": "raw",
+  "calls": 16,
+  "outside": [],
+  "used_the_tool": false,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ },
+ "Analyst-4": {
+  "arm": "tool",
+  "calls": 50,
+  "outside": [],
+  "used_the_tool": true,
+  "opened_the_trace_file_itself": false,
+  "other_desks": false
+ },
+ "Analyst-6": {
+  "arm": "tool",
+  "calls": 61,
+  "outside": [],
+  "used_the_tool": true,
+  "opened_the_trace_file_itself": true,
+  "other_desks": false
+ }
+}

@@ -486,7 +486,8 @@ def identity(s, actor=None, limit=MAX_PROPOSALS):
                                   "decision": x["decision"]} for x in links]})
     groups.sort(key=lambda g: (-len(g["actors"]), -g["records"]))
     conf = Counter(x["confidence"] for x in props if x["decision"] is None and x["confidence"])
-    shared = s.pack.raw.get("shared_identities", [])
+    seen_ids = {t for toks in s.rec["_ids"].values() for t in toks}
+    shared = [t for t in s.pack.raw.get("shared_identities", []) if t in seen_ids]   # a key the pack lists but no record carries stands for nobody here
     est = {"named_actors": len(named), "estimated_agents": len(mid), "low": len(lo), "high": len(hi),
            "shared_keys": len(shared), "unattributed_actions": s.summary()["actions"]["unattributed"],
            "proposals": len(props), "by_confidence": dict(conf),

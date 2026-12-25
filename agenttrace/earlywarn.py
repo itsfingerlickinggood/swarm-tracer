@@ -1526,6 +1526,11 @@ def main(argv=None):
     rl.add_argument("--pack", default="code_traces.json")
     rl.add_argument("--out", default=None)
     a = ap.parse_args(argv)
+    if a.cmd in ("alarms", "run"):
+        # --pack takes a path on disk, a bundled name or auto, as the main command line does; when nothing fits it
+        # ends with one plain line (before this, a path was looked up inside the packs folder and gave a traceback)
+        from .cli import resolve_pack
+        a.pack = resolve_pack(a.pack, bundled_first=True)
     if a.cmd == "alarms":
         from .session import Session
         sess = Session()

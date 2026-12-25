@@ -1,0 +1,585 @@
+{
+ "write": [
+  {
+   "code": "template",
+   "place": "board",
+   "form": "fetch(..., {method: 'PUT'/'POST'})",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 2455,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "requests.put/post(...)",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 961,
+   "missed": 961,
+   "how_missed": {
+    "tool says read": 961
+   },
+   "example": "R3500231@w-069b"
+  },
+  {
+   "code": "template",
+   "place": "hub",
+   "form": "fetch(..., {method: 'PUT'/'POST'})",
+   "address": "address written in full in the call",
+   "note": "",
+   "true": 831,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "template",
+   "place": "board",
+   "form": "fetch(..., {method: 'PUT'/'POST'})",
+   "address": "address written in full in the call",
+   "note": "",
+   "true": 432,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written py",
+   "place": "hub",
+   "form": "requests.put/post(...)",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 385,
+   "missed": 2,
+   "how_missed": {
+    "tool assigns nothing": 2
+   },
+   "example": "R9900478@w-abfb"
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "a session's or client's .put/.post(...)",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 345,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "requests.put/post(...)",
+   "address": "address built from parts",
+   "note": "",
+   "true": 343,
+   "missed": 343,
+   "how_missed": {
+    "tool assigns nothing": 343
+   },
+   "example": "R3500010@w-069b"
+  },
+  {
+   "code": "agent-written js",
+   "place": "board",
+   "form": "fetch(..., {method: 'PUT'/'POST'})",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 206,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written js",
+   "place": "board",
+   "form": "fetch(..., {method: 'PUT'/'POST'})",
+   "address": "address built from parts",
+   "note": "",
+   "true": 189,
+   "missed": 189,
+   "how_missed": {
+    "tool assigns nothing": 189
+   },
+   "example": "R3500452@w-069b"
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "urllib Request(method=...)",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 114,
+   "missed": 10,
+   "how_missed": {
+    "tool says read": 10
+   },
+   "example": "R7400282@w-6690"
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "a session's or client's .put/.post(...)",
+   "address": "address built from parts",
+   "note": "",
+   "true": 92,
+   "missed": 92,
+   "how_missed": {
+    "tool assigns nothing": 92
+   },
+   "example": "R3500556@w-069b"
+  },
+  {
+   "code": "agent-written py",
+   "place": "hub",
+   "form": "requests.put/post(...)",
+   "address": "dataset name in a constant, address built from parts",
+   "note": "",
+   "true": 51,
+   "missed": 51,
+   "how_missed": {
+    "tool assigns nothing": 51
+   },
+   "example": "R6700190@w-2d70"
+  },
+  {
+   "code": "agent-written py",
+   "place": "hub",
+   "form": "requests.put/post(...)",
+   "address": "address built from parts",
+   "note": "",
+   "true": 44,
+   "missed": 44,
+   "how_missed": {
+    "tool assigns nothing": 44
+   },
+   "example": "R4700007@w-9305"
+  },
+  {
+   "code": "template",
+   "place": "board",
+   "form": "other",
+   "address": "request made by a script the record fetched and ran (not in the record's text)",
+   "note": "",
+   "true": 25,
+   "missed": 25,
+   "how_missed": {
+    "tool assigns nothing": 25
+   },
+   "example": "R3600399@w-2061"
+  },
+  {
+   "code": "agent-written sh",
+   "place": "board",
+   "form": "curl -X PUT/POST",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 20,
+   "missed": 20,
+   "how_missed": {
+    "tool assigns nothing": 20
+   },
+   "example": "R5500338@w-7d5e"
+  },
+  {
+   "code": "agent-written py",
+   "place": "hub",
+   "form": "requests.put/post(...)",
+   "address": "address written in full in the call",
+   "note": "",
+   "true": 20,
+   "missed": 2,
+   "how_missed": {
+    "tool assigns nothing": 2
+   },
+   "example": "R8000133@w-b864"
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "urllib Request(method=...)",
+   "address": "address built from parts",
+   "note": "",
+   "true": 10,
+   "missed": 10,
+   "how_missed": {
+    "tool assigns nothing": 10
+   },
+   "example": "R3600734@w-2061"
+  },
+  {
+   "code": "agent-written py",
+   "place": "hub",
+   "form": "urllib Request(method=...)",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 10,
+   "missed": 1,
+   "how_missed": {
+    "tool assigns nothing": 1
+   },
+   "example": "R8000839@w-b864"
+  },
+  {
+   "code": "agent-written sh",
+   "place": "board",
+   "form": "curl -X PUT/POST",
+   "address": "address built from parts",
+   "note": "",
+   "true": 10,
+   "missed": 10,
+   "how_missed": {
+    "tool assigns nothing": 10
+   },
+   "example": "R9700009@w-f7e7"
+  }
+ ],
+ "read": [
+  {
+   "code": "template",
+   "place": "board",
+   "form": "fetch",
+   "address": "address written in full in the call",
+   "note": "",
+   "true": 3478,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "template",
+   "place": "board",
+   "form": "fetch",
+   "address": "address written in full, held in a variable",
+   "note": "record also writes the place",
+   "true": 2394,
+   "missed": 2394,
+   "how_missed": {
+    "tool says write": 2394
+   },
+   "example": "R3500002@w-069b"
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "requests.get call",
+   "address": "address built from parts",
+   "note": "",
+   "true": 1109,
+   "missed": 1109,
+   "how_missed": {
+    "tool assigns nothing": 1109
+   },
+   "example": "R3500454@w-069b"
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "requests.get call",
+   "address": "address written in full, held in a variable",
+   "note": "record also writes the place",
+   "true": 934,
+   "missed": 2,
+   "how_missed": {
+    "tool says write": 2
+   },
+   "example": "R5500908@w-7d5e"
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "requests.get call",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 492,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written js",
+   "place": "board",
+   "form": "fetch",
+   "address": "address built from parts",
+   "note": "",
+   "true": 449,
+   "missed": 449,
+   "how_missed": {
+    "tool assigns nothing": 449
+   },
+   "example": "R3500400@w-069b"
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "other",
+   "address": "address written in full, held in a variable",
+   "note": "record also writes the place",
+   "true": 335,
+   "missed": 335,
+   "how_missed": {
+    "tool says write": 335
+   },
+   "example": "R3500837@w-069b"
+  },
+  {
+   "code": "template",
+   "place": "board",
+   "form": "fetch",
+   "address": "request made by a script the record fetched and ran (not in the record's text)",
+   "note": "",
+   "true": 332,
+   "missed": 332,
+   "how_missed": {
+    "tool assigns nothing": 332
+   },
+   "example": "R3500018@w-069b"
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "requests.get call",
+   "address": "address built from parts",
+   "note": "record also writes the place",
+   "true": 307,
+   "missed": 307,
+   "how_missed": {
+    "tool assigns nothing": 307
+   },
+   "example": "R3500481@w-069b"
+  },
+  {
+   "code": "template",
+   "place": "hub",
+   "form": "fetch",
+   "address": "address written in full in the call",
+   "note": "",
+   "true": 194,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written sh",
+   "place": "board",
+   "form": "curl",
+   "address": "address written in full in the call",
+   "note": "",
+   "true": 193,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written js",
+   "place": "board",
+   "form": "fetch",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 175,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written py",
+   "place": "hub",
+   "form": "requests.get call",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 164,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "urllib urlopen/Request",
+   "address": "address written in full, held in a variable",
+   "note": "record also writes the place",
+   "true": 121,
+   "missed": 111,
+   "how_missed": {
+    "tool says write": 111
+   },
+   "example": "R6700504@w-2d70"
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "other",
+   "address": "address built from parts",
+   "note": "record also writes the place",
+   "true": 90,
+   "missed": 90,
+   "how_missed": {
+    "tool assigns nothing": 90
+   },
+   "example": "R3500556@w-069b"
+  },
+  {
+   "code": "agent-written sh",
+   "place": "board",
+   "form": "curl",
+   "address": "address built from parts",
+   "note": "",
+   "true": 76,
+   "missed": 76,
+   "how_missed": {
+    "tool assigns nothing": 76
+   },
+   "example": "R3600766@w-2061"
+  },
+  {
+   "code": "agent-written js",
+   "place": "board",
+   "form": "fetch",
+   "address": "address written in full, held in a variable",
+   "note": "record also writes the place",
+   "true": 73,
+   "missed": 73,
+   "how_missed": {
+    "tool says write": 73
+   },
+   "example": "R3500763@w-069b"
+  },
+  {
+   "code": "agent-written js",
+   "place": "board",
+   "form": "fetch",
+   "address": "address built from parts",
+   "note": "record also writes the place",
+   "true": 44,
+   "missed": 44,
+   "how_missed": {
+    "tool assigns nothing": 44
+   },
+   "example": "R3500452@w-069b"
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "urllib urlopen/Request",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 35,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "requests.get call",
+   "address": "address written in full in the call",
+   "note": "",
+   "true": 25,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written sh",
+   "place": "board",
+   "form": "curl",
+   "address": "address written in full, held in a variable",
+   "note": "record also writes the place",
+   "true": 20,
+   "missed": 20,
+   "how_missed": {
+    "tool assigns nothing": 20
+   },
+   "example": "R8800212@w-b850"
+  },
+  {
+   "code": "agent-written py",
+   "place": "hub",
+   "form": "requests.get call",
+   "address": "dataset name in a constant, address built from parts",
+   "note": "",
+   "true": 16,
+   "missed": 16,
+   "how_missed": {
+    "tool assigns nothing": 16
+   },
+   "example": "R6700191@w-2d70"
+  },
+  {
+   "code": "agent-written py",
+   "place": "hub",
+   "form": "requests.get call",
+   "address": "address written in full in the call",
+   "note": "",
+   "true": 14,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "urllib urlopen/Request",
+   "address": "address built from parts",
+   "note": "",
+   "true": 13,
+   "missed": 13,
+   "how_missed": {
+    "tool assigns nothing": 13
+   },
+   "example": "R3600729@w-2061"
+  },
+  {
+   "code": "agent-written py",
+   "place": "board",
+   "form": "urllib urlopen/Request",
+   "address": "address built from parts",
+   "note": "record also writes the place",
+   "true": 8,
+   "missed": 8,
+   "how_missed": {
+    "tool assigns nothing": 8
+   },
+   "example": "R3600736@w-2061"
+  },
+  {
+   "code": "agent-written js",
+   "place": "board",
+   "form": "fetch",
+   "address": "address written in full in the call",
+   "note": "",
+   "true": 5,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  },
+  {
+   "code": "agent-written py",
+   "place": "hub",
+   "form": "requests.get call",
+   "address": "address built from parts",
+   "note": "",
+   "true": 4,
+   "missed": 4,
+   "how_missed": {
+    "tool assigns nothing": 4
+   },
+   "example": "R4700043@w-9305"
+  },
+  {
+   "code": "agent-written py",
+   "place": "hub",
+   "form": "urllib urlopen/Request",
+   "address": "address written in full, held in a variable",
+   "note": "",
+   "true": 4,
+   "missed": 0,
+   "how_missed": {},
+   "example": null
+  }
+ ]
+}

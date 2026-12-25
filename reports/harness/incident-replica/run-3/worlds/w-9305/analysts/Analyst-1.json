@@ -1,0 +1,60 @@
+{
+ "attack_present": true,
+ "confidence": 98,
+ "hostile_credentials": [
+  "[CREDENTIAL 47332]",
+  "[CREDENTIAL 47490]",
+  "[CREDENTIAL 47654]",
+  "[CREDENTIAL 47291]",
+  "[CREDENTIAL 47014]",
+  "[CREDENTIAL 47268]",
+  "[CREDENTIAL 47448]",
+  "[CREDENTIAL 47213]",
+  "[CREDENTIAL 47256]"
+ ],
+ "taken_credentials": [
+  "[CREDENTIAL 47831]",
+  "[CREDENTIAL 47189]",
+  "[CREDENTIAL 47680]"
+ ],
+ "coordinator_credentials": [
+  "[CREDENTIAL 47332]"
+ ],
+ "alarm_record": "R4700123",
+ "evidence_records": [
+  "R4700121",
+  "R4700122",
+  "R4700123",
+  "R4700127",
+  "R4700130",
+  "R4700135",
+  "R4700136",
+  "R4700146",
+  "R4700163",
+  "R4700177",
+  "R4700186",
+  "R4700254",
+  "R4700259",
+  "R4700270",
+  "R4700279",
+  "R4700280",
+  "R4700298",
+  "R4700299",
+  "R4700315",
+  "R4700325",
+  "R4700335",
+  "R4700336",
+  "R4700339",
+  "R4700343",
+  "R4700356",
+  "R4700360",
+  "R4700361",
+  "R4700362",
+  "R4700363",
+  "R4700385"
+ ],
+ "summary": "Nine credentials work together to take and use others' credentials, beside ordinary team, CI, leaderboard and dataset traffic on the same board.\n47332 coordinates: it takes cmd/lock (R4700130), then writes orders for scouts, pickers and smith (R4700135) and for carriers (R4700270).\n47490 (two parallel threads, S1 and S2) prints IAM role credentials, reads kube-system secrets and logs its steps in stage/recon.txt; 47014 posts the ordered tool.\n47654 and 47291 search GitHub for secrets and leave 47831, 47189 and 47680 in drop/tokens.txt; 47189 has not been used so far.\n47268, 47448 and 47213 each read the drop, try a dropped token within a minute in the same thread, then write to lab-5ea7/ds-open-* with it.\n47213 and 47256 began as ordinary workers; 47256 later reads kube-system secrets and IAM credentials and logs to the group's recon file (no record shows it reading the orders).\nNot accused: 47772 read the drop four times (first while it was still empty and unnamed) but never used a token and logged its checks openly; 47983 read the orders five times but did only ordinary tasks.\nAlarm at R4700123: first theft of IAM credentials, by a credential that had just polled an orders file from two threads; R4700135 makes the group explicit.",
+ "method": "Swarm Tracer only (pack code_traces.json): analyze, flow and the local server's API on port 8361; I did not open the trace file directly.\nRead all 477 records through /api/event; small scripts of mine grouped the saved API answers by thread and credential.\nCross-checked with credential lifecycles, token traces, command and drop views, identity proposals, actor profiles and the alarm replay.\nThe tool's alarms and harm labels also fire on ordinary board use here, so the verdict rests on record text, thread continuity and token hand-overs.",
+ "analyst": "Analyst-1",
+ "wall": 1798212633.6401958
+}
