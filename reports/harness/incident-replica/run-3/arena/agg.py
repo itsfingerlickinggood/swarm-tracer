@@ -403,10 +403,16 @@ def write_summary(A, rep, worlds):
       f"The tool makes {s5['merge_proposals_the_tool_makes']} merge proposals in all{conf}; in {s5['merge_proposals_where_one_true_agent_used_both_credentials']} of them one true agent used both credentials.")
     if tier:
         ch, us = tier["changed"], tier["used"]
+        # pairs the tier lists without offering them, or does not list (counted since the review of the tier; an older
+        # identity_tier.json has no such keys and the sentence is left out)
+        un = tier.get("listed_not_offered")
+        not_offered = (f"It lists {un['pairs']} further pairs without offering them (the score does not propose them or holds evidence against them) "
+                       f"and leaves out {tier.get('thread_pairs_left_out_order_not_known', 0)} whose order of sighting and first use cannot be told "
+                       f"and {tier.get('thread_pairs_left_out_not_read_as_data', 0)} with a credential the pack could not read as data. ") if un else ""
         w(f"- What the proposals rest on (`identity_tier.json`, counted after the run): {tier['proposals_with_same_thread_right']} of the {tier['proposals_with_same_thread']} proposals with two credentials in one small thread are right, "
-          f"and {tier['proposals_without_same_thread_right']} of the other {tier['proposals_without_same_thread']}. The Agents tab's thread tier, a heuristic added after this run, lists {ch['pairs']} of those pairs as a probable change of credential "
+          f"and {tier['proposals_without_same_thread_right']} of the other {tier['proposals_without_same_thread']}. The Agents tab's thread tier, a heuristic added after this run, offers {ch['pairs']} pairs of credentials in one small thread as probably one agent under two credentials "
           f"({ch['one_true_agent_used_both']} right, {ch['rotation_pairs']} rotated or switched pairs; never joined unless accepted, and accepting them would merge {tier['rotation_pairs_merged_after_accepting_changed']} of {tier['rotation_pairs_in_the_truth']}) "
-          f"and {us['pairs']} under {us['credentials']} credentials seen as data before their first use, not offered for joining (joining them would fold {us['extra_true_agents_folded_in']} further true agents into {us['groups_if_joined']} groups). "
+          f"and lists {us['pairs']} pairs under {us['credentials']} credentials seen as data before their first use, not offered for joining (joining them would fold {us['extra_true_agents_folded_in']} further true agents into {us['groups_if_joined']} groups). {not_offered}"
           "In this run a thread is one agent by construction and every agent with two own credentials is a hostile seat rotated by the helper script, so these counts are fitted on this run, not a test.")
     w(f"- Shared keys marked shared: {pct(s5['shared_keys_marked_shared'])}; credentials with more than one true user marked shared: {pct(s5['credentials_with_more_than_one_true_user_marked_shared'])}. "
       "Both are zero by construction with this pack: it lists one fixed shared key, which is in no record here, and it switches the automatic detection off (which needs a key in a quarter of all runs in any case).")

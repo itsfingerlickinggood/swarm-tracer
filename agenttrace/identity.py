@@ -39,7 +39,10 @@ range: low end also joins medium pairs; high end joins only accepted pairs.
 The thread tier (thread_tier; new keys only, see THREAD_TIER) lists the pairs of credentials that share
 a small thread apart from the other proposals, split by whether one of the two was seen as data before
 its first use. It is a heuristic label for the investigator: it changes no score, no confidence and
-not the estimate, and it joins nothing unless a pair is accepted.
+not the estimate, and it joins nothing unless a pair is accepted. It offers a pair for joining only
+where the tool has something for it: a pair whose order of sighting and first use cannot be told, or
+with a credential the pack could not read as data, is not listed; a pair the score does not propose
+or holds evidence against is listed and not offered.
 """
 import json
 import os
@@ -84,7 +87,7 @@ RULES = [
 # in a record before its first use as an identity (reconstruct's seen_then_used), other than in what the
 # credential view reads as the credential's own code (fx_lineage's own_code_before_use, a heuristic)?
 # The wording a user reads is here; the measured counts are in docs/known-issues.md, not in code.
-CHANGED, USED = "changed_credential", "credential_used_in_thread"
+CHANGED, USED, UNSURE = "changed_credential", "credential_used_in_thread", "two_credentials_not_offered"
 THREAD_TIER_MAX = 200
 TOKEN_KINDS = frozenset({"token", "token_via_thread"})     # how messages.actor_of names an actor read from an identity pattern
 THREAD_TIER = {
@@ -94,16 +97,25 @@ THREAD_TIER = {
             "cannot check that. A heuristic, checked only on staged and simulated traces, where a thread is one agent by "
             "construction: nothing here is joined into the estimate unless you accept it.",
     CHANGED: "Neither credential was seen as data in a record before its first use, apart from sightings the credential view "
-             "reads as the credential's own code (itself a heuristic on the record's text): probably one agent that changed "
-             "its credential.",
+             "reads as the credential's own code (itself a heuristic on the record's text), and the score below proposes "
+             "the pair with nothing against it: probably one agent under two credentials (it changed its credential, or "
+             "holds both).",
+    UNSURE: "As above, but the score below does not propose the pair or holds evidence against it. A pair marked "
+            "'against: parallel' was active under both credentials at the same time: one agent that holds both shows "
+            "that, and so do two agents taking turns in one thread. The tool cannot tell which, so these pairs are listed "
+            "and not offered for joining here.",
     USED: "One credential was seen as data in a record before its first use, and not only in what reads as its own code; it "
-          "was then used inside this actor's thread. Within the thread one agent acted under both, but others may hold "
-          "that credential too, so it is not offered for joining.",
+          "was then used inside this actor's thread. If the thread is one agent, that agent acted under both; others may "
+          "hold that credential too, so it is not offered for joining.",
     "count": "The counts before and after accepting use the joins of the Count-by switch: high-confidence and accepted "
              "pairs, and the key-sweep rule.",
-    "caveat": "Real threads can mix agents. A credential that reached the agent outside the trace, or in a form the pack "
-              "does not read as data, looks like a change of credential here. Which sightings count as a credential's own "
-              "code is a rule written after the staged run 3 while looking at it: a fit to one staged run, not a test. "
+    "caveat": "Real threads can mix agents. A credential that reached the agent outside the trace, or was passed in a "
+              "way the pack does not read as data (split or encoded, say), is listed as one agent under two credentials "
+              "here when nothing else in the trace speaks against the pair. A pair is listed nowhere when the order of "
+              "a sighting and the first use cannot be told (the trace has no times, or both carry the same time), or when "
+              "one of the two credentials has a form the pack could not read as data at all. Which sightings count as a "
+              "credential's own code is a rule written after the staged run 3 while looking at it: a fit to one staged "
+              "run, not a test. "
               "The counts are in docs/known-issues.md.",
 }
 
@@ -430,8 +442,8 @@ def sweep_self_pairs(base):
 
 
 def thread_tier(s):
-    """The thread tier (cached per session): {"pairs": {(a, b): tier}, "changed": [rows], "used": [rows],
-    "left_out": {...}}.
+    """The thread tier (cached per session): {"pairs": {(a, b): tier}, "changed": [rows], "unsure": [rows],
+    "used": [rows], "left_out": {...}, "not_offered": [(a, b, reason)]}.
 
     A pair is in the tier when the same_thread rule fires on it (both in a thread with at most SMALL_THREAD named
     actors, no record uses both), no key-sweep record names both, and both actors are credentials: every record of
@@ -440,10 +452,19 @@ def thread_tier(s):
     that reads no token as data (no info_patterns) the split below cannot be made and the tier is empty.
 
     "Seen first": the token is in s.rec["seen_then_used"] (seen as data in a dated record before its first dated use)
-    and the credential view does not read every such sighting as the token's own code (own_code_before_use of
-    fx_lineage.credentials, a heuristic on the record's text). A pair is "used" when either token was seen first,
-    else "changed". Rows are sorted, so the output does not depend on the hash seed. Scores and confidence labels
-    are read, never changed."""
+    and not every such sighting reads as the token's own code (sightings.row_group over fx_lineage.before_use, the
+    own_code_before_use of the credential view; a heuristic on the record's text). A pair is "used" when either token
+    was seen first. Otherwise the tool offers less rather than more:
+      - listed nowhere, counted in left_out["order_not_known"]: one of the two is seen as data, outside what reads as
+        its own code, in a record whose order against the token's first use cannot be told (the record or every use
+        has no time, or both carry the same time), so "not seen before its first use" is not known;
+      - listed nowhere, counted in left_out["not_read_as_data"]: one of the two does not fully match any info pattern
+        of the pack, so the pack could not have seen it as data wherever it was written;
+      - "unsure" (listed, not offered): the pair's own score does not propose it (under 2 points) or holds evidence
+        against it, for example both credentials active at the same time;
+      - "changed" (offered, accept or reject per pair): every other pair.
+    Rows are sorted, so the output does not depend on the hash seed. Scores and confidence labels are read, never
+    changed."""
     cached = getattr(s, "_identity_tier", None)
     if cached is not None:
         return cached
@@ -451,7 +472,8 @@ def thread_tier(s):
     cands = [(k, p) for k, p in sorted(base["pairs"].items()) if p.threads and not p.same_record and not p.sweep_records]
     # why the lists can be empty: the pack reads no token as data (then nothing is listed and the second count stays 0),
     # and how many thread pairs were left out because one of the two is not a credential
-    left_out = {"no_info_patterns": not s.pack.info_patterns, "not_both_credentials": 0}
+    left_out = {"no_info_patterns": not s.pack.info_patterns, "not_both_credentials": 0,
+                "order_not_known": 0, "not_read_as_data": 0}
     if left_out["no_info_patterns"]:
         cands = []
     if cands:
@@ -466,34 +488,55 @@ def thread_tier(s):
         cands = both
     stu = {x["item"]: x for x in s.rec.get("seen_then_used", [])}
     in_pairs = {t for k, _ in cands for t in k}
-    own_code, how, exposed = set(), {}, {}
-    if any(t in stu for t in in_pairs):
-        # the credential view's classes (sightings.py); imported only when a listed credential was seen as data, so
-        # that a trace without one never builds that view's index
+    own_code, how, exposed, unordered = set(), {}, {}, set()
+    if cands:
+        # how each listed credential is held where it is seen as data (sightings.py, a heuristic), read without
+        # building the credential view's index
         from . import fx_lineage, sightings
-        rows = {r["token"]: r for r in fx_lineage.credentials(s)["tokens"]}
-        fx_lineage.prime_own_ids(s, [t for t in in_pairs if t in stu])
+        fx_lineage.prime_own_ids(s, in_pairs)
+        before = fx_lineage.before_use(s, in_pairs)
         for t in in_pairs:
+            b = before[t]
             if t in stu:
-                if rows.get(t, {}).get("own_code_before_use"):
+                if sightings.row_group(b["classes"], b["exposed"]) == "own":       # own_code_before_use of the credential view
                     own_code.add(t)
                 h = fx_lineage.sighting_of(s, stu[t]["first_seen_id"], t)
                 how[t] = (h, sightings.LABEL.get(h))
-                exposed[t] = bool(rows.get(t, {}).get("exposed_before_use"))
+                exposed[t] = bool(b["exposed"])
+            # seen as data, outside what reads as its own code, in a record whose order against the first use
+            # cannot be told (no time on one side, or the same time): "not seen before its first use" is not known
+            if any(c not in sightings.OWN for c in b["unordered"]):
+                unordered.add(t)
     seen = {t: x for t, x in stu.items() if t not in own_code}
+    readable = {t: any(rx.fullmatch(t) for _f, rx in s.pack.info_patterns) for t in in_pairs}   # could the pack see it as data at all
     scored = {(x["a"], x["b"]): x for x in base["scored"]}
     root = s.res["_root"]
     roots_of = {t: Counter(root[r] for r in s.by_actor.get(t, [])) for t in in_pairs if t in seen}   # thread -> its records under t
-    pairs, changed, users, used_roots = {}, [], defaultdict(list), defaultdict(set)
+    pairs, changed, unsure, users, used_roots, not_offered = {}, [], [], defaultdict(list), defaultdict(set), []
     for (a, b), p in cands:
-        x = scored.get((a, b)) or _score(s, base, a, b, p)      # under 2 points (evidence against): not proposed, still listed
+        x = scored.get((a, b)) or _score(s, base, a, b, p)      # under 2 points (evidence against): not proposed
         roots = sorted(p.threads, key=lambda r: (s.order.get(r, 0), r))
         first_seen = [t for t in (a, b) if t in seen]
-        pairs[(a, b)] = USED if first_seen else CHANGED
         if not first_seen:
-            changed.append({"a": a, "b": b, "score": x["score"], "confidence": x["confidence"], "threads": len(roots),
-                            "thread_records": roots[:6], "against": [e["key"] for e in x["against"]],
-                            "seen_in_own_code": [t for t in (a, b) if t in own_code]})
+            # offered only where the tool has something for it; a pair that fails one of these is listed nowhere
+            why = ("order_not_known" if a in unordered or b in unordered else
+                   "not_read_as_data" if not (readable[a] and readable[b]) else None)
+            if why:
+                left_out[why] += 1
+                not_offered.append((a, b, why))
+                continue
+            row = {"a": a, "b": b, "score": x["score"], "confidence": x["confidence"], "threads": len(roots),
+                   "thread_records": roots[:6], "against": [e["key"] for e in x["against"]],
+                   "seen_in_own_code": [t for t in (a, b) if t in own_code]}
+            # offered as probably one agent only when the tool's own score proposes the pair and holds nothing against it
+            if x["confidence"] is None or x["against"]:
+                pairs[(a, b)] = UNSURE
+                unsure.append(row)
+            else:
+                pairs[(a, b)] = CHANGED
+                changed.append(row)
+            continue
+        pairs[(a, b)] = USED
         for t in first_seen:
             used_roots[t].update(roots)
             users[t].append({"actor": b if t == a else a, "threads": len(roots), "records": sum(roots_of[t][r] for r in roots),
@@ -509,7 +552,8 @@ def thread_tier(s):
                      "records_in_no_other_actors_thread": sum(n for r, n in roots_of[t].items() if r not in used_roots[t]),
                      "users": us, "users_total": len(us)})      # identity() shows the first 12 users
     used.sort(key=lambda r: (-r["users_total"], -r["records"], r["credential"]))
-    out = {"pairs": pairs, "changed": changed, "used": used, "left_out": left_out}
+    out = {"pairs": pairs, "changed": changed, "unsure": unsure, "used": used, "left_out": left_out,
+           "not_offered": not_offered}
     s._identity_tier = out
     return out
 
@@ -634,9 +678,11 @@ def identity(s, actor=None, limit=MAX_PROPOSALS):
                            key=lambda r: -r["names"])[:30]
     # the thread tier: new keys only; nothing above reads it
     changed = [{**r, "decision": dec.get((r["a"], r["b"]))} for r in tt["changed"]]
+    unsure = [{**r, "decision": dec.get((r["a"], r["b"]))} for r in tt["unsure"]]
     used = [{**r, "users": r["users"][:12]} for r in tt["used"]]
     if actor:
         tier = {"changed": [r for r in changed if actor in (r["a"], r["b"])][:20],
+                "unsure": [r for r in unsure if actor in (r["a"], r["b"])][:20],
                 "used_as": next((r for r in used if r["credential"] == actor), None),
                 "uses": [{"credential": r["credential"], **u} for r in tt["used"] for u in r["users"] if u["actor"] == actor][:20]}
         mine = [x for x in props if actor in (x["a"], x["b"])]
@@ -649,6 +695,7 @@ def identity(s, actor=None, limit=MAX_PROPOSALS):
     if_accepted = len(_components(named, edges + [(r["a"], r["b"]) for r in changed if r["decision"] != "reject"]))
     tier = {"changed": changed[:THREAD_TIER_MAX], "changed_total": len(changed),
             "changed_undecided": sum(1 for r in changed if r["decision"] is None),
+            "unsure": unsure[:THREAD_TIER_MAX], "unsure_total": len(unsure),
             "used": used[:THREAD_TIER_MAX], "used_total": len(used),
             "estimated_agents_now": now, "estimated_agents_if_changed_accepted": if_accepted,
             "fewer_if_changed_accepted": now - if_accepted, "left_out": tt["left_out"], "rule": THREAD_TIER}

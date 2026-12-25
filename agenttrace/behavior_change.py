@@ -2,7 +2,8 @@
 
     GET /api/x/fx_changes[?min_records=3&min_hours=6&top=500]
 
-An entry is the first dated action whose intent label (the pack's; never "other") is new for its history, where
+An entry is the first dated action whose intent label (the pack's; never "other" and never a pack's catch-all
+label, see catch_all_labels) is new for its history, where
 the history already holds at least MIN_RECORDS earlier dated actions over at least MIN_HOURS hours. The history
 is the record's named actor (a credential or a name) or, when that one does not meet the floor, its thread. A run
 label ("run:<thread>") is not an identity, so such a record has only its thread.
@@ -41,15 +42,27 @@ NOTE_ORDER = ("A heuristic, not an alarm. It lists the first action with an inte
               "order (this dataset has no times). That is new for that history; it is not shown to be hostile, and an "
               "honest agent that starts a new task is listed the same way.")
 NOTE_UNDATED = "No action in this dataset has a time, so no history can be measured."
+NOTE_NO_ACTIONS = "This pack reads no record of this dataset as an action, so there is nothing to compare."
 NOTE_NO_LABELS = "This pack gives no intent labels, so there is nothing to compare."
 LIMITS = ["The history is a credential (or name) or a thread, not an agent: an actor that changes credential and starts "
           "a new thread has no history here.",
-          "Only dated actions with an intent label other than \"other\" are compared; the labels are pattern matches of the pack.",
+          "Only dated actions with an intent label other than \"other\" are compared; the labels are pattern matches of the pack. "
+          "A pack's catch-all label (a pattern that matches any text, such as \"message\" in generic.json) means \"none of "
+          "the other labels\" and is treated like \"other\": it counts in a history and is never listed as new.",
           "The thresholds were chosen on one staged run (20 worlds of one story) and are not validated on other data."]
 LIMIT_ORDER = "Times in this dataset are positions in the file, so the hours are not real hours."
 FEED_WHY = "New for this history; not shown to be hostile."
 ONLINE_APPROXIMATION = ("Actor: the token of the record, else the thread's most used token so far; records come in file order, "
                         "so a record that is earlier than its history's first gives no entry.")
+
+
+FLOORS = (12.0, 24.0, 48.0)     # the higher floors (hours) the app offers beside the one asked for
+
+
+def catch_all_labels(pack):
+    """Intent labels of a pack whose pattern is exactly "." (it matches any text): the pack's own word for "none of
+    the other labels". They count in a history and are never listed as new, like "other"."""
+    return frozenset(name for name, rx in pack.intents if rx.pattern == ".")
 
 
 class _Hist:
@@ -69,8 +82,9 @@ def meets(facts, min_records, min_hours):
 class Watch:
     """Streaming: add() each dated action in time order; it returns an entry or None."""
 
-    def __init__(self, min_records=MIN_RECORDS, min_hours=MIN_HOURS, cap=CAP):
+    def __init__(self, min_records=MIN_RECORDS, min_hours=MIN_HOURS, cap=CAP, catch_all=()):
         self.min_records, self.min_hours, self.cap = int(min_records), float(min_hours), int(cap)
+        self.catch_all = frozenset(catch_all)      # labels treated like "other" (catch_all_labels of the pack)
         self.by_actor, self.by_thread = OrderedDict(), OrderedDict()
         self.evicted = 0
 
@@ -92,10 +106,13 @@ class Watch:
         return {"records_before": h.n, "hours_before": round((t - h.first_t) / HOUR, 3),
                 "intents_before": sorted(h.labels, key=lambda k: (-h.labels[k], k))}
 
-    def add(self, rid, t, actor, thread, intent):
+    def add(self, rid, t, actor, thread, intent, shown=True):
         """One dated action. actor: the record's named actor, or None (a run label is not an identity);
-        thread: its thread root; intent: its intent label. Returns the entry, or None."""
-        label = intent if intent and intent != "other" else None
+        thread: its thread root; intent: its intent label. shown: the record itself shows that actor (a credential
+        or a name in it); False when the actor is only the thread's most used token, which the record does not
+        carry. Such a record is no evidence of which credentials the thread has had: it does not go into the
+        thread's list of actors and is never "an actor this thread had not had". Returns the entry, or None."""
+        label = intent if intent and intent != "other" and intent not in self.catch_all else None
         ha = self._get(self.by_actor, actor) if actor is not None else None
         ht = self._get(self.by_thread, thread) if thread is not None else None
         item = None
@@ -107,7 +124,7 @@ class Watch:
                 f = fa if basis == "actor" else ft
                 before = sorted(ht.actors) if ht is not None else []
                 capped = bool(ht is not None and ht.actors_full)
-                if actor is None or not before or actor in before:
+                if actor is None or not shown or not before or actor in before:
                     changed = False
                 else:
                     # an actor the thread's list does not hold: new to the thread, unless the list is full and
@@ -125,7 +142,7 @@ class Watch:
                 h.first_t = t
             if label is not None and (label in h.labels or len(h.labels) < LABELS_CAP):
                 h.labels[label] = h.labels.get(label, 0) + 1
-        if ht is not None and actor is not None and actor not in ht.actors:
+        if ht is not None and actor is not None and shown and actor not in ht.actors:
             if len(ht.actors) < THREAD_ACTORS_CAP:
                 ht.actors.add(actor)
             else:
@@ -210,14 +227,17 @@ def changes(s, min_records=MIN_RECORDS, min_hours=MIN_HOURS):
     order_clock = bool(getattr(s, "order_clock", False))
     all_actions = [e.id for e in s.events if reconstruct.is_action(e, s.pack)]
     acts = sorted((r for r in all_actions if times.get(r) is not None), key=lambda r: (times[r], s.order[r]))
-    w = Watch(key[0], key[1])
+    catch_all = catch_all_labels(s.pack)
+    w = Watch(key[0], key[1], catch_all=catch_all)
     items, labelled = [], 0
     for rid in acts:
         a, ak = s.actor[rid]
         intent = intents.get(rid)
-        if intent and intent != "other":
+        if intent and intent != "other" and intent not in catch_all:
             labelled += 1
-        it = w.add(rid, times[rid], a if ak != "run" else None, root[rid], intent)
+        # a record named only by its thread's most used token (counted over the WHOLE thread, later records
+        # included) does not show that credential itself
+        it = w.add(rid, times[rid], a if ak != "run" else None, root[rid], intent, shown=ak != "token_via_thread")
         if it:
             it["time"] = reconstruct.iso(it.pop("t"))
             it["actor_shown"] = a
@@ -226,20 +246,23 @@ def changes(s, min_records=MIN_RECORDS, min_hours=MIN_HOURS):
             it["why"] = why(it, order_clock)
             items.append(it)
     rank(items)
-    if not acts:
-        note = NOTE_UNDATED
-    elif not s.pack.intents:
-        note = NOTE_NO_LABELS
-    elif order_clock:
-        note = NOTE_ORDER.format(n=key[0], m=file_records(key[1]))
-    else:
-        note = NOTE.format(n=key[0], h=key[1])
+    # why the list is empty by construction: "no_actions" (the pack reads no record as an action), "undated" (there
+    # are actions and none has a time) or "no_labels" (the pack gives no intent labels); None otherwise
+    empty_reason = "no_actions" if not all_actions else "undated" if not acts else "no_labels" if not s.pack.intents else None
+
+    def note_for(hours):
+        if empty_reason:
+            return {"no_actions": NOTE_NO_ACTIONS, "undated": NOTE_UNDATED, "no_labels": NOTE_NO_LABELS}[empty_reason]
+        if order_clock:
+            return NOTE_ORDER.format(n=key[0], m=file_records(hours))
+        return NOTE.format(n=key[0], h=hours)
     out = {"dataset": s.name, "pack": s.pack.name, "heuristic": True,
            "rule": {"label": "intent", "histories": ["actor", "thread"], "min_records": key[0], "min_hours": key[1]},
-           "note": note, "limits": ([LIMIT_ORDER] if order_clock else []) + LIMITS,
-           # why the list is empty by construction: "undated" (no action has a time) or "no_labels" (the pack
-           # gives no intent labels); None otherwise
-           "empty_reason": "undated" if not acts else "no_labels" if not s.pack.intents else None,
+           "note": note_for(key[1]), "limits": ([LIMIT_ORDER] if order_clock else []) + LIMITS,
+           "empty_reason": empty_reason,
+           # the floor asked for and the higher ones the app offers, each with the note the route gives for it
+           "floors": [{"min_hours": h, "note": note_for(h)} for h in [key[1]] + [f for f in FLOORS if f > key[1]]],
+           "catch_all_labels": sorted(catch_all),
            "dated": bool(acts), "order_clock": order_clock, "dated_actions": len(acts),
            "undated_actions": len(all_actions) - len(acts), "labelled_actions": labelled,
            "total": len(items), "counts": _counts(items), "items": items}

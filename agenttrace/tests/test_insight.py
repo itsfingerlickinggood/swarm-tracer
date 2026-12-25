@@ -150,8 +150,59 @@ class TokenSignTests(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         s = Session()
         s.load(os.path.join(root, "reports", "harness", "incident-replica", "repro", name), "code_traces.json")
-        sigs = insight.simulate(s)["signals"]
+        from agenttrace import fx_lineage
+        plain = insight.simulate(s)["signals"]
+        sigs = fx_lineage.with_sightings(s, plain)           # what GET /api/sim and the live feed carry
+        self.assertEqual(len(sigs), len(plain))
+        for a, b in zip(plain, sigs):                        # simulate's own signs are not touched, and only one gains keys
+            self.assertNotIn("seen_how", a)
+            self.assertNotIn("note", a)
+            self.assertEqual({k: b[k] for k in a}, a)
+        self.assertIs(insight.simulate(s)["signals"], plain)
         return next(g for g in sigs if g["key"] == self.KEY), sigs, sightings
+
+    def test_insight_py_is_the_frozen_file(self):
+        # review finding reg-1: agenttrace/insight.py is hashed by the sign freeze and by the v2.3 pre-registration.
+        # The credential view's keys are added outside it (fx_lineage.with_sightings), so the file stays the recorded one.
+        import hashlib
+        import json
+        import os
+        pkg = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(pkg, "insight.py"), "rb") as f:
+            sha = hashlib.sha256(f.read()).hexdigest()
+        with open(os.path.join(pkg, "claims", "frozen_signs.json"), encoding="utf-8") as f:
+            self.assertEqual(sha, json.load(f)["code"]["sha256"]["agenttrace/insight.py"])
+        from agenttrace import earlywarn
+        self.assertNotIn("agenttrace/insight.py", earlywarn.frozen_status()["drift"])
+        self.assertNotIn("agenttrace/insight.py", earlywarn.prereg_status()["code_changed"])
+
+    def test_no_other_recorded_file_drifted_in_this_round(self):
+        # the files the two records hash that were still the recorded ones before the credential view was built
+        # (the other six, and model.py and session.py for the pre-registration, had changed in earlier releases)
+        from agenttrace import earlywarn
+        drift = set(earlywarn.frozen_status()["drift"])
+        for f in ("agenttrace/insight.py", "agenttrace/groundtruth.py", "agenttrace/indepgen.py",
+                  "agenttrace/packs/code_traces.json", "agenttrace/packs/wiki_swarm.json"):
+            self.assertNotIn(f, drift)
+        changed = set(earlywarn.prereg_status()["code_changed"])
+        self.assertEqual(changed & (set(earlywarn.V23_CODE_FILES) - {
+            "agenttrace/baselines.py", "agenttrace/earlywarn.py", "agenttrace/evaluate.py", "agenttrace/live.py",
+            "agenttrace/messages.py", "agenttrace/model.py", "agenttrace/reconstruct.py", "agenttrace/session.py"}), set())
+
+    def test_the_sim_view_adds_the_keys_without_changing_the_cached_result(self):
+        import os
+        from agenttrace import server, sightings
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        s = Session()
+        s.load(os.path.join(root, "reports", "harness", "incident-replica", "repro", "own_credential_in_a_variable_seen_then_used.jsonl"),
+               "code_traces.json")
+        out = server.VIEWS["sim"](s, {})
+        g = next(x for x in out["signals"] if x["key"] == self.KEY)
+        self.assertEqual((g["seen_how"], g["before_use_group"], g["note"]), ("own_variable", "own", sightings.SIGN_NOTE["own"]))
+        self.assertNotIn("exposed_record", g)
+        cached = insight.simulate(s)
+        self.assertEqual(set(out), set(cached))
+        self.assertTrue(all("seen_how" not in x for x in cached["signals"]))
 
     def test_token_sign_says_how_it_was_seen(self):
         g, sigs, sightings = self._sign("own_credential_in_a_variable_seen_then_used.jsonl")
@@ -171,6 +222,7 @@ class TokenSignTests(unittest.TestCase):
         g, _, sightings = self._sign("token_handover_graded_unclear.jsonl")
         self.assertEqual((g["seen_how"], g["record"]), ("left_in_write", "w1"))
         self.assertEqual(g["note"], sightings.SIGN_NOTE["exposed"])
+        self.assertEqual((g["before_use_group"], g["exposed_record"]), ("exposed", "w1"))
 
 
 if __name__ == "__main__":

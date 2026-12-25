@@ -390,6 +390,9 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
 
   // ================================================================== 6. behaviour changes (a heuristic, not a sign)
   const CH = { hours: null };
+  document.addEventListener("datasetchange", () => { CH.hours = null; });   // another trace: its own default floor, not the one picked before
+  // a text cell that must not be crushed to one character per line in a narrow window: the table scrolls sideways instead
+  const chWide = (html) => (html ? `<div class="chwide" style="min-width:150px">${html}</div>` : "");
   const chMeets = (f, n, h) => !!f && f.records_before >= n && f.hours_before >= h;
   const chCmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   // The entries of the route's floor read at a higher one: keep an entry when one of its two histories meets the
@@ -428,10 +431,12 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
     const draw = async () => {
       const h = CH.hours;
       let items = base.items, total = base.total, counts = base.counts, partial = "";
+      // the rule in words for the floor that is selected (the route sends one note per offered floor)
+      let note = ((base.floors || []).find((f) => f.min_hours === h) || {}).note || (h === h0 ? base.note : "");
       if (h !== h0 && cut && !isStatic) {
         const r2 = await get(`/api/x/fx_changes?min_hours=${encodeURIComponent(h)}`, null);
         if (!host.isConnected) return;
-        items = r2.items; total = r2.total; counts = r2.counts;
+        items = r2.items; total = r2.total; counts = r2.counts; note = r2.note || note;
         if (r2.total > r2.returned) partial = ` Showing the first ${fmt(r2.returned)} of ${fmt(r2.total)}.`;
       } else if (h !== h0) {
         items = chRefloor(base.items, n0, h); total = items.length; counts = chCounts(items);
@@ -441,13 +446,13 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
       const noteOf = (x) => [x.credential_changed === true ? (x.actor_kind === "token" ? "also a credential this thread had not used" : "also an actor this thread had not had") : "",
         x.harmful_by_pack ? "harmful by the pack's list" : ""].filter(Boolean).join("; ");
       host.innerHTML = `
-        <p class="lead">${plural(total, "action is", "actions are")} the first of ${total === 1 ? "its" : "their"} kind for a named actor or a thread that already had a history. ${esc(base.note)}</p>
+        <p class="lead">${total ? `${plural(total, "action is", "actions are")} the first of ${total === 1 ? "its" : "their"} kind for a named actor or a thread that already had a history. ` : ""}${esc(note)}</p>
         <ul class="small muted">${(base.limits || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
         <div class="kpis">${kpi(term("change", "entries"), fmt(total), "a heuristic list, not signs")}${kpi("by actor", fmt(counts.by_actor), "a credential or a name with a history")}${kpi("by thread", fmt(counts.by_thread), "the actor had no history that long")}${kpi("thread also got a new actor", fmt(counts.credential_changed), "an actor the thread had not had before")}</div>
         ${card("Behaviour changes (a heuristic)", `<div class="fxbfilter small"><span class="muted">history of at least</span> ${floors.map((f) => `<button type="button" data-h="${f}" class="${f === h ? "on" : ""}">${esc(floorWord(f))}</button>`).join(" ")}</div>
           ${items.length ? table(["#", "time", "record", "actor", "new intent", "history", "until then", "note"], items.map((x) => [
-            x.rank, oc || !x.time ? "–" : `<span style="white-space:nowrap">${esc(when(tOf(x.time)))}</span>`, ent.rec(x.record), ent.actor(x.actor_shown), ent.intent(x.intent), esc(histOf(x)),
-            x.intents_before.length ? x.intents_before.map((k) => ent.intent(k)).join(" ") : '<span class="muted">no labelled action</span>', esc(noteOf(x))]))
+            x.rank, oc || !x.time ? "–" : `<span style="white-space:nowrap">${esc(when(tOf(x.time)))}</span>`, ent.rec(x.record), ent.actor(x.actor_shown), ent.intent(x.intent), chWide(esc(histOf(x))),
+            x.intents_before.length ? x.intents_before.map((k) => ent.intent(k)).join(" ") : '<span class="muted">no labelled action</span>', chWide(esc(noteOf(x)))]))
             : `<p class="muted">No entry has a history of at least ${fmt(n0)} earlier actions over ${esc(floorWord(h))}.</p>`}`,
           { sub: `Ordered by: entries where the thread also got an actor it had not had, then the longest history. New is not hostile.${esc(partial)}` })}`;
       host.querySelectorAll(".fxbfilter [data-h]").forEach((b) => b.addEventListener("click", () => { CH.hours = +b.dataset.h; draw(); }));

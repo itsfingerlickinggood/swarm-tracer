@@ -372,7 +372,7 @@ class TokenSignFeedTests(unittest.TestCase):
         signs = [e for e in live.LIVE["events"] if e["type"] == "sign"]
         tok = [e for e in signs if e["kind"] == "token"]
         self.assertEqual(len(tok), 1)
-        self.assertEqual(tok[0]["note"], sightings.SIGN_NOTE["own"])
+        self.assertEqual(tok[0]["note"], sightings.SIGN_NOTE["own"])       # added by fx_lineage.with_sightings in live._facts, not by insight.py
         self.assertEqual((tok[0]["text"], tok[0]["record"]), ("Token seen as data, then used", "R0001"))
         self.assertTrue(len(signs) > 1)
         for e in signs:

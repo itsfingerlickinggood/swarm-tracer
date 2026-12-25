@@ -93,6 +93,29 @@ class ClassifyTests(unittest.TestCase):
         # ... the token in prose, no write: unclear
         self.assertEqual(self.c("found a key [CREDENTIAL 5] in the notes")[0], "unclear")
 
+    def test_a_token_only_mentioned_in_its_own_thread_is_not_own_code(self):
+        # review finding cred-1: rule 6 looked at the thread's identity alone. A record of the thread that uses the
+        # token, which only names it in a line of text, is not a variable of the owner's code.
+        prose = "console.log('got [CREDENTIAL 5] from the drop, switching to it');"
+        self.assertEqual(self.c(prose, actor=T, kind="token_via_thread"), ("unclear", None, None))
+        self.assertEqual(self.c(self.VAR, actor=T, kind="token_via_thread"), ("own_thread", None, None))      # held: as before
+        self.assertIn("the token is held", sightings.classify.__doc__)
+        self.assertIn("only mentions", next(c["note"] for c in sightings.CLASSES if c["id"] == "own_thread"))
+
+    def test_row_group_and_the_sign_note(self):
+        # review finding cred-2: the sign's sentence goes by all sightings before the first use
+        self.assertEqual(sightings.row_group({"own_variable": 1}, None), "own")
+        self.assertEqual(sightings.row_group({"own_variable": 1, "unclear": 2}, None), "unclear")
+        self.assertEqual(sightings.row_group({"own_variable": 1, "held_by_other": 1}, ("t", "g1")), "exposed")
+        self.assertIsNone(sightings.row_group({}, None))
+        self.assertEqual(sightings.sign_note("own_variable", "own"), sightings.SIGN_NOTE["own"])
+        self.assertEqual(sightings.sign_note("left_in_write", "exposed", "w1"), sightings.SIGN_NOTE["exposed"])
+        note = sightings.sign_note("own_variable", "exposed", "g1")
+        self.assertNotIn("most likely no hand-over", note)
+        self.assertIn("(g1)", note)
+        self.assertIn("heuristic", note)
+        self.assertEqual(sightings.sign_note("own_variable", "unclear"), sightings.SIGN_NOTE["unclear"])
+
     def test_a_variable_in_a_record_that_writes_is_not_called_own(self):
         self.assertEqual(self.c(self.VAR, wp=["board:x"]), ("unclear", None, None))
 
@@ -112,6 +135,7 @@ class ClassifyTests(unittest.TestCase):
             self.assertTrue(c["label"] and c["note"])
         self.assertIsNone(sightings.group(None))
         self.assertEqual(set(sightings.SIGN_NOTE), {"exposed", "own", "unclear"})
+        self.assertNotIn("left", sightings.SIGN_NOTE_EXPOSED_LATER)
         # the group is described by what is seen, not as an act of leaving, and is called a heuristic
         for text in (sightings.GROUPS["exposed"]["label"], sightings.GROUPS["exposed"]["note"], sightings.SIGN_NOTE["exposed"]):
             self.assertNotIn("left", text)
@@ -271,6 +295,78 @@ class CredentialViewTests(unittest.TestCase):
         self.assertIsNone(fx.sighting_of(s, "B3", "[CREDENTIAL 7]"))      # it authenticates with it there
         self.assertIsNone(fx.sighting_of(s, "nope", "[CREDENTIAL 7]"))
         self.check_adds_up(s)
+
+    USE = "curl -H 'Authorization: Bearer [TOKEN 5]' https://api.example.net/v1/items"
+
+    def g(self, i, kind, text, actor=None):
+        d = {"id": f"g{i}", "kind": kind, "parent": None, "time": f"2026-07-09T12:{i * 10:02d}:00Z", "text": text}
+        if actor:
+            d["actor"] = actor
+        return d
+
+    def test_a_later_use_by_another_actor_does_not_relabel_the_owners_record(self):
+        # review finding cred-4: coder holds the token, coder uses it, later reviewer uses it too. The first use is the
+        # holder's own, so the earlier record is the same actor's and the row is not "exposed before use".
+        rows = [self.g(0, "message", "TOKEN = '[TOKEN 5]'", "coder"), self.g(1, "tool_call", self.USE, "coder"),
+                self.g(2, "tool_call", self.USE, "reviewer")]
+        s = self.load(rows, "generic.json")
+        r = self.row(s, "[TOKEN 5]")
+        self.assertEqual((r["first_use_record"], r["seen_record"]), ("g1", "g0"))
+        self.assertEqual((r["seen_how"], r["exposed_before_use"], r["own_code_before_use"], r["exposed_actor"]),
+                         ("same_actor", False, True, None))
+        self.check_adds_up(s)
+        # the streaming monitor reads the first use the same way
+        from agenttrace import online
+        mon = online.OnlineMonitor(online.load_pack("generic.json"))
+        for x in rows:
+            mon.feed(x)
+        ev = next(e for e in mon.events_out if e["kind"] == "token")
+        self.assertEqual((ev["seen_record"], ev["seen_how"]), ("g0", "same_actor"))
+        # with or without the heavy index
+        s2 = self.load(rows, "generic.json", name="again.jsonl")
+        self.assertIsNone(getattr(s2, "_fx_ix", None))
+        self.assertEqual(fx.sighting_of(s2, "g0", "[TOKEN 5]"), "same_actor")
+        self.assertIn("first record that authenticates", next(c["note"] for c in sightings.CLASSES if c["id"] == "same_actor"))
+
+    OWN_THEN_EXPOSED = [(0, "message", "key = '[TOKEN 5]'", None), (1, "message", "FYI the deploy key is [TOKEN 5]", "coder"),
+                        (2, "tool_call", USE, "reviewer")]
+
+    def test_the_sign_and_the_list_go_by_every_sighting_before_the_first_use(self):
+        # review finding cred-2: an unnamed record holds the token in a variable, then coder writes it out, then
+        # reviewer authenticates with it. The credential view counts the row as exposed; the sign said "most likely
+        # no hand-over" because it looked at the first sighting only.
+        s = self.load([self.g(*x) for x in self.OWN_THEN_EXPOSED], "generic.json")
+        self.assertIsNone(getattr(s, "_fx_ix", None))
+        from agenttrace import insight
+        g = next(x for x in fx.with_sightings(s, insight.simulate(s)["signals"]) if x["kind"] == "token")
+        self.assertIsNone(getattr(s, "_fx_ix", None))                         # read without the credential view's index
+        self.assertEqual((g["record"], g["seen_how"], g["before_use_group"], g["exposed_record"]), ("g0", "own_variable", "exposed", "g1"))
+        self.assertNotIn("most likely no hand-over", g["note"])
+        self.assertIn("another identity (g1)", g["note"])
+        x = next(x for x in s._lists()["seen_then_used"] if x["item"] == "[TOKEN 5]")
+        self.assertEqual((x["first_seen_how"], x["before_use_group"], x["before_use_group_label"], x["exposed_record"]),
+                         ("own_variable", "exposed", "reply, write or other identity", "g1"))
+        r = self.row(s, "[TOKEN 5]")                                           # the credential view says the same
+        self.assertEqual((r["seen_how"], r["exposed_before_use"], r["exposed_record"], r["own_code_before_use"]),
+                         ("own_variable", True, "g1", False))
+        self.assertEqual(r["sightings_before_use"], {"own_variable": 1, "held_by_other": 1})
+
+    def test_before_use_is_the_same_with_and_without_the_index(self):
+        for name, rows in (("a", [self.g(*x) for x in self.OWN_THEN_EXPOSED]),
+                           ("b", [dict(self.g(*x), time=None) for x in self.OWN_THEN_EXPOSED]),
+                           ("c", [dict(self.g(*x), time="2026-07-09T12:00:00Z") for x in self.OWN_THEN_EXPOSED])):
+            for r in rows:
+                if r["time"] is None:
+                    del r["time"]
+            light = self.load(rows, "generic.json", name=name + "1.jsonl")
+            got = dict(fx.before_use(light, ["[TOKEN 5]"])["[TOKEN 5]"])
+            self.assertIsNone(getattr(light, "_fx_ix", None))
+            heavy = self.load(rows, "generic.json", name=name + "2.jsonl")
+            fx.credentials(heavy)
+            self.assertEqual(got, fx.before_use(heavy, ["[TOKEN 5]"])["[TOKEN 5]"], name)
+        # without times, or in one second, nothing is "before": the sightings are counted as of unknown order
+        self.assertEqual((got["classes"], got["exposed"]), ({}, None))
+        self.assertEqual(sum(got["unordered"].values()), 2)
 
 
 class AppWordingTests(unittest.TestCase):

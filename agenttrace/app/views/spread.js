@@ -127,8 +127,13 @@
     const tok = () => drawTokens($("spTokens"), stuRows);
     tok(); onResize($("spTokens"), tok);
     drawCarried($("spCarried"), carRows);
+    // the class of the first sighting; when a later sighting before the first use is in a reply, a write or another
+    // identity's record, the cell says so (the credential view counts such a row as exposed), a heuristic
+    const sightingCell = (x) => !x.first_seen_how_label ? "–"
+      : esc(x.first_seen_how_label) + (x.before_use_group === "exposed" && x.exposed_record && x.exposed_record !== x.first_seen_id
+        ? ` <span class="small muted">· then, before its first use, in ${ent.rec(x.exposed_record)} (${esc(x.before_use_group_label || "exposed")})</span>` : "");
     listView($("stuList"), "seen_then_used", ["token", "first seen as data", "in record", "record kind", "seen by", "sighting", "first used to authenticate", "uses", "lead"],
-      (x) => [ent.actor(x.item), `<span class="nowrap">${esc(when(tOf(x.first_seen)))}</span>`, ent.rec(x.first_seen_id), esc(x.first_seen_kind), x.first_seen_actor ? ent.actor(x.first_seen_actor) : "–", x.first_seen_how_label ? esc(x.first_seen_how_label) : "–", `<span class="nowrap">${esc(when(tOf(x.first_used)))}</span>`, fmt(x.uses), x.lead_hours ? hoursWord(x.lead_hours) : '<span class="muted">same minute</span>'],
+      (x) => [ent.actor(x.item), `<span class="nowrap">${esc(when(tOf(x.first_seen)))}</span>`, ent.rec(x.first_seen_id), esc(x.first_seen_kind), x.first_seen_actor ? ent.actor(x.first_seen_actor) : "–", sightingCell(x), `<span class="nowrap">${esc(when(tOf(x.first_used)))}</span>`, fmt(x.uses), x.lead_hours ? hoursWord(x.lead_hours) : '<span class="muted">same minute</span>'],
       stuRows, stuRows.length);
   }
 

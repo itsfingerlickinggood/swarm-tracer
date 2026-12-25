@@ -36,8 +36,9 @@ HANDOVER = [("w1", None, put(12, "drop/tokens.txt", "[CREDENTIAL 77] found by P1
             ("r1", None, get(13, "drop/tokens.txt")), ("u1", "r1", put(77, "team/x.txt", "rows 1")),
             ("r2", None, get(14, "drop/tokens.txt")), ("u2", "r2", put(77, "team/y.txt", "rows 2")),
             ("u3", None, put(77, "team/z.txt", "rows 3"))]
-TIER_KEYS = {"changed", "changed_total", "changed_undecided", "used", "used_total", "estimated_agents_now",
+TIER_KEYS = {"changed", "changed_total", "changed_undecided", "unsure", "unsure_total", "used", "used_total", "estimated_agents_now",
              "estimated_agents_if_changed_accepted", "fewer_if_changed_accepted", "left_out", "rule"}
+LEFT_OUT = {"no_info_patterns": False, "not_both_credentials": 0, "order_not_known": 0, "not_read_as_data": 0}
 
 
 class ThreadTierTests(unittest.TestCase):
@@ -137,7 +138,7 @@ class ThreadTierTests(unittest.TestCase):
     def test_actor_query_carries_the_tier(self):
         s = self.load(HANDOVER)
         a = identity.identity(s, actor=C(77))["thread_tier"]
-        self.assertEqual(set(a), {"changed", "used_as", "uses"})
+        self.assertEqual(set(a), {"changed", "unsure", "used_as", "uses"})
         self.assertEqual(a["used_as"]["users_total"], 2)
         b = identity.identity(s, actor=C(13))["thread_tier"]
         self.assertEqual([(x["credential"], x["records"]) for x in b["uses"]], [(C(77), 1)])
@@ -189,7 +190,7 @@ class ThreadTierTests(unittest.TestCase):
         r = identity.identity(s)
         t = r["thread_tier"]
         self.assertEqual((t["changed_total"], t["used_total"], t["changed"], t["used"]), (0, 0, [], []))
-        self.assertEqual(t["left_out"], {"no_info_patterns": False, "not_both_credentials": 3})
+        self.assertEqual(t["left_out"], dict(LEFT_OUT, not_both_credentials=3))
         self.assertEqual(t["estimated_agents_if_changed_accepted"], t["estimated_agents_now"])
         self.assertEqual(len(r["proposals"]), 3)
         for x in r["proposals"]:                                               # the proposal itself is as it was
@@ -201,7 +202,7 @@ class ThreadTierTests(unittest.TestCase):
                              {k: v for k, v in identity._score(s, base, x["a"], x["b"], base["pairs"][(x["a"], x["b"])]).items()
                               if k in ("score", "confidence", "evidence", "against", "kinds")})
         for a in ("coder", "reviewer", "supervisor"):
-            self.assertEqual(identity.identity(s, actor=a)["thread_tier"], {"changed": [], "used_as": None, "uses": []})
+            self.assertEqual(identity.identity(s, actor=a)["thread_tier"], {"changed": [], "unsure": [], "used_as": None, "uses": []})
 
     def test_a_pair_with_one_actor_field_name_is_not_listed(self):
         # the gate needs BOTH to be credentials: one token-named actor and one actor-field name share a thread
@@ -232,7 +233,7 @@ class ThreadTierTests(unittest.TestCase):
         r = identity.identity(s)
         t = r["thread_tier"]
         self.assertEqual((t["changed_total"], t["used_total"], t["changed"], t["used"]), (0, 0, [], []))
-        self.assertEqual(t["left_out"], {"no_info_patterns": True, "not_both_credentials": 0})
+        self.assertEqual(t["left_out"], dict(LEFT_OUT, no_info_patterns=True))
         self.assertEqual(t["estimated_agents_if_changed_accepted"], t["estimated_agents_now"])
         self.assertEqual([(p["a"], p["b"], p["tier"]) for p in r["proposals"]], [(C(30), C(31), None)])   # still proposed as before
         self.assertIn("same_thread", [e["key"] for e in r["proposals"][0]["evidence"]])
@@ -319,11 +320,15 @@ class ThreadTierTests(unittest.TestCase):
         s.load(os.path.join(d, "demo_swarm.jsonl"), "code_traces.json")
         r = identity.identity(s)
         t = r["thread_tier"]
-        self.assertEqual((t["changed_total"], t["used_total"]), (4, 0))
-        for x in t["changed"]:
+        # 4 thread pairs in all: 3 the score proposes with nothing against, offered; 1 the score does not propose
+        # (both credentials active at the same time), listed and not offered
+        self.assertEqual((t["changed_total"], t["unsure_total"], t["used_total"]), (3, 1, 0))
+        for x in t["changed"] + t["unsure"]:
             self.assertEqual(owner[x["a"]], owner[x["b"]], x)                  # a simulated swarm: threads are per agent by construction
+        self.assertTrue(all(x["confidence"] and not x["against"] for x in t["changed"]))
+        self.assertEqual([(x["confidence"], x["against"]) for x in t["unsure"]], [(None, ["parallel"])])
         self.assertEqual(r["estimate"]["estimated_agents"], 44)                # not joined
-        self.assertEqual((t["estimated_agents_now"], t["estimated_agents_if_changed_accepted"]), (44, 40))
+        self.assertEqual((t["estimated_agents_now"], t["estimated_agents_if_changed_accepted"]), (44, 41))
         self.assertEqual(t["estimated_agents_now"], units.units_map(s)["agents"])
 
     def test_the_two_repro_traces(self):
@@ -347,11 +352,167 @@ class ThreadTierTests(unittest.TestCase):
                            [x["actor"] for x in u["users"]]) for u in t["used"]],
                          [(C(77), "w1", C(12), 3, 1, [C(13), C(14)])])
 
+    # ------------------------------------------------------------ offering less (review findings id-1, id-2, id-3, cred-1)
+
+    def load_rows(self, rows, pack="code_traces.json", name="x.jsonl"):
+        p = os.path.join(self.d, name)
+        with open(p, "w", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
+        s = Session()
+        s.load(p, pack)
+        return s
+
+    def test_a_hand_over_without_times_is_not_offered_as_one_agent(self):
+        # id-1: the HANDOVER rows with no time field. Nothing can be "seen before first use", and the pairs
+        # (13, 77) and (14, 77) were offered as probably one agent: 2 estimated agents instead of 4.
+        rows = [{"id": rid, "kind": "payload", "parent": parent, "text": text} for rid, parent, text in HANDOVER]
+        s = self.load_rows(rows)
+        self.assertFalse(getattr(s, "order_clock", False))
+        self.assertTrue(all(v is None for v in s.rec["_times"].values()) or not s.rec["_times"])
+        t = identity.identity(s)["thread_tier"]
+        self.assertEqual((t["changed"], t["unsure"], t["used"]), ([], [], []))
+        self.assertEqual(t["left_out"], dict(LEFT_OUT, order_not_known=2))
+        self.assertEqual(t["estimated_agents_if_changed_accepted"], t["estimated_agents_now"])
+        self.assertTrue(all(p["tier"] is None for p in identity.identity(s)["proposals"]))
+
+    def test_a_hand_over_in_one_second_is_not_offered_as_one_agent(self):
+        # id-1: every record carries the same time, so the sighting is not BEFORE the first use
+        rows = [{"id": rid, "kind": "payload", "parent": parent, "time": "2026-07-09T12:00:00Z", "text": text} for rid, parent, text in HANDOVER]
+        t = identity.identity(self.load_rows(rows))["thread_tier"]
+        self.assertEqual((t["changed"], t["used"]), ([], []))
+        self.assertEqual(t["left_out"]["order_not_known"], 2)
+        self.assertEqual(t["estimated_agents_if_changed_accepted"], t["estimated_agents_now"])
+
+    def test_a_change_of_credential_without_times_and_without_a_sighting_is_still_offered(self):
+        # the gate is about a credential SEEN AS DATA with unknown order, not about traces without times
+        rows = [{"id": rid, "kind": "payload", "parent": parent, "text": text} for rid, parent, text in ROTATED]
+        t = identity.identity(self.load_rows(rows))["thread_tier"]
+        self.assertEqual([(x["a"], x["b"]) for x in t["changed"]], [(C(30), C(31))])
+        self.assertEqual(t["left_out"], LEFT_OUT)
+
+    def _opaque(self, x):
+        """A leaves the token x on a board in the clear; it is then used inside the threads of B and of C (generic.json)."""
+        url = "https://board.example.org/notes/"
+        auth = lambda tok: f"curl -H 'Authorization: Bearer {tok}' "
+        A, B, Cc = "tokAAAAAAAAAAAAAAAAAAAA", "tokBBBBBBBBBBBBBBBBBBBB", "tokCCCCCCCCCCCCCCCCCCCC"
+        spec = [("w1", None, auth(A) + f"-X PUT {url}drop -d 'key for later {x} ok'"),
+                ("r1", None, auth(B) + f"{url}drop"), ("u1", "r1", auth(x) + f"-X PUT {url}x -d 'rows 1'"),
+                ("r2", None, auth(Cc) + f"{url}drop"), ("u2", "r2", auth(x) + f"-X PUT {url}y -d 'rows 2'"),
+                ("u3", None, auth(x) + f"-X PUT {url}z -d 'rows 3'")]
+        rows = [{"id": rid, "kind": "action", "parent": parent, "time": f"2026-07-09T12:{i * 5:02d}:00Z", "text": text}
+                for i, (rid, parent, text) in enumerate(spec)]
+        return self.load_rows(rows, pack="generic.json", name=f"opaque_{len(x)}_{x[:3]}.jsonl"), (A, B, Cc)
+
+    def test_a_credential_the_pack_cannot_read_as_data_is_not_offered(self):
+        # id-2: generic.json reads any Bearer value as an identity and only sk-, hf_, ghp_, AKIA and placeholders as data
+        x = "tokXXXXXXXXXXXXXXXXXXXX"
+        s, (A, B, Cc) = self._opaque(x)
+        self.assertEqual({s.actor[r] for r in ("u1", "u2", "u3")}, {(x, "token")})
+        self.assertFalse(any(rx.fullmatch(x) for _f, rx in s.pack.info_patterns))
+        t = identity.identity(s)["thread_tier"]
+        self.assertEqual((t["changed"], t["unsure"], t["used"]), ([], [], []))
+        self.assertEqual(t["left_out"], dict(LEFT_OUT, not_read_as_data=2))
+        self.assertEqual(t["estimated_agents_if_changed_accepted"], t["estimated_agents_now"])
+
+    def test_the_same_hand_over_with_a_readable_token_keeps_its_used_row(self):
+        # the gate applies only where a pair would be OFFERED: the reading actors' own tokens are opaque too
+        x = "sk-XXXXXXXXXXXXXXXXXXXX9"
+        s, (A, B, Cc) = self._opaque(x)
+        t = identity.identity(s)["thread_tier"]
+        self.assertEqual(t["changed"], [])
+        self.assertEqual([(u["credential"], [v["actor"] for v in u["users"]]) for u in t["used"]], [(x, [B, Cc])])
+        self.assertEqual(t["left_out"], LEFT_OUT)
+
+    def test_two_credentials_taking_turns_in_one_chain_are_listed_and_not_offered(self):
+        # id-3: A, B, A, B ... in one parent chain. The score holds "parallel" against the pair (both active at the same
+        # time), which two agents taking turns show as well: listed under the plain heading, without Accept
+        spec, prev = [], None
+        for i in range(8):
+            tok = 30 + i % 2
+            spec.append((f"k{i}", prev, put(tok, "team/chat.txt", f"msg {i}")))          # ten minutes apart
+            prev = f"k{i}"
+        s = self.load(spec, name="turns.jsonl")
+        r = identity.identity(s)
+        t = r["thread_tier"]
+        self.assertEqual(t["changed"], [])
+        self.assertEqual([(x["a"], x["b"], x["against"]) for x in t["unsure"]], [(C(30), C(31), ["parallel"])])
+        self.assertEqual((t["unsure_total"], t["changed_total"], t["changed_undecided"]), (1, 0, 0))
+        self.assertEqual(t["estimated_agents_if_changed_accepted"], t["estimated_agents_now"])      # not counted as joinable
+        self.assertEqual(identity.identity(s, actor=C(30))["thread_tier"]["unsure"][0]["b"], C(31))
+
+    def test_a_credential_only_mentioned_in_its_thread_is_not_read_as_own_code(self):
+        # cred-1: a thread reads a drop under 13, prints "got 77 from the drop" in a record with no credential, then
+        # uses 77 more often than 13. The sighting is prose, not a variable: unclear, so the pair is not offered.
+        spec = [("s1", None, get(13, "drop/tokens.txt")),
+                ("s2", "s1", "console.log('got [CREDENTIAL 77] from the drop, switching to it');"),
+                ("s3", "s2", put(77, "team/a.txt", "rows 1")), ("s4", "s3", put(77, "team/b.txt", "rows 2")),
+                ("s5", "s4", put(77, "team/c.txt", "rows 3"))]
+        s = self.load(spec, name="thief.jsonl")
+        self.assertEqual(s.actor["s2"], (C(77), "token_via_thread"))
+        from agenttrace import fx_lineage
+        row = next(r for r in fx_lineage.credentials(s)["tokens"] if r["token"] == C(77))
+        self.assertEqual((row["seen_record"], row["seen_how"], row["own_code_before_use"]), ("s2", "unclear", False))
+        t = identity.identity(s)["thread_tier"]
+        self.assertEqual(t["changed"], [])
+        self.assertEqual([(u["credential"], u["first_seen_how"], [v["actor"] for v in u["users"]]) for u in t["used"]],
+                         [(C(77), "unclear", [C(13)])])
+
+    def test_decisions_reach_the_actor_query(self):
+        # app-8: the Inspector words accepted, rejected and undecided pairs apart; the route carries each decision
+        spec = [("a1", None, put(30, "team/log.txt", "step 1")), ("a2", "a1", get(30, "cmd/orders.txt")),
+                ("b1", "a2", put(31, "team/log.txt", "step 2")), ("b2", "b1", get(31, "cmd/orders.txt")),
+                ("c1", "b2", put(32, "team/log.txt", "step 3")), ("c2", "c1", get(32, "cmd/orders.txt"))]
+        s = self.load(spec, name="three.jsonl")
+        self.assertEqual(identity.identity(s)["thread_tier"]["changed_total"], 3)
+        identity.decide(s, C(30), C(31), "accept")
+        identity.decide(s, C(30), C(32), "reject")
+        mine = identity.identity(s, actor=C(30))["thread_tier"]["changed"]
+        self.assertEqual(sorted((x["b"], x["decision"]) for x in mine), [(C(31), "accept"), (C(32), "reject")])
+        with open(os.path.join(PKG, "app", "views", "agents.js"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertNotIn("probably one agent that changed its credential", src)
+        # the Inspector's own code, run on the route's reply: the sentence with "probably one agent" names neither the
+        # accepted nor the rejected credential (it named both, and called the rejected pair probably one agent)
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        import subprocess
+        code = src[src.index("  function threadLines(tt, other) {"):src.index("  function evidenceRow(x, against) {")]
+        tier = identity.identity(s, actor=C(30))["thread_tier"]
+        script = os.path.join(self.d, "lines.js")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write("const ent = { actor: (a) => `<${a}>` };\n" + code +
+                    f"\nconst tt = {json.dumps(tier)}, key = {json.dumps(C(30))};\n"
+                    "const html = threadLines(tt, (x) => (x.a === key ? x.b : x.a));\n"
+                    "const out = {};\nfor (const m of html.matchAll(/<p class=\"small\" data-tier=\"(\\w+)\">(.*?)<\\/p>/g)) out[m[1]] = m[2];\n"
+                    "console.log(JSON.stringify(out));\n")
+        got = json.loads(subprocess.run([node, script], capture_output=True, text=True, check=True, timeout=60).stdout)
+        self.assertEqual(set(got), {"accepted", "rejected"})
+        self.assertIn(f"<{C(31)}>", got["accepted"])
+        self.assertIn("accepted by you as one agent", got["accepted"])
+        self.assertIn(f"<{C(32)}>", got["rejected"])
+        self.assertIn("rejected by you, counted as two agents", got["rejected"])
+        self.assertNotIn("probably", " ".join(got.values()))
+        identity.decide(s, C(30), C(32), "clear")                               # undecided again: now it is the "probably" line
+        tier = identity.identity(s, actor=C(30))["thread_tier"]
+        with open(script, encoding="utf-8") as f:
+            body = f.read()
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(body.replace(body[body.index("const tt = "):body.index("const html")],
+                                 f"const tt = {json.dumps(tier)}, key = {json.dumps(C(30))};\n"))
+        got = json.loads(subprocess.run([node, script], capture_output=True, text=True, check=True, timeout=60).stdout)
+        self.assertEqual(set(got), {"open", "accepted"})
+        self.assertIn(f"<{C(32)}>", got["open"])
+        self.assertNotIn(f"<{C(31)}>", got["open"])
+        self.assertIn("probably one agent under two credentials", got["open"])
+
+
     # ------------------------------------------------------------ wording and the app
 
     def test_the_wording_calls_it_a_heuristic_and_names_its_limits(self):
         rule = identity.identity(self.load(ROTATED))["thread_tier"]["rule"]
-        self.assertEqual(set(rule), {"what", identity.CHANGED, identity.USED, "count", "caveat"})
+        self.assertEqual(set(rule), {"what", identity.CHANGED, identity.UNSURE, identity.USED, "count", "caveat"})
         self.assertIn("A heuristic", rule["what"])
         self.assertIn("staged and simulated traces", rule["what"])
         self.assertIn("by construction", rule["what"])
@@ -359,6 +520,15 @@ class ThreadTierTests(unittest.TestCase):
         self.assertIn("never listed", rule["what"])
         self.assertIn("probably", rule[identity.CHANGED])
         self.assertIn("not offered for joining", rule[identity.USED])
+        # who acted is not stated as a fact: the thread is one agent only on the tool's reading (review finding wording-9)
+        self.assertIn("If the thread is one agent, that agent acted under both", rule[identity.USED])
+        self.assertNotIn("Within the thread one agent acted under both", rule[identity.USED])
+        # the offered list does not say only "changed its credential": an agent that holds both looks the same (id-3)
+        self.assertIn("probably one agent under two credentials (it changed its credential, or holds both)", rule[identity.CHANGED])
+        self.assertNotIn("probably one agent that changed its credential", " ".join(rule.values()))
+        self.assertIn("two agents taking turns in one thread", rule[identity.UNSURE])
+        self.assertIn("not offered for joining", rule[identity.UNSURE])
+        self.assertIn("order", rule["caveat"])
         self.assertIn("a fit to one staged run, not a test", rule["caveat"])
         self.assertNotRegex(" ".join(rule.values()), r"\d+ of \d+")            # no measured count in code
 

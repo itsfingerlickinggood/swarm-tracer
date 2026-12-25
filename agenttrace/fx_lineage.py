@@ -75,29 +75,31 @@ def _gap_h(a, b):
 
 
 def prime_own_ids(s, toks):
-    """Work out, in one pass, the identities that every record authenticating with a token also carries (not the
-    token itself, not a shared key), for each token of toks: in a log with an actor field, the actor the token
-    belongs to. Kept per session in a small dict; the heavy index of _ix is used when it is there, not built."""
+    """Work out, in one pass, the identities of the FIRST record that authenticates with a token (not the token
+    itself, not a shared key), for each token of toks: in a log with an actor field, the actor the token belongs
+    to. First by time, then by position in the file; a record without a time comes after the dated ones. The
+    streaming monitor reads the first use the same way. (Until the review of the credential view this was the
+    identities EVERY use carries, so one later use by another actor re-labelled the owner's earlier record.)
+    Kept per session in a small dict; the heavy index of _ix is used when it is there, not built."""
     cache = s.__dict__.setdefault("_sight_own", {})
     need = {tok for tok in toks if tok not in cache}
     if not need:
         return cache
     shared = set(s.pack.raw.get("shared_identities", []))
     ids_of = s.rec["_ids"]
-    common = {}
+    first = {}                     # token -> (time key, record) of its first use
     ix = getattr(s, "_fx_ix", None)
     if ix is not None:
         pairs = ((tok, rid) for tok in need for rid in ix["tok_recs"].get(tok, ()))
     else:
         pairs = ((tok, e.id) for e in s.events for tok in ids_of.get(e.id, ()) if tok in need)
     for tok, rid in pairs:
-        got = common.get(tok)
-        if got is not None and not got:
-            continue
-        ids = {a for a in ids_of.get(rid, {}) if a != tok and a not in shared}
-        common[tok] = ids if got is None else got & ids
+        k = _time_key(s, rid)
+        if tok not in first or k < first[tok][0]:
+            first[tok] = (k, rid)
     for tok in need:
-        cache[tok] = frozenset(common.get(tok) or ())
+        rid = first[tok][1] if tok in first else None
+        cache[tok] = frozenset(a for a in ids_of.get(rid, {}) if a != tok and a not in shared) if rid else frozenset()
     return cache
 
 
@@ -129,6 +131,87 @@ def sighting_of(s, rid, tok):
                 how = _sighting(s, e, tok, ids, set(s.pack.raw.get("shared_identities", [])), len(data))[0]
         cache[key] = how
     return cache[key]
+
+
+def before_use(s, toks):
+    """{token: {"classes": {class id: n}, "exposed": (time, record, class, identity, place) or None,
+    "unordered": {class id: n}}} for each token of toks. classes and exposed are about the sightings dated before
+    the token's first dated use: what the credential view's row split rests on (_data_mentions: "before" and
+    "exposed"). unordered counts the sightings whose order against the first use cannot be told: the sighting or
+    every use has no time, or both carry the same time. Computed for a few tokens without the heavy index; the token
+    sign, the seen-then-used list and the thread tier read it. Cached per session; when the credential view's index
+    is already built its figures are taken, so the two cannot differ."""
+    cache = s.__dict__.setdefault("_sight_before", {})
+    need = {tok for tok in toks if tok not in cache}
+    if not need:
+        return cache
+    ix = getattr(s, "_fx_ix", None)
+    if ix is not None and ix.get("data") is not None:
+        d = ix["data"]
+        for tok in need:
+            ex = d["exposed"].get(tok)
+            cache[tok] = {"classes": dict(d["before"].get(tok, {})), "exposed": tuple(ex[1:]) if ex else None,
+                          "unordered": dict(d["unordered"].get(tok, {}))}
+        return cache
+    prime_own_ids(s, need)
+    times, ids_of = s.rec["_times"], s.rec["_ids"]
+    shared = set(s.pack.raw.get("shared_identities", []))
+    first_use, seen = {}, defaultdict(list)
+    for e in s.events:
+        ids = ids_of.get(e.id, {})
+        t = times.get(e.id)
+        if t is not None:
+            for tok in ids:
+                if tok in need and (tok not in first_use or t < first_use[tok]):
+                    first_use[tok] = t
+        if not s.pack.info_patterns:
+            continue
+        items = {item for fam, item in reconstruct.info_of(e, s.pack) if item not in ids}
+        for item in items:
+            if item in need:
+                seen[item].append(((t is None, t or 0, s.order[e.id]), t, e.id) + tuple(_sighting(s, e, item, ids, shared, len(items))))
+    for tok in need:
+        fu = first_use.get(tok)
+        classes, unordered, ex = Counter(), Counter(), None
+        for _k, t, rid, how, who, place in sorted(seen.get(tok, ()), key=lambda x: x[0]):
+            if t is not None and fu is not None and t < fu:
+                classes[how] += 1
+                if ex is None and how in sightings.EXPOSED:
+                    ex = (t, rid, how, who, place)
+            elif t is None or fu is None or t == fu:
+                unordered[how] += 1
+        cache[tok] = {"classes": dict(classes), "exposed": ex, "unordered": dict(unordered)}
+    return cache
+
+
+def before_use_group(s, tok):
+    """(group, exposing record or None) of one token's sightings before its first use: 'exposed', 'own', 'unclear'
+    or None (sightings.row_group), the group of the token's row in the credential view."""
+    b = before_use(s, (tok,))[tok]
+    return sightings.row_group(b["classes"], b["exposed"]), (b["exposed"][1] if b["exposed"] else None)
+
+
+def with_sightings(s, signals):
+    """The warning signs of insight.simulate with what the credential view knows added to the sign "Token seen as
+    data, then used": seen_how (the class of the first sighting, the sign's record), before_use_group (the group of
+    all sightings before the first use), exposed_record (the earliest record of an exposed class, when there is one)
+    and note (sightings.sign_note). Every other sign is returned as it is; the list and the dicts of insight.simulate
+    are never changed (they are cached on the session). A heuristic on the record's text and identity.
+
+    This lives here and not in insight.simulate so that agenttrace/insight.py stays the file whose hash the sign
+    freeze and the pre-registration recorded."""
+    out = []
+    for g in signals:
+        if g.get("kind") == "token" and g.get("record") and g.get("ref") not in s.by_id:
+            how = sighting_of(s, g["record"], g["ref"])
+            if how:
+                grp, ex = before_use_group(s, g["ref"])
+                g = dict(g, seen_how=how, before_use_group=grp or sightings.group(how),
+                         note=sightings.sign_note(how, grp, ex))
+                if ex:
+                    g["exposed_record"] = ex
+        out.append(g)
+    return out
 
 
 def _norm_query(q):
@@ -315,6 +398,7 @@ def _data_mentions(s):
     how = {}                       # item -> class of the record that is first_seen
     before = defaultdict(Counter)  # item -> class -> sightings dated before the token's first use
     exposed = {}                   # item -> (key, t, record, class, identity, place): the earliest such sighting
+    unordered = defaultdict(Counter)   # item -> class -> sightings whose order against the first use cannot be told
     for e in s.events:
         if not s.pack.info_patterns:
             break
@@ -338,13 +422,15 @@ def _data_mentions(s):
                     before[item][c[0]] += 1
                     if c[0] in sightings.EXPOSED and (item not in exposed or k < exposed[item][0]):
                         exposed[item] = (k, t, e.id) + c
+                elif t is None or fu is None or t == fu:      # no time on one side, or the same time
+                    unordered[item][c[0]] += 1
             if item not in first_seen or k < first_seen[item][0]:
                 first_seen[item] = (k, e.id)
                 how[item] = c[0]
             if ids and t is not None:
                 carry.append((t, e.id, list(ids), item))
     got = {"first_seen": {k: v[1] for k, v in first_seen.items()}, "mentions": mentions, "carry": carry,
-           "first_use": first_use, "how": how, "before": before, "exposed": exposed}
+           "first_use": first_use, "how": how, "before": before, "exposed": exposed, "unordered": unordered}
     ix["data"] = got
     return got
 

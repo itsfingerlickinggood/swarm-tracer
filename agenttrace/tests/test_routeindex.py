@@ -243,9 +243,13 @@ class FieldTests(Clean):
         check(s, "/api/x/identity", {"actor": actor}, ["thread_tier.used_as", "thread_tier.uses"])
         check(s, "/api/x/coverage", {"check": "read_and_write"}, ["rows"])
         s = self.load(os.path.join(REPRO, "own_credential_in_a_variable_seen_then_used.jsonl"))
-        check(s, "/api/sim", {}, ["signals[].seen_how", "signals[].note"])
-        check(s, "/api/list", {"name": "seen_then_used"}, ["rows[].first_seen_how", "rows[].first_seen_how_label"])
-        check(s, "/api/x/online_replay", {}, ["events[].seen_how"])
+        check(s, "/api/sim", {}, ["signals[].seen_how", "signals[].note", "signals[].before_use_group"])
+        check(s, "/api/list", {"name": "seen_then_used"}, ["rows[].first_seen_how", "rows[].first_seen_how_label", "rows[].before_use_group",
+                                                           "rows[].before_use_group_label", "rows[].exposed_record"])
+        check(s, "/api/x/online_replay", {}, ["events[].seen_how", "events[].before_use_group"])
+        s = self.load(os.path.join(REPRO, "token_handover_graded_unclear.jsonl"))      # a token in a record of an exposed class
+        check(s, "/api/sim", {}, ["signals[].exposed_record"])
+        check(s, "/api/x/online_replay", {}, ["events[].exposed_record"])
         s = self.load(os.path.join(REPRO, "read_then_write_back_counted_as_write_only.jsonl"))
         check(s, "/api/x/writeback", {}, ["rows[].write_back_id", "rows[].read_seen"])
         s = self.load(os.path.join(REPRO, "new_host_alarm_on_an_honest_instance_check.jsonl"))

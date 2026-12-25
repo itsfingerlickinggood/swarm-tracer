@@ -89,6 +89,9 @@ RATE_K = (2.0, 3.0, 4.0, 5.0)
 RATE_MIN_HISTORY = 12
 
 
+MORE_SIGHTINGS = 6     # per item seen as data: later sightings before its first use that differ from the first, at most
+
+
 class Bounded(dict):
     """A dict that drops its oldest-inserted entry when it would exceed cap (counts the drops)."""
     def __init__(self, cap):
@@ -234,7 +237,8 @@ class OnlineMonitor:
         self.list_votes = None
         self.list_ident = None
         self.first_use = Bounded(c["tokens"])
-        self.seen_data = Bounded(c["tokens"])       # item -> (t, rid, class of the sighting, the record's other identities)
+        # item -> (t, rid, class of the first sighting, that record's other identities, [later sightings that differ])
+        self.seen_data = Bounded(c["tokens"])
         self.seen_carried = Bounded(c["tokens"])    # item -> (t, rid, carrier)
         self.places = Bounded(c["places"])
         self.chan = Bounded(c["channels"])
@@ -263,7 +267,7 @@ class OnlineMonitor:
         self.actor_alarm = HourAlarm(da["k_sigma"], da["min_history_h"], da["min_sd"])
         self.vol6_alarm = HourAlarm(v6["k_sigma"], v6["min_history_h"], v6["min_sd"])
         # behaviour changes: a heuristic list kept apart from the sign events (never through _emit)
-        self.behaviour = behavior_change.Watch()
+        self.behaviour = behavior_change.Watch(catch_all=behavior_change.catch_all_labels(self.pack))
         self.changes_out = []             # the newest behavior_change.KEEP entries
         self.changes_total = 0
         self.order_clock = False          # set by the caller when the times are positions in the file
@@ -475,9 +479,22 @@ class OnlineMonitor:
                     how = sd[2]
                     if how == "held_by_other" and all(a in ids for a in sd[3]):
                         how = "same_actor"
+                    # the group of ALL sightings before this first use (as the credential view splits its rows), so a
+                    # first sighting that reads as own code does not hide a later one in another identity's record
+                    classes, ex = [how], (sd[1] if how in sightings.EXPOSED else None)
+                    for t2, rid2, how2, other2 in (sd[4] if len(sd) > 4 else ()):
+                        if t2 < t:
+                            if how2 == "held_by_other" and all(a in ids for a in other2):
+                                how2 = "same_actor"
+                            classes.append(how2)
+                            if ex is None and how2 in sightings.EXPOSED:
+                                ex = rid2
+                    extra = {"seen_record": sd[1], "seen_how": how, "before_use_group": sightings.row_group(classes, ex)}
+                    if ex:
+                        extra["exposed_record"] = ex
                     self._emit("replay:spread: first use of an item seen earlier", "Token seen as data, then used", "single", "token", t, e.id, [tok],
                                f"{tok} appeared inside a record as data before any record used it to authenticate", evidence_t=t,
-                               extra={"seen_record": sd[1], "seen_how": how})
+                               extra=extra)
                 sc = self.seen_carried.get(tok)
                 if sc and sc[0] <= t and not done_c:
                     self._emit("replay:coordination: one identity carries another's token", "One identity carries another's token", "joint", "carried",
@@ -496,8 +513,14 @@ class OnlineMonitor:
                                        t, e.id, [a, item], f"{a} holds {item}'s token in {e.id}, before that token's own first use", evidence_t=t)
                             break
                 continue
-            if item not in self.seen_data:
-                self.seen_data[item] = (t, e.id) + self._sighting(e, item, ids, n_items)
+            sd = self.seen_data.get(item)
+            if sd is None:
+                self.seen_data[item] = (t, e.id) + self._sighting(e, item, ids, n_items) + ([],)
+            elif not done_s and len(sd[4]) < MORE_SIGHTINGS:
+                # a later sighting before the first use, kept when it differs in class or identities from those held
+                more = self._sighting(e, item, ids, n_items)
+                if more != (sd[2], sd[3]) and all(more != (h2, o2) for _t, _r, h2, o2 in sd[4]):
+                    sd[4].append((t, e.id) + more)
             if ids and item not in self.seen_carried:
                 for a in ids:
                     if a != item and a not in self.shared:
@@ -765,7 +788,7 @@ class OnlineMonitor:
     def _behaviour(self, e, t, ids, root, intent):
         """The behaviour-change heuristic: appends to changes_out and touches nothing the signs use."""
         a, ak = self._actor_simple(e, ids, self.list_ident)
-        ch = self.behaviour.add(e.id, t, a if ak != "run" else None, root, intent)
+        ch = self.behaviour.add(e.id, t, a if ak != "run" else None, root, intent, shown=ak != "token_via_thread")
         if ch:
             ch.update(time=iso(t), record_index=self.n, actor_shown=a, actor_kind=ak)
             ch["why"] = behavior_change.why(ch, self.order_clock)
