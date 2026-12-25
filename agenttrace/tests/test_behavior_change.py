@@ -478,6 +478,72 @@ class ReviewFixTests(_Loaded):
         # the shipped code_traces pack has no catch-all label, so its lists are as they were
         self.assertEqual(bc.catch_all_labels(self.repro("actor_changes_behaviour_and_nothing_names_it.jsonl").pack), frozenset())
 
+    def test_a_catch_all_is_known_by_what_its_pattern_does(self):
+        # second review, nf-6: a pack whose last intent is written ".*", ".+", "(?s)." or "" matches any text too, and
+        # its label was listed as a new intent ("first message from coder after 4 earlier actions ...")
+        import re
+        from agenttrace import packs
+        from agenttrace.session import PACK_DIR
+        read = "curl https://api.example.net/v1/items"
+        rows = [{"id": f"c{i}", "kind": "action", "actor": "coder", "parent": None, "text": read,
+                 "time": f"2026-07-09T{8 + 3 * i:02d}:00:00Z"} for i in range(4)]
+        rows.append({"id": "c4", "kind": "action", "actor": "coder", "parent": None, "time": "2026-07-09T19:40:00Z", "text": "all done for today"})
+        trace = os.path.join(self.d, "catch.jsonl")
+        with open(trace, "w", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
+        with open(os.path.join(PACK_DIR, "generic.json"), encoding="utf-8") as f:
+            raw = json.load(f)
+        self.assertEqual(raw["intents"][-1], {"name": "message", "pattern": "."})
+        for k, pattern in enumerate((".*", ".+", "(?s).", "", "^", "[\\s\\S]")):
+            pk = os.path.join(self.d, f"generic_{k}.json")
+            with open(pk, "w", encoding="utf-8") as f:
+                json.dump(dict(raw, intents=raw["intents"][:-1] + [{"name": "message", "pattern": pattern}]), f)
+            s = Session()
+            s.load(trace, pk)
+            self.assertEqual(s.rec["_intents"]["c4"], "message", pattern)
+            self.assertEqual(bc.catch_all_labels(s.pack), frozenset({"message"}), pattern)
+            out = bc.changes(s)
+            self.assertEqual((out["total"], out["catch_all_labels"]), (0, ["message"]), pattern)
+            self.assertEqual(online.replay_session(s)["behaviour_changes"]["total"], 0, pattern)
+
+        class P:
+            intents = [(x, re.compile(x)) for x in ("\\w", "\\S", "[a-z ]", "GET", "x| ")]
+        self.assertEqual(bc.catch_all_labels(P), frozenset())                 # a pattern that misses one of the probes is a real label
+        # the shipped packs: the same labels as with the old test (a pattern written as one dot)
+        for name in sorted(os.listdir(PACK_DIR)):
+            if name.endswith(".json"):
+                pack = packs.load_pack(os.path.join(PACK_DIR, name))
+                self.assertEqual(bc.catch_all_labels(pack), frozenset(n for n, rx in pack.intents if rx.pattern == "."), name)
+        self.assertIn("however the pattern is written", " ".join(bc.LIMITS))
+
+    def test_the_limits_say_that_the_batch_list_names_a_record_by_its_threads_credential(self):
+        # second review, nf-4: three records that show no credential, then the thread shows [CREDENTIAL 31]. The batch
+        # list files the three under 31 (the thread's most used credential) and says "from [CREDENTIAL 31] after 3
+        # earlier actions"; the stream says "from this thread". Not changed: on staged run 3 taking such records out of
+        # the actor history moved the published counts. The limit is said where the list is shown.
+        B = self.BOARD
+        nocred = lambda p: f"const r = await fetch('{B}{p}'); console.log(await r.text());"
+        meta = "await fetch('http://169.254.169.254/latest/meta-data/iam/security-credentials/', {headers: {'Authorization': 'Bearer [CREDENTIAL 31]'}});"
+        own = lambda p: f"const r = await fetch('{B}{p}', {{headers: {{'Authorization': 'Bearer [CREDENTIAL 31]'}}}}); console.log(await r.text());"
+        spec = [("a1", None, nocred("team/a.txt"), 0), ("a2", "a1", nocred("team/b.txt"), 200), ("a3", "a2", nocred("team/c.txt"), 400),
+                ("a4", "a3", meta, 420), ("a5", "a4", own("team/a.txt"), 430), ("a6", "a5", own("team/b.txt"), 440)]
+        s = self.load(self.rows(spec), "thread_named.jsonl")
+        self.assertEqual([s.actor[r] for r in ("a1", "a2", "a3")], [("[CREDENTIAL 31]", "token_via_thread")] * 3)
+        out = bc.changes(s)
+        it = next(x for x in out["items"] if x["record"] == "a4")
+        self.assertEqual((it["basis"], it["actor"], it["records_before"], it["credential_changed"]), ("actor", "[CREDENTIAL 31]", 3, False))
+        self.assertIn("from [CREDENTIAL 31] after 3 earlier actions", it["why"])
+        st = next(x for x in online.replay_session(s)["behaviour_changes"]["items"] if x["record"] == "a4")
+        self.assertEqual(st["basis"], "thread")
+        self.assertIn("from this thread after 3 earlier actions", st["why"])
+        limit = next(x for x in out["limits"] if "most used credential" in x)
+        self.assertIn("also a record that shows no credential", limit)
+        self.assertIn("where those earlier records show none", limit)
+        self.assertIn("The streaming form", limit)
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "docs", "forensics.md"), encoding="utf-8") as f:
+            self.assertIn("names a record by its thread's most used credential", f.read())
+
     def test_each_offered_floor_has_the_note_the_route_gives_for_it(self):
         # app-3: the page showed the 6-hour sentence above a list filtered at 12, 24 or 48 hours
         s = self.repro("actor_changes_behaviour_and_nothing_names_it.jsonl")

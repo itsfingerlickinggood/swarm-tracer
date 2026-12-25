@@ -919,11 +919,13 @@ def attribution(s):
             per_actor[agent.get(ln["actor"], ln["actor"])][bnd] += 1
             if ln.get("via_cluster"):
                 kinds["cluster"] += 1
-            for kind in {k[0] for k, *_ in ln["items"]}:
+            # in the order of the items, not of a set: kinds with the same number of runs then come out in one order
+            # whatever the hash seed of the process (a set of strings gave two orders for one trace)
+            for kind in dict.fromkeys(k[0] for k, *_ in ln["items"]):
                 kinds[kind] += 1
             for kind in (ln.get("extra") or {}).get("kinds", ()):
                 kinds["x_" + kind] += 1
-            for kind in {k[0] for k, direct, *_ in ln["items"] if direct}:
+            for kind in dict.fromkeys(k[0] for k, direct, *_ in ln["items"] if direct):
                 kinds_direct[kind] += 1
     per_actor_all = {s.actor[r][0] for r in _base(s)["acts"] if s.actor[r][1] != "run"}
     clustered = sum(len(cl["members"]) for cl in res["clusters"])
@@ -1108,11 +1110,36 @@ def _get_run(state, q):
     return run_detail(_need(state), rid)
 
 
+def _missing_in_an_allowed_folder(path, guard):
+    """True when nothing is at path and the nearest folder above it that exists passes the guard."""
+    if not isinstance(path, str) or "\x00" in path or ".." in re.split(r"[\\/]+", path.strip()):
+        return False
+    p = os.path.abspath(os.path.expanduser(path.strip()))
+    if os.path.lexists(p):
+        return False
+    up = os.path.dirname(p)
+    while not os.path.lexists(up) and os.path.dirname(up) != up:
+        up = os.path.dirname(up)
+    if not os.path.isdir(up):
+        return False
+    try:
+        guard(up)
+    except ValueError:
+        return False
+    return True
+
+
 def _get_score(state, q):
     path = q.get("path") or None
     guard = state.get("path_guard")
     if path and guard:      # a folder the caller names is held to the server's policy, as in live mode and Compare
-        path = guard(path)  # (server.check_data_path: under an allowed folder, no '..', no link out); the default is the tool's own
+        try:
+            path = guard(path)  # (server.check_data_path: under an allowed folder, no '..', no link out); the default is the tool's own
+        except ValueError:
+            # A path that does not exist is refused by the guard too. Inside a folder the server may read it is answered
+            # as it was before the guard: 200 with available false (and this_dataset), since nothing is read from it.
+            if not _missing_in_an_allowed_folder(path, guard):
+                raise
     out = dict(score_swarms(path))
     s = state.get("session")
     if s is not None and getattr(s, "loaded", False):

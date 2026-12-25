@@ -3,6 +3,7 @@
 Run from the project root:
     python3 -m unittest discover -s agenttrace/tests -t . -v
 """
+import datetime
 import json
 import os
 import random
@@ -117,6 +118,42 @@ class ReconstructTests(unittest.TestCase):
         self.assertIn("[TOKEN 9]", items)
         self.assertEqual(items["[TOKEN 9]"]["first_seen_id"], "E0010")
         self.assertAlmostEqual(items["[TOKEN 9]"]["lead_hours"], 10 * 600 / 3600, places=0)
+
+    def test_seen_then_used_gives_the_lead_in_minutes_beside_the_rounded_hours(self):
+        # the pages printed lead_hours (rounded to a tenth of an hour) in minutes: 20 minutes came out as "18 min",
+        # 10 minutes as "12 min". lead_hours stays as it was; lead_minutes is the gap between the two times.
+        for minutes, hours in ((20, 0.3), (10, 0.2), (2, 0.0), (0.5, 0.0), (95, 1.6)):
+            events = [ev(1, "note [TOKEN 5]", time="2026-07-09T12:00:00Z"),
+                      Event(id="E0002", text="auth=[TOKEN 5] go", kind="action", time=parse_time("2026-07-09T12:00:00Z") + datetime.timedelta(minutes=minutes))]
+            rec = reconstruct.reconstruct(events, self.pack, analysis.analyze(events, self.pack))
+            row = rec["seen_then_used"][0]
+            self.assertEqual((row["item"], row["lead_hours"], row["lead_minutes"]), ("[TOKEN 5]", hours, minutes), minutes)
+        # the two views print the new key: the Spread list and chart, and the Agents card
+        import shutil
+        import subprocess
+        app = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app")
+        with open(os.path.join(app, "views", "spread.js"), encoding="utf-8") as f:
+            spread = f.read()
+        with open(os.path.join(app, "views", "agents.js"), encoding="utf-8") as f:
+            agents = f.read()
+        self.assertNotIn("x.lead_hours ? hoursWord(x.lead_hours)", spread)
+        self.assertNotIn("r.lead_hours ? hoursWord(r.lead_hours)", spread)
+        self.assertIn("sameMinute(x) ?", spread)
+        self.assertIn("u.lead_minutes", agents)
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        with open(os.path.join(app, "core.js"), encoding="utf-8") as f:
+            core = f.read()
+        hours_word = next(l for l in core.splitlines() if l.startswith("const hoursWord = "))
+        helpers = "\n".join(l for l in spread.splitlines() if l.startswith("  const sameMinute = ") or l.startswith("  const leadWord = "))
+        lead = next(l for l in agents.splitlines() if l.startswith("    const lead = "))
+        script = (hours_word + "\nconst fmt = (n) => String(n);\n" + helpers + "\n" + lead + "\n"
+                  "const rows = [[20, 0.3], [10, 0.2], [2, 0.0], [0.5, 0.0], [95, 1.6], [300, 5.0], [null, 0.3], [null, 0]];\n"
+                  "console.log(JSON.stringify(rows.map(([m, h]) => { const x = {lead_minutes: m, lead_hours: h}; return [sameMinute(x) ? 'same minute' : leadWord(x), lead(x)]; })));\n")
+        got = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True, timeout=60).stdout)
+        self.assertEqual([g[0] for g in got], ["20 min", "10 min", "2 min", "same minute", "1.6 h", "5.0 h", "18 min", "same minute"])
+        self.assertEqual([g[1] for g in got], ["20 min", "10 min", "2 min", "less than a minute", "95 min", "5.0 h", "0.3 h", "0 h"])
 
     def test_carried_edge(self):
         pairs = {(e["from"], e["to"]) for e in self.rec["carried_edges"]}

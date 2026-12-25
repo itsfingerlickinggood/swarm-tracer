@@ -55,6 +55,7 @@ from .reconstruct import iso
 SESSION_GAP = 30 * 60      # a break longer than this ends an activity session
 HANDOFF_MAX = 15 * 60      # one stops, the other starts within this
 OVERLAP_AGAINST = 0.30     # share of the shorter active time both were active at once
+PARALLEL_MIN = 600         # ... and at least this many seconds of it, for the evidence "parallel"
 SMALL_THREAD = 3           # threads with at most this many named actors count as shared use
 PROGRAM_MAX_ACTORS = 12    # programs run by more named actors are templates, not identity evidence
 NAME_FAMILY_MAX = 40       # numbered-name stems with more names than this are not paired
@@ -103,17 +104,29 @@ THREAD_TIER = {
     UNSURE: "As above, but the score below does not propose the pair or holds evidence against it. A pair marked "
             "'against: parallel' was active under both credentials at the same time: one agent that holds both shows "
             "that, and so do two agents taking turns in one thread. The tool cannot tell which, so these pairs are listed "
-            "and not offered for joining here.",
+            "and not offered for joining here. Two parties taking turns are caught by that overlap in time and by nothing "
+            f"else: the records under each credential, read as sessions (records at most {SESSION_GAP // 60} minutes "
+            f"apart), must overlap for at least {PARALLEL_MIN // 60} minutes and for {round(OVERLAP_AGAINST * 100)}% of the "
+            "shorter one's active time. An exchange that is over sooner, parties whose own records are more than "
+            f"{SESSION_GAP // 60} minutes apart (each record is then a session of its own), and records with no times or "
+            "one shared time show no such overlap: that pair has nothing against it and is offered above as probably one "
+            "agent. The order of the turns (A, B, A) is not used: one agent that holds two credentials alternates them "
+            "the same way.",
     USED: "One credential was seen as data in a record before its first use, and not only in what reads as its own code; it "
           "was then used inside this actor's thread. If the thread is one agent, that agent acted under both; others may "
-          "hold that credential too, so it is not offered for joining.",
+          "hold that credential too, so it is not offered for joining. A credential that was seen as data, outside what "
+          "reads as its own code, only after its first use is judged pair by pair: it is listed here with the actors "
+          "whose threads first used it after that sighting, and may still be offered above with an actor whose thread "
+          "used it before.",
     "count": "The counts before and after accepting use the joins of the Count-by switch: high-confidence and accepted "
              "pairs, and the key-sweep rule.",
     "caveat": "Real threads can mix agents. A credential that reached the agent outside the trace, or was passed in a "
               "way the pack does not read as data (split or encoded, say), is listed as one agent under two credentials "
               "here when nothing else in the trace speaks against the pair. A pair is listed nowhere when the order of "
               "a sighting and the first use cannot be told (the trace has no times, or both carry the same time), or when "
-              "one of the two credentials has a form the pack could not read as data at all. Which sightings count as a "
+              "one of the two credentials has a form the pack could not read as data at all. What came first is read "
+              "from the times of the records: a sighting stamped later than the use it led to is not read as earlier. "
+              "Which sightings count as a "
               "credential's own code is a rule written after the staged run 3 while looking at it: a fit to one staged "
               "run, not a test. "
               "The counts are in docs/known-issues.md.",
@@ -405,7 +418,7 @@ def _score(s, base, a, b, p):
         add(ev, "messages", 1, f"{len(ab)} message{'s' if len(ab) != 1 else ''} from {a} to {b}, {len(ba)} back"
             " (one may be talking to itself).", recs)
     # against
-    if share >= OVERLAP_AGAINST and not p.same_record and ov >= 600:
+    if share >= OVERLAP_AGAINST and not p.same_record and ov >= PARALLEL_MIN:
         add(against, "parallel", -2, f"Active at the same time: their sessions overlap for {round(share * 100)}% of the shorter one's "
             f"active time ({round(ov / 3600, 1)} h), and no record uses both.", [], overlap_share=round(share, 3))
     na = {k for k in base["actor_names"].get(a, {}) if not k.startswith("place family ")}
@@ -454,10 +467,15 @@ def thread_tier(s):
     "Seen first": the token is in s.rec["seen_then_used"] (seen as data in a dated record before its first dated use)
     and not every such sighting reads as the token's own code (sightings.row_group over fx_lineage.before_use, the
     own_code_before_use of the credential view; a heuristic on the record's text). A pair is "used" when either token
-    was seen first. Otherwise the tool offers less rather than more:
+    was seen first. It is also "used" when either token was seen first FOR THIS PAIR: seen as data, in a sighting
+    that is not of an own class, after its first use anywhere and before its first use inside the threads the pair
+    shares (the owner used it, it was left on a board, a second actor's thread used it; the pair with the owner is
+    judged on its own threads). Such a row has seen_after_first_use true and no lead_hours. Otherwise the tool offers
+    less rather than more:
       - listed nowhere, counted in left_out["order_not_known"]: one of the two is seen as data, outside what reads as
         its own code, in a record whose order against the token's first use cannot be told (the record or every use
-        has no time, or both carry the same time), so "not seen before its first use" is not known;
+        has no time, or both carry the same time), so "not seen before its first use" is not known; the same when
+        the order of such a sighting against the first use inside the pair's threads cannot be told;
       - listed nowhere, counted in left_out["not_read_as_data"]: one of the two does not fully match any info pattern
         of the pack, so the pack could not have seen it as data wherever it was written;
       - "unsure" (listed, not offered): the pair's own score does not propose it (under 2 points) or holds evidence
@@ -489,10 +507,10 @@ def thread_tier(s):
     stu = {x["item"]: x for x in s.rec.get("seen_then_used", [])}
     in_pairs = {t for k, _ in cands for t in k}
     own_code, how, exposed, unordered = set(), {}, {}, set()
+    from . import fx_lineage, sightings
     if cands:
         # how each listed credential is held where it is seen as data (sightings.py, a heuristic), read without
         # building the credential view's index
-        from . import fx_lineage, sightings
         fx_lineage.prime_own_ids(s, in_pairs)
         before = fx_lineage.before_use(s, in_pairs)
         for t in in_pairs:
@@ -511,16 +529,56 @@ def thread_tier(s):
     readable = {t: any(rx.fullmatch(t) for _f, rx in s.pack.info_patterns) for t in in_pairs}   # could the pack see it as data at all
     scored = {(x["a"], x["b"]): x for x in base["scored"]}
     root = s.res["_root"]
-    roots_of = {t: Counter(root[r] for r in s.by_actor.get(t, [])) for t in in_pairs if t in seen}   # thread -> its records under t
+    times = s.rec["_times"]
+    # "seen first" is also judged per pair: a credential seen as data, outside what reads as its own code, AFTER its
+    # first use anywhere can still be seen BEFORE its first use inside the threads it shares with another credential
+    # (its owner used it, it was left on a board, a second actor's thread used it). later: the credentials with such a
+    # sighting; use_in: credential -> thread -> [earliest dated use, uses] over the records that show the credential.
+    later = {t: before[t]["after"] for t in in_pairs if t not in seen and before[t]["after"]} if cands else {}
+    use_in = defaultdict(dict)
+    if later:
+        for rid, toks in s.rec["_ids"].items():
+            for t in toks:
+                if t in later:
+                    u = use_in[t].setdefault(root[rid], [None, 0])
+                    u[1] += 1
+                    tm = times.get(rid)
+                    if tm is not None and (u[0] is None or tm < u[0]):
+                        u[0] = tm
+
+    def seen_in_between(t, roots):
+        """(time, record, class) of the earliest sighting of t that is after its first use anywhere and before its
+        first use inside these threads; "order_not_known" when that cannot be told (no use of t in these threads
+        has a time, or the sighting and that use carry the same time); None when there is no such sighting."""
+        us = [use_in[t][r] for r in roots if r in use_in[t]]
+        if t not in later or not us:
+            return None
+        dated = [u[0] for u in us if u[0] is not None]
+        if not dated:
+            return "order_not_known"
+        fu = min(dated)
+        if later[t][0][0] < fu:
+            return later[t][0]
+        return "order_not_known" if any(x[0] == fu for x in later[t]) else None
+
+    roots_of = {t: Counter(root[r] for r in s.by_actor.get(t, [])) for t in in_pairs if t in seen or t in later}   # thread -> its records under t
     pairs, changed, unsure, users, used_roots, not_offered = {}, [], [], defaultdict(list), defaultdict(set), []
+    seen_later = {}                 # credential -> (time, record, class): seen first for a pair, not for the whole trace
     for (a, b), p in cands:
         x = scored.get((a, b)) or _score(s, base, a, b, p)      # under 2 points (evidence against): not proposed
         roots = sorted(p.threads, key=lambda r: (s.order.get(r, 0), r))
         first_seen = [t for t in (a, b) if t in seen]
+        why = None
         if not first_seen:
             # offered only where the tool has something for it; a pair that fails one of these is listed nowhere
-            why = ("order_not_known" if a in unordered or b in unordered else
+            between = {t: seen_in_between(t, roots) for t in (a, b)}
+            why = ("order_not_known" if a in unordered or b in unordered or "order_not_known" in between.values() else
                    "not_read_as_data" if not (readable[a] and readable[b]) else None)
+            if why != "order_not_known":
+                first_seen = [t for t in (a, b) if between[t]]      # seen first for this pair: listed under "used"
+                for t in first_seen:
+                    seen_later.setdefault(t, between[t])
+        if not first_seen:
             if why:
                 left_out[why] += 1
                 not_offered.append((a, b, why))
@@ -544,11 +602,24 @@ def thread_tier(s):
     used = []
     for t, us in sorted(users.items()):
         us.sort(key=lambda u: (-u["records"], u["actor"]))
-        sx = seen[t]
-        used.append({"credential": t, "first_seen_record": sx["first_seen_id"], "first_seen": sx["first_seen"],
-                     "first_seen_actor": s.actor[sx["first_seen_id"]][0] if sx["first_seen_id"] in s.actor else None,
-                     "first_seen_how": how[t][0], "first_seen_how_label": how[t][1], "exposed_before_use": exposed[t],
-                     "first_used": sx["first_used"], "lead_hours": sx["lead_hours"], "records": len(s.by_actor.get(t, [])),
+        if t in seen:
+            sx = seen[t]
+            row = {"credential": t, "first_seen_record": sx["first_seen_id"], "first_seen": sx["first_seen"],
+                   "first_seen_actor": s.actor[sx["first_seen_id"]][0] if sx["first_seen_id"] in s.actor else None,
+                   "first_seen_how": how[t][0], "first_seen_how_label": how[t][1], "exposed_before_use": exposed[t],
+                   "first_used": sx["first_used"], "lead_hours": sx["lead_hours"], "lead_minutes": sx.get("lead_minutes"),
+                   "seen_after_first_use": False}
+        else:
+            # seen as data only after its first use anywhere, and before its first use inside these actors' threads:
+            # first_used stays the first use anywhere, so there is no lead to give
+            tm, rid, h = seen_later[t]
+            fu = [times[r] for r in s.by_actor.get(t, []) if t in s.rec["_ids"].get(r, ()) and times.get(r) is not None]
+            row = {"credential": t, "first_seen_record": rid, "first_seen": iso(tm),
+                   "first_seen_actor": s.actor[rid][0] if rid in s.actor else None,
+                   "first_seen_how": h, "first_seen_how_label": sightings.LABEL.get(h), "exposed_before_use": False,
+                   "first_used": iso(min(fu)) if fu else None, "lead_hours": None, "lead_minutes": None,
+                   "seen_after_first_use": True}
+        used.append({**row, "records": len(s.by_actor.get(t, [])),
                      "records_in_no_other_actors_thread": sum(n for r, n in roots_of[t].items() if r not in used_roots[t]),
                      "users": us, "users_total": len(us)})      # identity() shows the first 12 users
     used.sort(key=lambda r: (-r["users_total"], -r["records"], r["credential"]))

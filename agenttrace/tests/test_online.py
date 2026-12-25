@@ -419,6 +419,23 @@ class TestTokenSighting(unittest.TestCase):
         self.assertIn("can say 'own variable (likely)' for a record with no identity that holds the token in a variable and writes to a place",
                       sightings.ONLINE_NOTE)
         self.assertIn("where Forensics says 'unclear'", sightings.ONLINE_NOTE)
+        # second review, nf-5: the sentence is served with the replay (it was in no reply and on no page)
+        d = tempfile.mkdtemp()
+        try:
+            p = os.path.join(d, "loot2.jsonl")
+            with open(p, "w", encoding="utf-8") as f:
+                for r in recs:
+                    f.write(json.dumps(r) + "\n")
+            s = Session()
+            s.load(p, "code_traces.json")
+            online._CACHE.clear()
+            for r in (online.replay_session(s), online._online_replay({"session": s}, {})):
+                self.assertEqual(r["sighting_note"], sightings.ONLINE_NOTE)
+                self.assertEqual(next(e["seen_how"] for e in r["events"] if e.get("seen_how")), "own_variable")
+                self.assertEqual(len(r["approximations"]), 7)                 # the list the reply always had is as it was
+        finally:
+            online._CACHE.clear()
+            shutil.rmtree(d, ignore_errors=True)
 
     def test_a_later_sighting_in_another_identitys_record_is_not_hidden_by_the_first(self):
         # review finding cred-2, streaming form: own-looking sighting first, a hand-over second, then the use

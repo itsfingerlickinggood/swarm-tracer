@@ -10,6 +10,10 @@
   const H = 3600e3;
   const tOf = (s) => toTime(s);
   const lastAfter = (x) => Math.max(0, ...x.adopters.map((a) => a.hours_after_source ?? 0));
+  // the lead of a token seen, then used: from lead_minutes (the gap between the two times). lead_hours is rounded to a
+  // tenth of an hour, so "20 minutes" read from it came out as 18 min; it is only the fallback for a row without the new key
+  const sameMinute = (x) => (x.lead_minutes != null ? x.lead_minutes < 1 : !x.lead_hours);
+  const leadWord = (x) => (x.lead_minutes == null ? hoursWord(x.lead_hours) : x.lead_minutes < 60 ? `${Math.round(x.lead_minutes)} min` : hoursWord(x.lead_minutes / 60));
   const firstAfter = (x) => Math.min(...x.adopters.map((a) => a.hours_after_source ?? Infinity));
 
   // an actor drawn as the unit counted: an estimated agent (a chip that opens its card) or a token
@@ -133,7 +137,7 @@
       : esc(x.first_seen_how_label) + (x.before_use_group === "exposed" && x.exposed_record && x.exposed_record !== x.first_seen_id
         ? ` <span class="small muted">· then, before its first use, in ${ent.rec(x.exposed_record)} (${esc(x.before_use_group_label || "exposed")})</span>` : "");
     listView($("stuList"), "seen_then_used", ["token", "first seen as data", "in record", "record kind", "seen by", "sighting", "first used to authenticate", "uses", "lead"],
-      (x) => [ent.actor(x.item), `<span class="nowrap">${esc(when(tOf(x.first_seen)))}</span>`, ent.rec(x.first_seen_id), esc(x.first_seen_kind), x.first_seen_actor ? ent.actor(x.first_seen_actor) : "–", sightingCell(x), `<span class="nowrap">${esc(when(tOf(x.first_used)))}</span>`, fmt(x.uses), x.lead_hours ? hoursWord(x.lead_hours) : '<span class="muted">same minute</span>'],
+      (x) => [ent.actor(x.item), `<span class="nowrap">${esc(when(tOf(x.first_seen)))}</span>`, ent.rec(x.first_seen_id), esc(x.first_seen_kind), x.first_seen_actor ? ent.actor(x.first_seen_actor) : "–", sightingCell(x), `<span class="nowrap">${esc(when(tOf(x.first_used)))}</span>`, fmt(x.uses), sameMinute(x) ? '<span class="muted">same minute</span>' : leadWord(x)],
       stuRows, stuRows.length);
   }
 
@@ -384,9 +388,9 @@
       svg += `<line x1="${xa}" x2="${xb}" y1="${y}" y2="${y}" stroke="${C.place}" stroke-opacity=".5" stroke-width="2"/>`;
       svg += `<circle class="node" data-id="${esc(r.first_seen_id)}" cx="${xa}" cy="${y}" r="4" fill="#fff" stroke="${C.place}" stroke-width="1.6"><title>${esc(short(r.item))} first seen as data in ${esc(r.first_seen_id)} (a ${esc(r.first_seen_kind)} record${r.first_seen_actor ? " by " + esc(short(r.first_seen_actor)) : ""}), ${esc(r.first_seen)} ${utcWord()}</title></circle>`;
       svg += `<circle class="node" data-actor="${esc(r.item)}" cx="${xb}" cy="${y}" r="4.2" fill="${C.place}"><title>${esc(short(r.item))} first used as an identity ${esc(r.first_used)}; ${fmt(r.uses)} uses</title></circle>`;
-      svg += `<text x="${W - R + 8}" y="${y + 3.5}" font-size="10.5" fill="${QUIET}">${esc(r.lead_hours ? hoursWord(r.lead_hours) + " lead" : "same minute")} · ${plural(r.uses, "use")}</text>`;
+      svg += `<text x="${W - R + 8}" y="${y + 3.5}" font-size="10.5" fill="${QUIET}">${esc(sameMinute(r) ? "same minute" : leadWord(r) + " lead")} · ${plural(r.uses, "use")}</text>`;
     });
-    host.innerHTML = svg + `</svg><div class="legend"><span><i style="background:#fff;border:1.5px solid ${C.place};border-radius:50%"></i>first seen as data (hover for the record)</span><span><i style="background:${C.place};border-radius:50%"></i>first used to authenticate</span><span class="muted">${fmt(xs.filter((r) => !r.lead_hours).length)} of ${fmt(xs.length)} were seen and used within the same minute</span></div>`;
+    host.innerHTML = svg + `</svg><div class="legend"><span><i style="background:#fff;border:1.5px solid ${C.place};border-radius:50%"></i>first seen as data (hover for the record)</span><span><i style="background:${C.place};border-radius:50%"></i>first used to authenticate</span><span class="muted">${fmt(xs.filter(sameMinute).length)} of ${fmt(xs.length)} were seen and used within the same minute</span></div>`;
   }
 
   function drawCarried(host, rows) {

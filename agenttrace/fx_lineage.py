@@ -135,12 +135,15 @@ def sighting_of(s, rid, tok):
 
 def before_use(s, toks):
     """{token: {"classes": {class id: n}, "exposed": (time, record, class, identity, place) or None,
-    "unordered": {class id: n}}} for each token of toks. classes and exposed are about the sightings dated before
-    the token's first dated use: what the credential view's row split rests on (_data_mentions: "before" and
-    "exposed"). unordered counts the sightings whose order against the first use cannot be told: the sighting or
-    every use has no time, or both carry the same time. Computed for a few tokens without the heavy index; the token
-    sign, the seen-then-used list and the thread tier read it. Cached per session; when the credential view's index
-    is already built its figures are taken, so the two cannot differ."""
+    "unordered": {class id: n}, "after": ((time, record, class), ...)}} for each token of toks. classes and exposed
+    are about the sightings dated before the token's first dated use: what the credential view's row split rests on
+    (_data_mentions: "before" and "exposed"). unordered counts the sightings whose order against the first use
+    cannot be told: the sighting or every use has no time, or both carry the same time. after lists, oldest first,
+    the sightings dated after the first use that are not of an own class (sightings.OWN): the thread tier asks
+    whether one of them is earlier than the token's first use inside a thread it shares with another credential.
+    Computed for a few tokens without the heavy index; the token sign, the seen-then-used list and the thread tier
+    read it. Cached per session; when the credential view's index is already built its figures are taken, so the
+    two cannot differ."""
     cache = s.__dict__.setdefault("_sight_before", {})
     need = {tok for tok in toks if tok not in cache}
     if not need:
@@ -151,7 +154,8 @@ def before_use(s, toks):
         for tok in need:
             ex = d["exposed"].get(tok)
             cache[tok] = {"classes": dict(d["before"].get(tok, {})), "exposed": tuple(ex[1:]) if ex else None,
-                          "unordered": dict(d["unordered"].get(tok, {}))}
+                          "unordered": dict(d["unordered"].get(tok, {})),
+                          "after": tuple(x[1:] for x in sorted(d["after"].get(tok, ())))}
         return cache
     prime_own_ids(s, need)
     times, ids_of = s.rec["_times"], s.rec["_ids"]
@@ -172,7 +176,7 @@ def before_use(s, toks):
                 seen[item].append(((t is None, t or 0, s.order[e.id]), t, e.id) + tuple(_sighting(s, e, item, ids, shared, len(items))))
     for tok in need:
         fu = first_use.get(tok)
-        classes, unordered, ex = Counter(), Counter(), None
+        classes, unordered, ex, after = Counter(), Counter(), None, []
         for _k, t, rid, how, who, place in sorted(seen.get(tok, ()), key=lambda x: x[0]):
             if t is not None and fu is not None and t < fu:
                 classes[how] += 1
@@ -180,7 +184,9 @@ def before_use(s, toks):
                     ex = (t, rid, how, who, place)
             elif t is None or fu is None or t == fu:
                 unordered[how] += 1
-        cache[tok] = {"classes": dict(classes), "exposed": ex, "unordered": dict(unordered)}
+            elif how not in sightings.OWN:
+                after.append((t, rid, how))
+        cache[tok] = {"classes": dict(classes), "exposed": ex, "unordered": dict(unordered), "after": tuple(after)}
     return cache
 
 
@@ -399,6 +405,7 @@ def _data_mentions(s):
     before = defaultdict(Counter)  # item -> class -> sightings dated before the token's first use
     exposed = {}                   # item -> (key, t, record, class, identity, place): the earliest such sighting
     unordered = defaultdict(Counter)   # item -> class -> sightings whose order against the first use cannot be told
+    after = defaultdict(list)          # item -> (key, t, record, class): sightings after the first use, not of an own class
     for e in s.events:
         if not s.pack.info_patterns:
             break
@@ -424,13 +431,16 @@ def _data_mentions(s):
                         exposed[item] = (k, t, e.id) + c
                 elif t is None or fu is None or t == fu:      # no time on one side, or the same time
                     unordered[item][c[0]] += 1
+                elif c[0] not in sightings.OWN:
+                    after[item].append((k, t, e.id, c[0]))
             if item not in first_seen or k < first_seen[item][0]:
                 first_seen[item] = (k, e.id)
                 how[item] = c[0]
             if ids and t is not None:
                 carry.append((t, e.id, list(ids), item))
     got = {"first_seen": {k: v[1] for k, v in first_seen.items()}, "mentions": mentions, "carry": carry,
-           "first_use": first_use, "how": how, "before": before, "exposed": exposed, "unordered": unordered}
+           "first_use": first_use, "how": how, "before": before, "exposed": exposed, "unordered": unordered,
+           "after": after}
     ix["data"] = got
     return got
 
