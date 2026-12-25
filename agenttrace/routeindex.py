@@ -103,8 +103,9 @@ ROUTES = {
         "the pack as JSON"),
     # ---------------------------------------------------------------- Agents
     ("GET", "/api/x/identity"): ("Agents: identity, roles, attribution", {"actor": "only what concerns this actor", "limit": "proposals to return (default 400)"},
-        "Merge proposals (which named actors may be one agent), groups, the agent estimate, and the two lists of credentials that "
-        "meet in one thread. All of it is a heuristic; nothing is joined until a pair is accepted with identity_decide.", None),
+        "Merge proposals (which named actors may be one agent), groups, the agent estimate, and the three lists of credentials that "
+        "meet in one thread (offered, listed and not offered, used in other actors' threads). All of it is a heuristic; nothing is "
+        "joined until a pair is accepted with identity_decide.", None),
     ("GET", "/api/x/roles"): ("Agents: identity, roles, attribution", {"role": "only this role", "offset": PAGE, "limit": "rows to return (default 500)"},
         "Each named actor's role in the message graph, by a fixed rule.", None),
     ("POST", "/api/x/identity_decide"): ("Agents: identity, roles, attribution", {},
@@ -117,7 +118,7 @@ ROUTES = {
     ("GET", "/api/x/attribution_score"): ("Agents: identity, roles, attribution",
         {"path": "a folder of simulated swarms under one of the folders this server may read (default: reports/validation/swarms beside the package)"},
         "Attribution scored on simulated swarms that have a truth file, and the hold-out result for the loaded dataset. A path "
-        "outside the allowed folders is a 400.", None),
+        "outside the allowed folders is a 400; a path inside them at which nothing is answers 200 with available false.", None),
     # ---------------------------------------------------------------- Count by agent
     ("GET", "/api/x/units_map"): ("Count by agent", {}, "Which named actors each estimated agent holds.", None),
     ("GET", "/api/x/units_summary"): ("Count by agent", {"unit": "agent (default) or token"},
@@ -288,13 +289,16 @@ FIELDS = {
         "rows[].before_use_group": "only for name=seen_then_used: exposed, own or unclear, the group of all sightings before the first use",
         "rows[].before_use_group_label": "only for name=seen_then_used: that group in words",
         "rows[].exposed_record": "only for name=seen_then_used: the earliest record of an exposed class before the first use, or null",
+        "rows[].lead_minutes": "only for name=seen_then_used: minutes from first_seen to first_used, from the two times (lead_hours is the same gap rounded to a tenth of an hour)",
     },
     ("GET", "/api/x/identity"): {
         "proposals[].tier": "changed_credential, two_credentials_not_offered, credential_used_in_thread or null",
         "thread_tier.changed": "pairs of credentials in one small thread that the score proposes with nothing against (at most 200; with actor at most 20): probably one agent under two credentials, offered for a decision",
         "thread_tier.unsure": "pairs of credentials in one small thread that the score does not propose or holds evidence against (at most 200; with actor at most 20): listed, not offered",
         "thread_tier.unsure_total": "(not with actor) how many such pairs there are",
-        "thread_tier.used": "credentials seen as data first and then used in other actors' threads (at most 200; not in the reply with actor); never offered as a merge",
+        "thread_tier.used": "credentials seen as data first and then used in other actors' threads (at most 200; not in the reply with actor); never offered as a merge. "
+                            "Each row has lead_minutes (minutes from the sighting to the first use) and seen_after_first_use: true when the sighting is after the "
+                            "credential's first use anywhere and before its first use inside these actors' threads (lead_hours and lead_minutes are then null)",
         "thread_tier.used_as": "only with actor: its row of used, or null",
         "thread_tier.uses": "only with actor: credentials seen as data first that its threads use (at most 20)",
         "thread_tier.estimated_agents_if_changed_accepted": "(not with actor) the agent estimate of the Count-by switch if every changed pair not rejected were accepted",
@@ -345,6 +349,7 @@ FIELDS = {
         "events[].seen_how": "only on the event of a first use of an item seen earlier: the class of that sighting, with seen_record",
         "events[].before_use_group": "only on that event: exposed, own or unclear, the group of the sightings before the first use that the stream kept",
         "events[].exposed_record": "only on that event, when before_use_group is exposed: the earliest record of an exposed class",
+        "sighting_note": "one fixed sentence on what events[].seen_how can and cannot say when a sighting is classed as it is read (no write places yet, the thread's identity so far)",
     },
     ("GET", "/api/x/live_status"): {
         "main_alarms": "how many main alarms have fired in the data read so far",
@@ -390,9 +395,11 @@ FIELDS = {
                   "read_and_write), change_in_the_pack (the rule of a pack that could change it, or null: nothing in a pack)",
         "headline": "null unless the level is poor; then 'The pack reads part of this trace poorly.' when the checks a rule of the pack can "
                     "change reach the tenth by themselves, else 'The tool reads part of this trace poorly.'",
-        "note": "the sentence the app shows after the headline, each count with its cause; null unless the level is poor",
+        "note": "the sentence the app shows after the headline, each count with its cause; null unless the level is poor. With a count of "
+                "identity_not_read it says that a placeholder is counted whatever it stands for, also a redacted password that no request presents",
         "beside_note": "one sentence on the records under read_and_write (rule R5, not a fault of the pack), whatever the level; null when there are none",
-        "rows": "only with check: event rows as in /api/events (for identity_not_read each also has how, counted, how_text), with total, counted and offset beside them",
+        "rows": "only with check: event rows as in /api/events (for identity_not_read each also has how, counted, how_text), with total, counted and offset beside them; "
+                "counted is how many of total count toward the level: 0 for read_and_write, which is beside the count",
     },
     ("GET", "/api/x/writeback"): {
         "counted": "always false: no row is in any delivery count",

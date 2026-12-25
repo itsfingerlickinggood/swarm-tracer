@@ -999,6 +999,8 @@ def replay_session(s, tolerance_h=0.25):
            # distinct-actor alarm was still open then; see the last entry of APPROXIMATIONS
            "thread_votes_stopped_at": out["thread_votes_stopped_at"],
            "thread_votes_stop_mattered": out["thread_votes_stop_mattered"], "keep_votes": out["keep_votes"],
+           # what the class of a sighting (events[].seen_how) can and cannot say when it is read record by record
+           "sighting_note": sightings.ONLINE_NOTE,
            # a heuristic list, apart from "events" and from "compare" (agenttrace/behavior_change.py)
            "behaviour_changes": changes_block(out["monitor"])}
     return res

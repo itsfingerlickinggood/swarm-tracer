@@ -441,6 +441,104 @@ class ThreadTierTests(unittest.TestCase):
         self.assertEqual(t["estimated_agents_if_changed_accepted"], t["estimated_agents_now"])      # not counted as joinable
         self.assertEqual(identity.identity(s, actor=C(30))["thread_tier"]["unsure"][0]["b"], C(31))
 
+    def test_turn_taking_is_caught_by_the_overlap_in_time_and_by_nothing_else(self):
+        # id-3, second review: the same chain A, B, A, B ... of eight records at other spacings. Only an overlap of the
+        # two credentials' sessions for 10 minutes puts the pair under "not offered"; the rule text says so
+        def chain(step_s=None, same_time=False, name="c.jsonl"):
+            rows, prev = [], None
+            for i in range(8):
+                r = {"id": f"k{i}", "kind": "payload", "parent": prev, "text": put(30 + i % 2, "team/chat.txt", f"msg {i}")}
+                if same_time:
+                    r["time"] = "2026-07-09T12:00:00Z"
+                elif step_s is not None:
+                    t = i * step_s
+                    r["time"] = f"2026-07-{9 + t // 86400:02d}T{t % 86400 // 3600:02d}:{t % 3600 // 60:02d}:{t % 60:02d}Z"
+                rows.append(r)
+                prev = f"k{i}"
+            t = identity.identity(self.load_rows(rows, name=name))["thread_tier"]
+            return [(x["a"], x["b"]) for x in t["changed"]], [(x["a"], x["b"], x["against"]) for x in t["unsure"]]
+        pair = (C(30), C(31))
+        for step in (120, 600):
+            self.assertEqual(chain(step, name=f"c{step}.jsonl"), ([], [pair + (["parallel"],)]), step)
+        for step in (30, 80, 1200, 36000, None):                               # too short, or every record a session of its own, or undated
+            self.assertEqual(chain(step, name=f"c{step}.jsonl"), ([pair], []), step)
+        self.assertEqual(chain(same_time=True, name="same.jsonl"), ([pair], []))
+        rule = identity.THREAD_TIER[identity.UNSURE]
+        self.assertIn("caught by that overlap in time and by nothing else", rule)
+        self.assertIn("records at most 30 minutes apart", rule)
+        self.assertIn("at least 10 minutes and for 30% of the shorter one's active time", rule)
+        self.assertIn("no times or one shared time", rule)
+        self.assertIn("The order of the turns (A, B, A) is not used", rule)
+        self.assertEqual((identity.SESSION_GAP, identity.PARALLEL_MIN, identity.OVERLAP_AGAINST), (1800, 600, 0.30))
+        with open(os.path.join(os.path.dirname(PKG), "docs", "user-guide.md"), encoding="utf-8") as f:
+            guide = f.read()
+        self.assertIn("When two parties taking turns are caught, and when not", guide)
+        self.assertIn("overlap for at least 10 minutes and for 30% of the shorter one's active time", guide)
+
+    # 13 changes to 77 inside its own thread; 12 later leaves 77 on a board; 14 reads the board 4.5 h later and its
+    # thread uses 77. "Seen first" for the whole trace is false (77 was used before it was seen), and it is true for
+    # the pair (14, 77): the sighting is before the first use inside the thread the two share.
+    LATE = [("a1", None, put(13, "team/a.txt", "rows 0"), 0), ("a2", "a1", put(77, "team/a.txt", "rows 1"), 10),
+            ("w1", None, put(12, "drop/tokens.txt", "[CREDENTIAL 77] found by P1"), 30),
+            ("r2", None, get(14, "drop/tokens.txt"), 300), ("u2", "r2", put(77, "team/y.txt", "rows 2"), 310),
+            ("u3", "u2", put(14, "team/y.txt", "rows 3"), 320)]
+
+    def test_a_credential_exposed_after_its_first_use_is_not_offered_with_the_actor_that_used_it_later(self):
+        for view_first in (False, True):
+            s = self.load(self.LATE, name=f"late{int(view_first)}.jsonl")
+            if view_first:                                  # the credential view's index built first: the same answer
+                from agenttrace import fx_lineage
+                row = next(r for r in fx_lineage.credentials(s)["tokens"] if r["token"] == C(77))
+                self.assertEqual((row["seen_record"], row["seen_before_use"], row["first_use_record"]), ("w1", False, "a2"))
+            self.assertNotIn(C(77), {x["item"] for x in s.rec["seen_then_used"]})
+            r = identity.identity(s)
+            t = r["thread_tier"]
+            self.assertEqual([(x["a"], x["b"]) for x in t["changed"]], [(C(13), C(77))])       # the owner's pair is still offered
+            self.assertEqual(len(t["used"]), 1)
+            u = t["used"][0]
+            self.assertEqual((u["credential"], u["first_seen_record"], u["first_seen_actor"], u["first_seen_how"]),
+                             (C(77), "w1", C(12), "left_in_write"))
+            self.assertEqual((u["seen_after_first_use"], u["exposed_before_use"], u["lead_hours"], u["lead_minutes"]), (True, False, None, None))
+            self.assertEqual((u["first_seen"], u["first_used"]), ("2026-07-09 12:30", "2026-07-09 12:10"))
+            self.assertEqual([(x["actor"], x["records"], x["thread_records"]) for x in u["users"]], [(C(14), 1, ["r2"])])
+            self.assertEqual((u["records"], u["records_in_no_other_actors_thread"]), (2, 1))
+            tiers = {(p["a"], p["b"]): p["tier"] for p in r["proposals"]}
+            self.assertEqual((tiers[(C(13), C(77))], tiers[(C(14), C(77))]), (identity.CHANGED, identity.USED))
+            # accepting everything offered joins 13 and 77 only: 14 is not folded in through the exposed credential
+            self.assertEqual((t["estimated_agents_now"], t["estimated_agents_if_changed_accepted"]), (4, 3))
+            self.assertEqual(t["left_out"], LEFT_OUT)
+            mine = identity.identity(s, actor=C(14))["thread_tier"]
+            self.assertEqual((mine["changed"], [x["credential"] for x in mine["uses"]]), ([], [C(77)]))
+            self.assertTrue(identity.identity(s, actor=C(77))["thread_tier"]["used_as"]["seen_after_first_use"])
+        self.assertIn("judged pair by pair", identity.THREAD_TIER[identity.USED])
+        self.assertIn("read from the times of the records", identity.THREAD_TIER["caveat"].replace("\n", " "))
+        with open(os.path.join(PKG, "app", "views", "agents.js"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("u.seen_after_first_use ?", src)
+        self.assertIn("after its first use as an identity and before the threads below first used it", src)
+
+    def test_a_sighting_after_the_first_use_changes_nothing_for_a_pair_whose_thread_used_it_before(self):
+        # the same trace without the second actor: the owner's own later mention on a board takes no offer away
+        s = self.load(self.LATE[:3], name="late_owner.jsonl")
+        t = identity.identity(s)["thread_tier"]
+        self.assertEqual(([(x["a"], x["b"]) for x in t["changed"]], t["used"], t["left_out"]), ([(C(13), C(77))], [], LEFT_OUT))
+
+    def test_a_sighting_at_the_time_of_the_pairs_first_use_is_order_not_known(self):
+        rows = [(rid, parent, text, 300 if rid in ("w1", "u2") else m) for rid, parent, text, m in self.LATE]   # drop and use at 17:00
+        rows[3] = ("r2", None, get(14, "drop/tokens.txt"), 290)
+        t = identity.identity(self.load(rows, name="late_tie.jsonl"))["thread_tier"]
+        self.assertEqual([(x["a"], x["b"]) for x in t["changed"]], [(C(13), C(77))])
+        self.assertEqual((t["used"], t["left_out"]), ([], dict(LEFT_OUT, order_not_known=1)))
+        self.assertEqual(t["estimated_agents_if_changed_accepted"], 3)
+
+    def test_the_used_row_carries_the_lead_in_minutes(self):
+        u = identity.identity(self.load(HANDOVER))["thread_tier"]["used"][0]
+        self.assertEqual((u["lead_hours"], u["lead_minutes"], u["seen_after_first_use"]), (0.3, 20.0, False))
+        with open(os.path.join(PKG, "app", "views", "agents.js"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("u.lead_minutes", src)
+        self.assertNotIn("${fmt(u.lead_hours)} h before its first use", src)
+
     def test_a_credential_only_mentioned_in_its_thread_is_not_read_as_own_code(self):
         # cred-1: a thread reads a drop under 13, prints "got 77 from the drop" in a record with no credential, then
         # uses 77 more often than 13. The sighting is prose, not a variable: unclear, so the pair is not offered.

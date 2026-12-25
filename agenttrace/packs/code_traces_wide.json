@@ -280,7 +280,7 @@
     }
   ],
   "variable_identity": {
-    "assign": "(?<![#/])(?<![#/]\\s)(?<![#/]\\s(?:let|var)\\s)(?<![#/]\\sconst\\s)(?<![#/]\\sexport\\s)\\b([A-Za-z_]\\w{0,12})\\s*[:=]\\s*['\"]?(\\[CREDENTIAL \\d+\\])",
+    "assign": "(?<![#/])(?<![#/][ \\t])(?<![#/][ \\t](?:let|var)[ \\t])(?<![#/][ \\t]const[ \\t])(?<![#/][ \\t]export[ \\t])\\b([A-Za-z_]\\w{0,12})\\s*[:=]\\s*['\"]?(\\[CREDENTIAL \\d+\\])",
     "use": "(Bearer\\s*['\"]\\s*\\+\\s*{var}\\b|Bearer \\{{var}\\}|Bearer \\$\\{?{var}\\b\\}?|Bearer %s['\"]\\s*%\\s*\\(?\\s*{var}\\b|Bearer \\{\\}['\"]\\s*\\.format\\(\\s*{var}\\b|['\"]Authorization['\"]\\s*:\\s*{var}\\b)"
   },
   "info_patterns": [

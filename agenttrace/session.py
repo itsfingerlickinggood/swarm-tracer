@@ -8,6 +8,7 @@ operations, messages in and out, and copies of the same program under other acto
 import json
 import os
 import re
+import threading
 from collections import Counter, defaultdict
 
 from . import analysis, coverage, insight, messages, model, packs, reconstruct
@@ -47,6 +48,11 @@ def _canonical_order(flow):
     for k in ("top_channels", "_channels"):
         if flow.get(k):
             flow[k].sort(key=lambda p: (-p.get("deliveries", 0), -p.get("actors", 0), str(p.get("channel"))))
+
+
+# One lock for the pack-coverage count of every session. It is module-level because a Session is pickled for the disk
+# cache and a lock cannot be; sessions seldom count at the same time, and the count of one is a second or two.
+_COVERAGE_LOCK = threading.Lock()
 
 
 class Session:
@@ -291,12 +297,16 @@ class Session:
         """Where the trace is likely read wrongly or not at all (agenttrace/coverage.py): counted on first use, then
         kept with the session. It reads the operations and actors already computed and changes none of them."""
         if getattr(self, "_coverage", None) is None:
-            try:
-                # _touched: shared with writeback.for_session, so the records that wrote a place are walked once for both
-                self._coverage = coverage.compute(self.events, self.pack, self.rec, self.res, ops=self.op_list, actor=self.actor,
-                                                  touched=self.__dict__.setdefault("_touched", {}))
-            except Exception as e:           # the report is an extra: it must never stop a load
-                self._coverage = coverage.failed(e)
+            # one count per session also when several requests ask at the same moment (the page's first requests
+            # after `serve --input`): the second check, inside the lock, finds the report the first caller made
+            with _COVERAGE_LOCK:
+                if getattr(self, "_coverage", None) is None:
+                    try:
+                        # _touched: shared with writeback.for_session, so the records that wrote a place are walked once for both
+                        self._coverage = coverage.compute(self.events, self.pack, self.rec, self.res, ops=self.op_list, actor=self.actor,
+                                                          touched=self.__dict__.setdefault("_touched", {}))
+                    except Exception as e:           # the report is an extra: it must never stop a load
+                        self._coverage = coverage.failed(e)
         return self._coverage
 
     def warnings(self):

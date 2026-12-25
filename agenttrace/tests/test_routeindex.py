@@ -246,6 +246,7 @@ class FieldTests(Clean):
         check(s, "/api/sim", {}, ["signals[].seen_how", "signals[].note", "signals[].before_use_group"])
         check(s, "/api/list", {"name": "seen_then_used"}, ["rows[].first_seen_how", "rows[].first_seen_how_label", "rows[].before_use_group",
                                                            "rows[].before_use_group_label", "rows[].exposed_record"])
+        check(s, "/api/list", {"name": "seen_then_used"}, ["rows[].lead_minutes"])
         check(s, "/api/x/online_replay", {}, ["events[].seen_how", "events[].before_use_group"])
         s = self.load(os.path.join(REPRO, "token_handover_graded_unclear.jsonl"))      # a token in a record of an exposed class
         check(s, "/api/sim", {}, ["signals[].exposed_record"])

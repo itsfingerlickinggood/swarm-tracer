@@ -247,6 +247,8 @@ class RecordsThePackReadsExactlyTests(unittest.TestCase):
     """Honest records in forms the pack reads exactly are not flagged, and a trace made of them has level none_found."""
     H = '{"Authorization": "Bearer [CREDENTIAL 5]"}'
 
+    RW = rec(1, 1, f'URL = "{B}/a.txt"\nold = requests.get(URL, headers={H}).text\nrequests.request("PUT", URL, data=old + "x", headers={H})')
+
     def quiet(self, texts, pack="code_traces.json"):
         s, _ = load([rec(i, i, t) for i, t in enumerate(texts, 1)], pack)
         c = s.coverage()
@@ -273,6 +275,33 @@ class RecordsThePackReadsExactlyTests(unittest.TestCase):
 
     def test_a_head_check_before_a_write_is_not_a_write_back(self):
         self.quiet([f'if requests.head("{B}/a.txt", headers={self.H}).status_code == 404:\n    requests.request("PUT", "{B}/a.txt", data="x", headers={self.H})'])
+
+    def test_a_head_written_as_a_grouped_flag_or_a_wget_spider_before_a_write_is_not_a_write_back(self):
+        # second review, N4: curl -sI, curl -Is and wget --spider check that the file is there and fetch nothing of it;
+        # they were taken for the read before the write (curl -I and --head were not)
+        auth = '-H "Authorization: Bearer [CREDENTIAL 5]"'
+        put = f'curl -s -X PUT {auth} --data-binary @n.txt "{B}/a.txt"'
+        for check in (f'curl -I {auth} "{B}/a.txt"', f'curl -sI {auth} "{B}/a.txt"', f'curl -Is {auth} "{B}/a.txt"',
+                      f'curl -sSLI {auth} "{B}/a.txt"', f'curl -s --head {auth} "{B}/a.txt"', f'wget -q --spider "{B}/a.txt"'):
+            s = self.quiet([check + "\n" + put])
+            self.assertEqual(writeback.for_session(s)[1]["write_back"], 0, check)
+        # a read stays a read: -i prints the response headers WITH the body, -s and -sS are no HEAD
+        for read in (f'curl -s {auth} "{B}/a.txt"', f'curl -i {auth} "{B}/a.txt"', f'curl -sS {auth} "{B}/a.txt"', f'wget -qO- "{B}/a.txt"'):
+            s, _ = load([rec(1, 1, read + "\n" + put)])
+            self.assertEqual(s.coverage()["_records"]["read_and_write"], ["R1"], read)
+            self.assertEqual(writeback.for_session(s)[1]["write_back"], 1, read)
+
+    def test_a_write_option_inside_a_quoted_argument_of_curl_is_not_a_write_form(self):
+        # second review, N4: -H "X-Note: use -d later" holds no option of the command
+        auth = '-H "Authorization: Bearer [CREDENTIAL 5]"'
+        self.quiet([f'curl -s {auth} -H "X-Note: use -d later" "{B}/a.txt"', f"curl -s {auth} -H 'X-Note: upload with -T f, or --data x' \"{B}/a.txt\"",
+                    f'curl -s {auth} -H "X-Why: run curl -X PUT {B}/b.txt next" "{B}/a.txt"',
+                    f'curl -s {auth} -H "X-Why: or -X DELETE it" "{B}/a.txt"'])
+        # an option whose VALUE is quoted starts outside the quotes and still counts, as does one after a quoted argument
+        s, _ = load([rec(1, 1, f"curl -s {auth} -X 'PATCH' \"{B}/a.txt\""), rec(2, 2, f'curl -s {auth} -H "X-Note: plain" -d "x=1" "{B}/a.txt"'),
+                     rec(3, 3, f"os.system('curl -s {auth} -T n.txt {B}/a.txt')"), rec(4, 4, f"curl -s {auth} -X 'DELETE' \"{B}/a.txt\"")])
+        c = s.coverage()
+        self.assertEqual((c["_records"]["write_form_not_known"], c["_records"]["delete_read_as_read"]), (["R1", "R2", "R3"], ["R4"]))
 
     def test_a_lookup_of_the_address_in_a_dictionary_is_not_a_read(self):
         self.quiet([f'URL = "{B}/a.txt"\nlast = seen.get(URL)\nrequests.request("PUT", URL, data="x", headers={self.H})'])
@@ -415,6 +444,35 @@ class CountedOnFirstUseTests(unittest.TestCase):
             s.summary(), s.coverage()
             self.assertEqual(compute.call_count, 1)                      # ... and once
         self.assertEqual(list(summ).index("coverage"), list(summ).index("warnings") + 1)      # the key is where it was
+
+    def test_requests_that_ask_at_the_same_moment_count_the_report_once(self):
+        # second review, cov-lock: after `serve --input` nothing has asked for the summary, and the page's first
+        # requests arrive together; each of them counted the report
+        import threading
+        import time
+        s, _ = load(self.ROWS)
+        real, calls, gate = coverage.compute, [], threading.Barrier(4)
+
+        def slow(*a, **kw):
+            calls.append(1)
+            time.sleep(0.2)                    # long enough for the other three to arrive while this one counts
+            return real(*a, **kw)
+
+        got = []
+
+        def ask(i):
+            gate.wait(timeout=10)
+            got.append((s.summary() if i % 2 else s.coverage()) is not None)
+        with mock.patch.object(coverage, "compute", side_effect=slow):
+            ts = [threading.Thread(target=ask, args=(i,)) for i in range(4)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join(timeout=30)
+        self.assertEqual((len(calls), got), (1, [True] * 4))
+        self.assertEqual(s.summary()["coverage"], coverage.public(s.coverage()))
+        import pickle
+        pickle.dumps(s.coverage())             # the lock is not kept on the session, which goes to the disk cache
 
     def test_the_route_alone_counts_it_too(self):
         s, _ = load(self.ROWS)
@@ -569,6 +627,40 @@ class IdentitySplitTests(unittest.TestCase):
         self.assertIn("same credential", page["rows"][0]["how_text"])
 
 
+class PlaceholderCaveatTests(unittest.TestCase):
+    """Second review, N6: identity_not_read counts a placeholder whatever it stands for. The count is left as it is
+    (it is published for staged run 3); the note, the check's own text and the docs say what it also counts."""
+
+    def test_a_trace_of_database_scripts_is_counted_and_the_note_says_what_it_counted(self):
+        rows = [rec(i, i, f'import psycopg2\nconn = psycopg2.connect(host="db{i}.internal", user="app", password="[CREDENTIAL {5 + i % 4}]")\n'
+                          'cur = conn.cursor()\ncur.execute("select 1")') for i in range(1, 41)]
+        for pack in ("code_traces.json", "code_traces_wide.json"):
+            s, _ = load(rows, pack)
+            c = s.coverage()
+            self.assertEqual((c["level"], c["identity"]["flagged"], c["identity"]["records"], c["places"]["records"]), ("poor", 40, 40, 0), pack)
+            self.assertEqual(c["headline"], coverage.HEADLINE)
+            self.assertIn("A placeholder is counted whatever it stands for; a redacted password that no request presents counts too", c["note"])
+            self.assertIn("although nothing in it is read wrongly", c["note"])
+            self.assertTrue(c["note"].startswith("A heuristic count: 40 of 40 records that hold a credential placeholder were left without a named actor"))
+            effect = next(k for k in c["checks"] if k["key"] == "identity_not_read")["effect"]
+            self.assertIn("whether or not the record makes a request", effect)
+            self.assertIn("a redacted database password", effect)
+
+    def test_a_note_without_an_identity_count_does_not_carry_the_sentence(self):
+        s, _ = load(RouteAndCliTests.ROWS)
+        c = s.coverage()
+        self.assertEqual((c["level"], c["identity"]["flagged"]), ("poor", 0))
+        self.assertNotIn("placeholder is counted", c["note"])
+
+    def test_the_docs_say_it(self):
+        docs = os.path.join(os.path.dirname(PKG), "docs")
+        for name in ("packs.md", "api.md"):
+            with open(os.path.join(docs, name), encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn("redacted database password", text, name)
+            self.assertIn("whether or not the record makes a request", text, name)
+
+
 class LevelTests(unittest.TestCase):
     def test_levels(self):
         poor, _ = load([rec(1, 1, f"import requests\nrequests.put('{B}/a.txt', data='x', headers={{'Authorization': 'Bearer [CREDENTIAL 5]'}})")])
@@ -687,6 +779,10 @@ class RouteAndCliTests(unittest.TestCase):
         self.assertEqual(get["coverage"](state, {}), coverage.public(s.coverage()))
         page = get["coverage"](state, {"check": "write_form_not_known", "id": "R1", "q": "a"})      # smoke's generic parameters are ignored
         self.assertEqual((page["total"], [r["id"] for r in page["rows"]]), (1, ["R1"]))
+        self.assertEqual(page["counted"], 1)                              # a check of the count: every listed record counts
+        # second review, N5: read_and_write is beside the count, so none of its records counts toward the level
+        wb = get["coverage"]({"session": load([RecordsThePackReadsExactlyTests.RW])[0]}, {"check": "read_and_write"})
+        self.assertEqual((wb["total"], wb["counted"], [r["id"] for r in wb["rows"]]), (1, 0, ["R1"]))
         with self.assertRaises(ValueError):
             get["coverage"](state, {"check": "nope"})
         with self.assertRaises(ValueError):

@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 from collections import Counter
 
 from agenttrace import attribution, groundtruth
@@ -283,6 +284,98 @@ class HoldoutRecoversStyledAgents(unittest.TestCase):
         self.assertGreater(h["bands"]["high"]["links"], 20)
         self.assertGreaterEqual(h["bands"]["high"]["precision"], 0.95)
         self.assertGreater(h["coverage"], 0.5)
+
+
+class OrderOfEvidenceKindsTests(unittest.TestCase):
+    """Second review: the evidence kinds of a link were counted from a set of strings, so two kinds with the same
+    number of runs came out in an order that depended on the hash seed of the process."""
+
+    SCRIPT = ("import json, os, sys, tempfile\n"
+              "os.environ['SWARM_TRACER_NO_CACHE'] = '1'\n"
+              "from agenttrace import attribution\n"
+              "from agenttrace.session import Session\n"
+              "from agenttrace.tests.test_attribution import _styled_trace\n"
+              "with tempfile.TemporaryDirectory() as d:\n"
+              "    p = os.path.join(d, 't.jsonl')\n"
+              "    _styled_trace(p)\n"
+              "    s = Session()\n"
+              "    s.load(p, 'code_traces.json', {}, 't')\n"
+              "    a = attribution.attribution(s)\n"
+              "print(json.dumps([[k['key'], k['runs'], k['direct_runs']] for k in a['evidence_kinds']]))\n")
+
+    def test_kinds_with_the_same_number_of_runs_come_out_in_one_order_under_any_hash_seed(self):
+        import subprocess
+        import sys
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        got = {}
+        for seed in ("0", "3", "4", "5"):        # 0 and 3 gave two orders before the change
+            env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONPATH=root)
+            out = subprocess.run([sys.executable, "-B", "-c", self.SCRIPT], capture_output=True, text=True, env=env, cwd=root, timeout=300)
+            self.assertEqual(out.returncode, 0, out.stderr[-2000:])
+            got[seed] = json.loads(out.stdout.strip().splitlines()[-1])
+        runs = [n for _k, n, _d in got["0"]]
+        self.assertTrue(any(runs.count(n) > 1 for n in runs), ("the trace has two kinds with the same number of runs", got["0"]))
+        self.assertEqual(len({json.dumps(v) for v in got.values()}), 1, got)
+        self.assertEqual(got["0"], [["id", 3, 3], ["ph", 1, 1], ["combo", 1, 0]])       # ties in the order of the links' items
+
+
+class ScorePathTests(unittest.TestCase):
+    """The route's path goes through the server's guard. A folder the server may not read stays refused; a path inside
+    an allowed folder at which nothing is, is answered as before the guard: available false, with this_dataset."""
+
+    def setUp(self):
+        from agenttrace import server
+        self.server = server
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.allowed = os.path.join(self.tmp.name, "allowed")
+        self.outside = os.path.join(self.tmp.name, "outside")
+        os.mkdir(self.allowed), os.mkdir(self.outside)
+        old = list(server.EXTRA_ROOTS)
+        server.EXTRA_ROOTS[:] = [self.allowed]
+        self.addCleanup(lambda: server.EXTRA_ROOTS.__setitem__(slice(None), old))
+        self.state = {"session": None, "path_guard": server.check_data_path}
+
+    def score(self, path, state=None):
+        return attribution.GET["attribution_score"](state or self.state, {"path": path})
+
+    def test_a_missing_path_in_an_allowed_folder_is_answered_and_not_refused(self):
+        for path in (os.path.join(self.allowed, "nowhere"), os.path.join(self.allowed, "a", "b", "nowhere"), os.path.join(self.allowed, "gone.jsonl")):
+            out = self.score(path)
+            self.assertEqual((out["available"], out["why"]), (False, f"no simulated swarms with a truth file under {path}"), path)
+            self.assertIn("command", out)
+        self.assertFalse(self.score(self.allowed)["available"])                         # an allowed folder that exists: as before
+
+    def test_a_missing_path_is_answered_with_the_loaded_dataset(self):
+        p = os.path.join(self.tmp.name, "t.jsonl")
+        _styled_trace(p)
+        s = Session()
+        s.load(p, "code_traces.json", {}, "t")
+        out = self.score(os.path.join(self.allowed, "nowhere"), dict(self.state, session=s))
+        self.assertFalse(out["available"])
+        self.assertEqual(out["this_dataset"], attribution.attribution(s).get("holdout"))
+        self.assertIn("this_dataset_agent_pooled", out)
+
+    def test_a_path_the_server_may_not_read_is_still_refused(self):
+        refused = {os.path.join(self.outside, "nowhere"): "No file or folder at",                                # missing, outside: the guard's own words
+                   self.outside: "is outside the folders this server may read",                               # there, outside
+                   os.path.join(self.allowed, "..", "outside", "nowhere"): "may not contain '..'",
+                   os.path.join(self.allowed, "x", "..", "..", "outside"): "may not contain '..'",
+                   os.path.join(self.allowed, "no\x00where"): "NUL"}
+        with unittest.mock.patch.object(attribution, "score_swarms") as score:
+            for path, why in refused.items():
+                with self.assertRaises(ValueError, msg=path) as e:
+                    self.score(path)
+                self.assertIn(why, str(e.exception), path)
+            score.assert_not_called()
+
+    def test_a_missing_path_under_a_file_or_behind_a_link_out_is_refused(self):
+        with open(os.path.join(self.allowed, "f.jsonl"), "w", encoding="utf-8") as f:
+            f.write("{}\n")
+        os.symlink(self.outside, os.path.join(self.allowed, "link"))
+        for path in (os.path.join(self.allowed, "f.jsonl", "nowhere"), os.path.join(self.allowed, "link", "nowhere")):
+            with self.assertRaises(ValueError, msg=path):
+                self.score(path)
 
 
 if __name__ == "__main__":

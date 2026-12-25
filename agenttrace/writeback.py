@@ -42,8 +42,12 @@ NOTE = ("Possible deliveries into write-back records. Not counted: these rows ar
         "seen.get(url) is not, and a lookup on an object that is named like a client still is. The tool does not see "
         "whether that request was sent, whether it succeeded or what it returned.")
 
-# a request that names the place and fetches nothing of its content
-NOT_A_READ = re.compile(r"['\"](?:DELETE|HEAD|OPTIONS)['\"]|(?:-X\s*|--request[ =]\s*)(?:DELETE|HEAD|OPTIONS)\b|\s-I\b|--head\b|"
+# a request that names the place and fetches nothing of its content. HEAD is curl's -I, alone or in a group of the
+# short options that take no value (-sI, -Is, -sSLI), and --head; wget --spider only checks that the file is there.
+# The group is matched in its own letter case: curl's -i (print the response headers with the body) is a read.
+CURL_BARE_FLAGS = "sSLkvfigNqOJRGajlnpZ46"
+NOT_A_READ = re.compile(r"['\"](?:DELETE|HEAD|OPTIONS)['\"]|(?:-X\s*|--request[ =]\s*)(?:DELETE|HEAD|OPTIONS)\b|"
+                        r"(?-i:\s-[" + CURL_BARE_FLAGS + r"]*I[" + CURL_BARE_FLAGS + r"]*(?![\w-]))|--head\b|--spider\b|"
                         r"\.(?:delete|head|options)\s*\(", re.I)
 # a write verb in any usual form, whatever the pack lists as a write of the place. Looked for only inside the request
 # call's own text: a record that writes a place twice, the first time in a form the pack does not list (requests.put

@@ -394,7 +394,10 @@ def reconstruct(events, pack, res):
             t0, rid, kind, fam = prior[0]
             seen_then_used.append({"item": item, "family": fam, "first_seen": iso(t0), "first_seen_id": rid,
                                    "first_seen_kind": kind, "first_used": iso(tu), "uses": uses[item],
-                                   "lead_hours": round((tu - t0) / 3600, 1)})
+                                   "lead_hours": round((tu - t0) / 3600, 1),
+                                   # lead_hours is rounded to a tenth of an hour (6 minutes) and stays as it was;
+                                   # lead_minutes is the same gap in minutes, from the two times, for the pages
+                                   "lead_minutes": round((tu - t0) / 60, 2)})
     seen_then_used.sort(key=lambda r: r["first_used"])
 
     # identities the pack marks as shared by many agents (for example one evaluation key)

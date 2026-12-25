@@ -87,6 +87,8 @@ STILL_READS = {     # known limits: writes this pack still calls a read (the shi
     "the verb held in a variable": f'verb = "PUT"\nrequests.request(verb, "{A}", data="x", headers={H})\n',
     "fetch with the options held in a variable": f"const o = {{method: 'POST', body: 'x'}};\nawait fetch('{A}', o);\n",
     "urllib Request(address, data) with no method": f'urllib.request.urlopen(urllib.request.Request("{A}", b"x"))\n',
+    "curl -T- with no space after the option": f'echo x | curl -s -T- "{A}"\n',
+    "curl -T beside a quoted argument that holds the word curl": f'curl -s -T n.txt -A "my curl wrapper" "{A}"\n',
 }
 NOT_READ_AT_ALL = {     # known limit of the reader, not of a pack: url="..." is taken for an assignment to a name called url
     "session.put(url=...)": f's.put(url="{A}", data="x", headers={H})\n',
@@ -145,6 +147,19 @@ ACTOR = {      # the record's actor is [CREDENTIAL 1]
     "shell, assignment without quotes": 'TOKEN=[CREDENTIAL 1]\ncurl -H "Authorization: Bearer $TOKEN" ' + A + "\n",
     "another credential held as data": 'TOKEN = "[CREDENTIAL 1]"\nfound = "[CREDENTIAL 2]"\nh = {"Authorization": f"Bearer {TOKEN}"}\nprint(found)\n',
     "a name that is a prefix of the used one": "const tok = '[CREDENTIAL 2]';\nconst token = '[CREDENTIAL 1]';\nfetch(u, {headers: {Authorization: `Bearer ${token}`}});\n",
+}
+_PY = 'r = requests.get("' + A + '", headers={"Authorization": f"Bearer {TOKEN}"})\n'
+_JS = "const r = await fetch('" + A + "', {headers: {'Authorization': `Bearer ${token}`}});\n"
+_SH = 'curl -s -H "Authorization: Bearer $TOKEN" "' + A + '"\n'
+AFTER_A_LINE_THAT_ENDS_IN_A_COMMENT_SIGN = {      # the record's actor is [CREDENTIAL 1]: the assignment is on a line of its own
+    "an empty '#' line before": '# settings\n#\nTOKEN = "[CREDENTIAL 1]"\n' + _PY,
+    "a '#####' banner before": '####################\nTOKEN = "[CREDENTIAL 1]"\n' + _PY,
+    "a '/* ... */' comment on the line before": "/* my token */\nconst token = '[CREDENTIAL 1]';\n" + _JS,
+    "'*/' closing a block comment on the line before": "/**\n * config\n */\nconst token = '[CREDENTIAL 1]';\n" + _JS,
+    "an empty '//' line before": "// config\n//\nlet token = '[CREDENTIAL 1]';\n" + _JS,
+    "a shell line that ends in / before": 'BASE=https://pkg.example.net/artifactory/\nTOKEN="[CREDENTIAL 1]"\n' + _SH,
+    "cd /srv/app/ before an export": 'cd /srv/app/\nexport TOKEN="[CREDENTIAL 1]"\n' + _SH,
+    "a comment that ends in an address with a slash": '# docs: https://wiki.example.org/tokens/\nTOKEN = "[CREDENTIAL 1]"\n' + _PY,
 }
 NO_ACTOR = {
     "shell name that only starts like the used one": 'TOKEN="[CREDENTIAL 2]"\necho "Bearer $TOKENS"\n',
@@ -403,10 +418,36 @@ class CredentialInAVariable(unittest.TestCase):
                      "// my token\nconst token = '[CREDENTIAL 1]';\nfetch(u, {headers: {Authorization: `Bearer ${token}`}});\n"):
             self.assertEqual(self.ids(text), {"[CREDENTIAL 1]"}, text)
 
+    def test_an_assignment_on_the_line_after_a_line_that_ends_in_a_comment_sign_is_followed(self):
+        # the guard against commented-out assignments looked back over a line break (it was written with \s): a real
+        # assignment under an empty '#' or '//' line, a banner, '*/' or a line ending in a slash lost its credential
+        for name, text in AFTER_A_LINE_THAT_ENDS_IN_A_COMMENT_SIGN.items():
+            self.assertEqual(self.ids(text), {"[CREDENTIAL 1]"}, name)
+        assign = raw(WIDE)["variable_identity"]["assign"]
+        self.assertNotIn("\\s)", assign[:assign.index("\\b(")])            # no lookbehind of the guard crosses a line
+        # the commented-out forms on the same line stay unread, also with a tab after the sign
+        for text in ('#\tTOKEN = "[CREDENTIAL 9]"\nTOKEN = os.environ["TOKEN"]\nh = {"Authorization": f"Bearer {TOKEN}"}\n',
+                     'x = 1  # TOKEN = "[CREDENTIAL 9]"\nTOKEN = os.environ["TOKEN"]\nh = {"Authorization": f"Bearer {TOKEN}"}\n',
+                     "// let token = '[CREDENTIAL 9]';\nconst token = process.env.TOKEN;\nfetch(u, {headers: {Authorization: `Bearer ${token}`}});\n",
+                     '# export TOKEN="[CREDENTIAL 9]"\nTOKEN="$(cat ~/.token)"\ncurl -H "Authorization: Bearer $TOKEN" x\n'):
+            self.assertEqual(self.ids(text), set(), text)
+
     def test_known_limit_a_comment_with_other_words_before_the_assignment_is_followed(self):
         text = '# old: TOKEN = "[CREDENTIAL 9]"\nTOKEN = os.environ["TOKEN"]\nh = {"Authorization": f"Bearer {TOKEN}"}\n'
         self.assertEqual(self.ids(text), {"[CREDENTIAL 9]"})
         self.assertEqual(self.ids(text, SHIPPED), set())
+
+    def test_known_limit_commented_out_forms_the_guard_does_not_see(self):
+        # docs/packs.md names them: the guard looks one character (and one keyword) behind the name, on the same line
+        tail = 'TOKEN = os.environ["TOKEN"]\nh = {"Authorization": f"Bearer {TOKEN}"}\n'
+        jtail = "const token = process.env.TOKEN;\nfetch(u, {headers: {Authorization: `Bearer ${token}`}});\n"
+        still = {"two or more spaces after the sign": '#   TOKEN = "[CREDENTIAL 9]"\n' + tail,
+                 "a block comment on one line": "/* token = '[CREDENTIAL 9]'; */\n" + jtail,
+                 "a line of a block comment": "/*\n * token = '[CREDENTIAL 9]'\n */\n" + jtail,
+                 "inside a docstring": '"""\nold value: see vault\nTOKEN = "[CREDENTIAL 9]"\n"""\n' + tail}
+        for name, text in still.items():
+            self.assertEqual(self.ids(text), {"[CREDENTIAL 9]"}, name)
+            self.assertEqual(self.ids(text, SHIPPED), set(), name)
 
     def test_known_limit_a_name_given_another_value_later_or_shared_with_an_object_key_names_a_held_credential(self):
         held = {

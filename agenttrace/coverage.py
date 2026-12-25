@@ -79,7 +79,9 @@ CHECKS = [   # key, group, what is counted, what it does to the numbers, what to
      "hold a credential placeholder that no identity rule of the pack matched, and were left without a named actor or were "
      "named through their thread by a credential that is not in their own text",
      "The record has no actor of its own: it falls into an anonymous run, or takes its thread's actor. The placeholder may be "
-     "the record's own credential held in a variable (f\"Bearer {TOKEN}\"), or data the record only carries; the tool cannot tell which.",
+     "the record's own credential held in a variable (f\"Bearer {TOKEN}\"), or data the record only carries; the tool cannot tell which. "
+     "It is counted whatever it stands for and whether or not the record makes a request: a redacted database password "
+     "in a script that calls no address is counted too.",
      "variable_identity.use (a credential held in a variable) or identity_patterns"),
     ("address_not_resolved", "places",
      "name the address of a channel of the pack and make a request, with no operation counted on any place of that channel",
@@ -284,10 +286,21 @@ def _goes_on(rx, m):
     return bool(longer and len(longer.group(1)) > len(m.group(1)))
 
 
+_SHELL_QUOTED = re.compile(r"""\\.|'[^']*'|"(?:[^"\\]|\\.)*\"""", re.S)
+
+
 def _form(seg, forms):
+    """The first form of forms that the text of one call shows. In a curl or wget command a form that starts inside
+    a quoted argument is not an option of the command (-H "X-Note: use -d later") and does not count; an option whose
+    value is quoted (-X 'PUT') starts outside the quotes and does."""
+    quoted = None
     for name, rx in forms:
-        if rx.search(seg):
-            return name
+        for m in rx.finditer(seg):
+            if quoted is None:
+                quoted = ([q.span() for q in _SHELL_QUOTED.finditer(seg) if q.group(0)[0] in "'\""]
+                          if SHELL_CALL.match(seg) else [])
+            if not any(lo < m.start() < hi for lo, hi in quoted):
+                return name
     return None
 
 
@@ -472,6 +485,9 @@ def compute(events, pack, rec, res, ops=None, actor=None, touched=None):
     return out
 
 
+# said with every count of identity_not_read: the check looks at the placeholder, not at what the record does with it
+PLACEHOLDER_CAVEAT = ("A placeholder is counted whatever it stands for; a redacted password that no request presents "
+                      "counts too, so a trace of such records is called poorly read although nothing in it is read wrongly.")
 HEADLINE = "The pack reads part of this trace poorly."      # when what a rule of the pack can change is a tenth or more by itself
 HEADLINE_TOOL = "The tool reads part of this trace poorly."   # when it takes the address checks, which no pack changes, to reach the tenth
 
@@ -507,7 +523,8 @@ def note(c):
             + ([f"{v:,} hold{'s' if v == 1 else ''} a write or a DELETE in a form the channel's write rule does not list"] if v else [])
         parts.append(f"{p['flagged']:,} of {p['records']:,} records on the pack's places {'is' if p['flagged'] == 1 else 'are'} likely read wrongly or not at all: "
                      + ", ".join(causes) + (f" ({a + v - p['flagged']:,} of them both)" if a + v > p["flagged"] else ""))
-    return ("A heuristic count: " + "; ".join(parts) + ". Deliveries through these records can be missing or wrong. "
+    return ("A heuristic count: " + "; ".join(parts) + ". " + (PLACEHOLDER_CAVEAT + " " if i["flagged"] else "") +
+            "Deliveries through these records can be missing or wrong. "
             "Every count shown is what the pack read; none is corrected for this.")
 
 
@@ -566,9 +583,11 @@ def _get(state, q):
         if r in how:      # identity_not_read lists also the records beside the count; each row says which it is
             row["how"], row["counted"], row["how_text"] = how[r], HOW[how[r]][0], HOW[how[r]][1]
         rows.append(row)
-    # counted: how many of the listed records count toward the check's count, share and level (all, but for identity_not_read)
-    return {"check": key, "total": len(ids), "counted": sum(1 for r in ids if HOW[how[r]][0]) if how else len(ids),
-            "offset": offset, "rows": rows}
+    # counted: how many of the listed records count toward the share and the level. All of them, but for
+    # identity_not_read (some of its records are listed beside the count) and for a check that is beside the count
+    # as a whole (read_and_write: in_level false), where it is 0.
+    counted = 0 if key in BESIDE_KEYS else sum(1 for r in ids if HOW[how[r]][0]) if how else len(ids)
+    return {"check": key, "total": len(ids), "counted": counted, "offset": offset, "rows": rows}
 
 
 GET = {"coverage": _get}
