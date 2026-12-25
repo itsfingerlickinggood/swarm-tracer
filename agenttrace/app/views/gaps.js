@@ -43,14 +43,19 @@
     let wb = null;
     try { wb = await cached("/api/x/writeback?limit=200"); } catch { wb = null; }
     const host = $("wbCard");
+    const wanted = S.openWriteback;      // set by the Overview's coverage table: the reader asked for this card
+    if (S.tab === "gaps") S.openWriteback = false;
     if (S.tab !== "gaps" || !host || !wb || !wb.summary || !(wb.summary.write_back > 0)) return;
     const m = wb.summary, rows = wb.rows || [];
     const body = `<p><b>${fmt(m.possible)}</b> possible, not counted. ${fmt(m.write_back)} of ${fmt(m.write_operations)} write operations show a request to the same place before the write.${m.possible_same_program > 0 ? ` ${fmt(m.possible_same_program)} of the rows pair two records that start with the same program text; the counting rule would not count such a pair (R27).` : ""}</p>`
+      // "same program" stands in the first cell, where a narrow pane shows it without scrolling the table sideways; the
+      // times stand under the record ids so that the six columns fit the pane
       + table(["possible sender", "possible receiver", "place", "earlier write", "write-back record", "read seen"],
-        rows.map((o) => [ent.actor(o.from), ent.actor(o.to), ent.place(o.channel), `${ent.rec(o.write_id)} <span class="muted small">${esc(o.write_time || "")}</span>`, `${ent.rec(o.write_back_id)} <span class="muted small">${esc(o.write_back_time || "")}</span>`, `<span style="white-space:nowrap">${o.read_seen === "name" ? "through a name" : "in the call"}</span>${o.same_program ? '<br><span class="muted small" style="white-space:nowrap">same program</span>' : ""}`]), true)
+        rows.map((o) => [`${ent.actor(o.from)}${o.same_program ? '<br><span class="muted small wbsame" style="white-space:nowrap" title="The two records start with the same program text; the counting rule would not count such a pair (R27).">same program</span>' : ""}`, ent.actor(o.to), ent.place(o.channel), `${ent.rec(o.write_id)}<br><span class="muted small nowrap">${esc(o.write_time || "")}</span>`, `${ent.rec(o.write_back_id)}<br><span class="muted small nowrap">${esc(o.write_back_time || "")}</span>`, `<span style="white-space:nowrap">${o.read_seen === "name" ? "through a name" : "in the call"}</span>`]), true)
       + (wb.total > rows.length ? `<p class="small muted">Showing the first ${fmt(rows.length)} of ${fmt(wb.total)}. The whole list: possible_write_back.csv from the flow command, or /api/x/writeback?offset=${rows.length}.</p>` : "");
     host.innerHTML = card("Possible messages into write-back records (not counted)", body, { sub: "A record that reads a place and writes it back is counted as a write only (counting rule R5), so the message into it is not counted. Each row pairs such a record with the latest earlier write of the same place by another actor. A heuristic: the read is taken from the record's code; the tool does not see whether the request was sent or what it returned. These rows are in no message count, pair or chart and not in deliveries.csv. Do not add them to the message count." });
     bindRows(host, (i) => selectEvent(rows[i].write_back_id));
+    if (wanted) { host.scrollIntoView({ block: "start" }); S.scroll.gaps = $("left").scrollTop; }
   }
   const qtag = (q) => { const v = Q[q] || Q.all; return `<span class="qtag" style="--c:${v.c}"${v.tab ? ` data-gotab="${v.tab}"` : ""}>${esc(q)}</span>`; };
   function row(r) {

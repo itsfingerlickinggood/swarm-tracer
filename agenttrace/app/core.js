@@ -938,8 +938,11 @@ function drawRibbon(s) {
   const notes = w.length ? `<span class="rbnote"><b>${fmt(w.length)}</b><button type="button" class="link" data-gonotes title="${esc(w.join("\n\n"))}">${w.length === 1 ? "note" : "notes"} on how the trace was read</button></span>` : "";
   // pack coverage (agenttrace/coverage.py): said on every tab when its level is poor; the checks are on the Overview.
   // Like the note before it, its class is not rb, so the counted items keep their positions. A summary without the key draws nothing.
+  // The headline comes with the report: it names the pack only when what a rule of the pack can change reaches the tenth by
+  // itself; otherwise the mark does not say "pack" either. Records counted by rule R5 (read and write in one record) never raise the level.
+  const coverHead = s.coverage?.headline || "Part of this trace is read poorly.";
   const cover = s.coverage?.level === "poor"
-    ? `<span class="rbcover"><b>poor</b><button type="button" class="link" data-gocover title="${esc(`The pack reads part of this trace poorly. ${s.coverage.note || ""} Click for the checks.`)}">pack coverage (heuristic)</button></span>` : "";
+    ? `<span class="rbcover"><b>poor</b><button type="button" class="link" data-gocover title="${esc(`${coverHead} ${s.coverage.note || ""} Click for the checks.`)}">${/^The pack /.test(coverHead) ? "pack coverage (heuristic)" : "reading of this trace (heuristic)"}</button></span>` : "";
   $("ribbon").innerHTML = notes + cover + [
     // an undated trace read in file order (--order-clock): the span and the dated share would be invented numbers
     s.order_clock ? ['<span title="No record carries a time. Each record was given a time from its position in the file, so order is as logged and every clock time, wait and rate is invented.">order-only clock: times are not real</span>', "file order"]

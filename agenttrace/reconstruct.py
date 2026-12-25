@@ -229,6 +229,58 @@ def in_comment(text, pos):
     return bool(_INLINE_COMMENT.search(prefix))
 
 
+_COMMENT_OPEN = re.compile(r"(?:^|\s)/\*")
+_COMMENT_FOR_GOOD = re.compile(r"(?:^|\s)(?://|#\s)")
+
+
+def _line_comment_test(line):
+    """pos -> in_comment(line, pos) for one line, built once: the same answers without searching the line again
+    for every position. A closed /* ... */ ends a comment, so one 'comment starts here' position is not enough."""
+    head = line.lstrip()
+    ind = len(line) - len(head)
+    perm = next((ind + len(mk) for mk in ("//", "#", "/*", "* ", "-- ") if head.startswith(mk)), None)
+    m = _COMMENT_FOR_GOOD.search(line)
+    if m and (perm is None or m.end() < perm):
+        perm = m.end()                               # from here on the line is a comment for good
+    opens = [m.end() for m in _COMMENT_OPEN.finditer(line)]
+    closes, i = [], line.find("*/") if opens else -1
+    while i >= 0:
+        closes.append(i)
+        i = line.find("*/", i + 1)
+
+    def test(pos):
+        if perm is not None and pos >= perm:
+            return True
+        k = bisect.bisect_right(opens, pos) - 1
+        if k < 0:
+            return False
+        j = bisect.bisect_left(closes, opens[k])     # the latest /* before pos: open unless a */ lies wholly between the two
+        return not (j < len(closes) and closes[j] + 2 <= pos)
+    return test
+
+
+def comment_map(text):
+    """pos -> in_comment(text, pos), for a caller that asks about many positions of one text (every call start or
+    placeholder of a record). in_comment searches the line before the position each time, which is quadratic on a
+    long line; this builds one test per line and gives the same answers (agenttrace/tests/test_coverage.py holds
+    the two together)."""
+    if len(text) <= 4096:                # a short text: each search is short, and a test per line would cost more than it saves
+        return lambda pos: in_comment(text, pos)
+    starts, tests = [], {}
+
+    def at(pos):
+        if not starts:
+            starts.append(0)
+            starts.extend(m.end() for m in re.finditer("\n", text))
+        ls = starts[bisect.bisect_right(starts, pos) - 1]      # where the line of pos starts: just past the last line break before pos
+        t = tests.get(ls)
+        if t is None:
+            le = text.find("\n", ls)
+            t = tests[ls] = _line_comment_test(text[ls:le if le >= 0 else len(text)])
+        return t(pos - ls)
+    return at
+
+
 def intent_of(e, pack):
     if not is_action(e, pack):
         return None

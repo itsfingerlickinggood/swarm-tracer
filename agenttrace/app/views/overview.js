@@ -66,7 +66,8 @@
     <details class="card ovmethod"><summary><h3>How the data was read</h3></summary>${method(s)}</details>`;
 
     host.querySelectorAll(".hb[data-intent]").forEach((b) => b.addEventListener("click", () => goEvents({ intent: b.dataset.intent })));
-    host.querySelectorAll("[data-gotab]").forEach((b) => b.addEventListener("click", () => goTab(b.dataset.gotab)));
+    // the coverage table's button to the write-back list: the What's missing tab scrolls to the card once it is filled
+    host.querySelectorAll("[data-gotab]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.openwb) S.openWriteback = true; goTab(b.dataset.gotab); }));
     if (S.openCoverage) { S.openCoverage = false; showCoverage(); }      // came from the top bar's "pack coverage" mark
     const g = $("glance");
     const draw = () => glance(g, s, sim, ctx, ms);
@@ -260,19 +261,25 @@
       <p class="small muted">Counts here are dated ${term("action", "actions")} only; the Inspector also counts undated actions and the responses credited to an actor. Sent and received include messages with anonymous runs.</p>`;
   }
 
-  // Pack coverage (agenttrace/coverage.py): where the pack reads this trace poorly, a heuristic count. A summary without
-  // the key (an older export of the hosted demo) shows nothing.
+  // Pack coverage (agenttrace/coverage.py): where this trace is likely read wrongly or not at all, a heuristic count. A
+  // summary without the key (an older export of the hosted demo) shows nothing. The headline of a poor level comes with the
+  // report (c.headline): it names the pack only when what a rule of the pack can change reaches the tenth by itself. Records
+  // that read a place and write it back are read as written and counted by rule R5: they have a sentence of their own
+  // (c.beside_note) and are never under the headline.
   const COVER_LEAD = {
-    poor: "The pack reads part of this trace poorly.",
-    some: "A few records are in a form the pack does not read; under a tenth of either group, so no banner is shown.",
-    none_found: "No record was counted by a coverage check. That is not proof that the pack reads everything: a form that neither the pack nor these checks know is not seen.",
+    poor: "Part of this trace is read poorly.",      // an export made before the report carried its headline
+    some: "A few records are likely read wrongly or not at all; under a tenth of either group, so no banner is shown.",
+    none_found: "No record was counted toward the level by a coverage check. That is not proof that the pack reads everything: a form that neither the pack nor these checks know is not seen.",
     not_checked: "Not checked: this pack has no identity rule and no place pattern that this trace touches.",
   };
+  const coverLead = (c) => (c.level === "poor" ? c.headline || COVER_LEAD.poor : COVER_LEAD[c.level] || "");
+  // a share that rounds to 0% of a count that is not zero is shown as "<1%"
+  const sharePct = (count, share) => (count > 0 && share != null && share < 0.005 ? "<1%" : pct(share));
 
   function coverBanner(s) {
     const c = s.coverage;
     if (!c || c.level !== "poor") return "";
-    return `<div class="warn ovcover" role="status"><b>${esc(COVER_LEAD.poor)}</b> ${esc(c.note || "")} <button type="button" class="link" data-gocover>Show the checks</button></div>`;
+    return `<div class="warn ovcover" role="status"><b>${esc(coverLead(c))}</b> ${esc(c.note || "")} <button type="button" class="link" data-gocover>Show the checks</button></div>`;
   }
 
   function coverage(s) {
@@ -282,8 +289,8 @@
     const rows = [];
     for (const k of c.checks || []) {
       if (k.count) rows.push([
-        `<span class="nowrap"><b>${fmt(k.count)}</b> of ${fmt(k.of)}</span> <span class="muted nowrap">(${pct(k.share)})</span>`,
-        `Records that ${esc(k.what)}.${k.forms ? ` <span class="muted">Forms: ${Object.entries(k.forms).map(([f, n]) => `<code>${esc(f)}</code> ${fmt(n)}`).join(", ")}.</span>` : ""}<br><span class="muted">${esc(k.effect)}</span>${k.see?.tab ? ` <button type="button" class="link small" data-gotab="${esc(k.see.tab)}">Open the list on the ${esc((document.querySelector(`#tabs button[data-tab="${k.see.tab}"]`)?.textContent || k.see.tab).replace(/\s*\d[\d,]*\s*$/, "").trim())} tab</button>` : ""}`,
+        `<span class="nowrap"><b>${fmt(k.count)}</b> of ${fmt(k.of)}</span> <span class="muted nowrap">(${sharePct(k.count, k.share)})</span>${k.in_level === false ? ' <span class="muted nowrap">beside the count</span>' : ""}`,
+        `Records that ${esc(k.what)}.${k.forms ? ` <span class="muted">Forms: ${Object.entries(k.forms).map(([f, n]) => `<code>${esc(f)}</code> ${fmt(n)}`).join(", ")}.</span>` : ""}<br><span class="muted">${esc(k.effect)}</span>${k.see?.tab ? ` <button type="button" class="link small" data-gotab="${esc(k.see.tab)}" data-openwb="1">Open the list on the ${esc((document.querySelector(`#tabs button[data-tab="${k.see.tab}"]`)?.textContent || k.see.tab).replace(/\s*\d[\d,]*\s*$/, "").trim())} tab</button>` : ""}`,
         examples(k)]);
       // beside the check: listed, and not counted toward the share or the level
       for (const b of k.beside || []) rows.push([
@@ -292,8 +299,9 @@
         examples(b)]);
     }
     return `<h4 id="ovcoverage">Pack coverage <span class="muted small">heuristic</span></h4>
-    <p class="small${c.level === "poor" ? " warnc" : ""}">${esc(COVER_LEAD[c.level] || "")}${c.level === "poor" ? ` ${esc(c.note || "")}` : ""}${c.error ? ` The checks could not run: ${esc(c.error)}` : ""}</p>
-    ${rows.length ? table(["records", "what was counted, and what it does to the numbers", "examples"], rows) + `<p class="small muted">Counted from the text of each action record after the analysis; no operation, actor or message is changed by it. Of ${fmt(c.identity.records)} records that hold a credential placeholder and ${fmt(c.places.records)} records on the pack's places. The banner and the mark in the top bar show when a tenth or more of either group is counted; the tenth is a judgement, and the verb forms the checks know were written after reading one staged run. Full lists: <code>/api/x/coverage?check=…</code>.</p>` : ""}`;
+    <p class="small${c.level === "poor" ? " warnc" : ""}">${esc(coverLead(c))}${c.level === "poor" ? ` ${esc(c.note || "")}` : ""}${c.error ? ` The checks could not run: ${esc(c.error)}` : ""}</p>
+    ${c.beside_note ? `<p class="small" id="ovcoverbeside">${esc(c.beside_note)}</p>` : ""}
+    ${rows.length ? table(["records", "what was counted, and what it does to the numbers", "examples"], rows) + `<p class="small muted">Counted from the text of each action record after the analysis; no operation, actor or message is changed by it. Of ${fmt(c.identity.records)} records that hold a credential placeholder and ${fmt(c.places.records)} records on the pack's places. The banner and the mark in the top bar show when a tenth or more of either group is counted toward the level; they name the pack only when the checks a rule of the pack can change reach the tenth by themselves. Records marked "beside the count" are read as written and never raise the level. The tenth is a judgement, and the verb forms the checks know were written after reading one staged run. Full lists: <code>/api/x/coverage?check=…</code>.</p>` : ""}`;
   }
 
   function method(s) {

@@ -169,7 +169,7 @@
       <div class="lvevb">
         <div>${s && (ev.type === "alert" || ev.type === "sign" || ev.type === "alarm") ? `<span class="lvsev">${esc(ev.type === "alert" ? s.label : ev.type === "alarm" ? "main alarm" : FAMILY[ev.family]?.label || "sign")}</span> ` : ""}${ev.type === "behaviour" ? '<span class="lvsev">heuristic</span> ' : ""}<b>${esc(ev.text)}</b>${ev.initial ? ' <span class="small muted">(already in the first load)</span>' : ""}</div>
         ${ev.why ? `<div class="small muted">${esc(ev.why)}</div>` : ""}
-        ${ev.detail ? `<div class="small lvdetail">${esc(ev.detail)}</div>` : ""}
+        ${ev.detail ? `<div class="small lvdetail">${richText(ev.detail)}</div>` : ""}
         ${ev.type === "alarm" && ev.trust ? `<div class="small lvtrust">How far to trust it: ${esc(ev.trust)}</div>` : ""}
         ${ev.type === "alert" && ev.note ? `<div class="small lvtrust">${esc(ev.note)}</div>` : ""}
         ${ev.type === "sign" && ev.note ? `<div class="small muted">${esc(ev.note)}</div>` : ""}

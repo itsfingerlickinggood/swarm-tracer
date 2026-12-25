@@ -64,7 +64,13 @@ class Session:
             return
         self._analyze(path, pack_file, mapping, name)
         try:
-            self.summary()   # computed once here, so a cached session needs no recomputation either
+            # computed once here, so a cached session needs no recomputation either. The pack-coverage report is the
+            # one part left for first use (summary(), coverage()): it is an extra that costs a tenth or more of the
+            # analysis, and a caller that never asks for the summary does not pay for it. A session that goes to the
+            # disk cache is filled first, so a restored one carries the report.
+            self._summary = self._build_summary()
+            if cache.wanted(path, pack_file, mapping):
+                self.summary()
         except Exception:
             self._summary = None   # the app will raise it where the summary is asked for, as before
             return
@@ -216,6 +222,8 @@ class Session:
     def summary(self):
         if getattr(self, "_summary", None) is None:
             self._summary = self._build_summary()
+        if self._summary.get("coverage") is None:      # the pack-coverage report is counted on first use, not inside every load
+            self._summary["coverage"] = coverage.public(self.coverage())
         return self._summary
 
     def _build_summary(self):
@@ -244,7 +252,7 @@ class Session:
             "auto_shared": [{"identity": t, "share_of_runs": s} for t, s in self.auto_shared],
             "read_report": self.read_report,
             "warnings": self.warnings(),
-            "coverage": coverage.public(self.coverage()),           # where the pack reads this trace poorly: a heuristic count, see coverage.py
+            "coverage": None,           # where the trace is likely read wrongly: a heuristic count (coverage.py), filled in by summary()
             "order_clock": bool(getattr(self, "order_clock", False)),
             "records": n,
             "kinds": res["kinds"],
@@ -280,11 +288,13 @@ class Session:
         }
 
     def coverage(self):
-        """Where the pack reads this trace poorly (agenttrace/coverage.py): counted once, kept with the session.
-        It reads the operations and actors already computed and changes none of them."""
+        """Where the trace is likely read wrongly or not at all (agenttrace/coverage.py): counted on first use, then
+        kept with the session. It reads the operations and actors already computed and changes none of them."""
         if getattr(self, "_coverage", None) is None:
             try:
-                self._coverage = coverage.compute(self.events, self.pack, self.rec, self.res, ops=self.op_list, actor=self.actor)
+                # _touched: shared with writeback.for_session, so the records that wrote a place are walked once for both
+                self._coverage = coverage.compute(self.events, self.pack, self.rec, self.res, ops=self.op_list, actor=self.actor,
+                                                  touched=self.__dict__.setdefault("_touched", {}))
             except Exception as e:           # the report is an extra: it must never stop a load
                 self._coverage = coverage.failed(e)
         return self._coverage
