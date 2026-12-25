@@ -190,7 +190,9 @@ def is_context(g):
 
 def early_warning(s):
     """The early-warning answer for one loaded session: the four main alarms (and the two variants) with when each
-    fired, the record, and the share of timed harm still to come; then the shared-control signs as context."""
+    fired, the record, and the share of timed harm still to come; then the shared-control signs as context.
+    Each alarm row also says what it rests on (evidence, detail) and how far to trust it (trust); the distinct-actor
+    row carries a second reading without hindsight (as_known). See agenttrace/alarm_evidence.py."""
     sim = insight.simulate(s)
     t0 = sim.get("start_t")
     out = {"dataset": s.name, "pack": s.pack.name, "dated": t0 is not None, "start": sim.get("start"), "hours": sim.get("hours"),
@@ -200,14 +202,21 @@ def early_warning(s):
     if t0 is None:
         return out
     det = details(s)
+    # what each alarm rests on and how far to trust it: added keys only, no time and no parameter is touched
+    from . import alarm_evidence          # imported here: that module imports this one
+    ev = alarm_evidence.evidence(s, det)
 
     def row(a, role):
         d = det[a["id"]]
         t = d["t"]
-        return {"id": a["id"], "key": "alarm:" + a["id"], "name": a["name"], "short": a["short"], "role": role, "what": a["what"],
-                "params": a["params"], "fired": t is not None, "t": t, "time": reconstruct.iso(t) if t is not None else None,
-                "h": None if t is None else round((t - t0) / HOUR, 2), "record": d["record"], "why": d["why"],
-                "harm_share_after": insight.harm_share_after(s, t) if t is not None else None}
+        r = {"id": a["id"], "key": "alarm:" + a["id"], "name": a["name"], "short": a["short"], "role": role, "what": a["what"],
+             "params": a["params"], "fired": t is not None, "t": t, "time": reconstruct.iso(t) if t is not None else None,
+             "h": None if t is None else round((t - t0) / HOUR, 2), "record": d["record"], "why": d["why"],
+             "harm_share_after": insight.harm_share_after(s, t) if t is not None else None,
+             "evidence": ev[a["id"]], "detail": alarm_evidence.sentence(a["id"], ev[a["id"]]), "trust": alarm_evidence.TRUST[a["id"]]}
+        if a["id"] == "distinct_actors":
+            r["as_known"] = alarm_evidence.as_known(s, det)      # the same alarm read without hindsight
+        return r
     out["alarms"] = [row(a, "main") for a in MAIN_ALARMS]
     out["variants"] = [row(a, "variant") for a in VARIANTS]
     fired = [r for r in out["alarms"] if r["fired"]]

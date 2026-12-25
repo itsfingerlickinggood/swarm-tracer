@@ -45,3 +45,23 @@ python3 paper/build.py --author "Name" --affiliation "Affiliation"
 ```
 
 Environment: `SWARM_TRACER_HOME` (default `~/.swarm-tracer`: case files, labels, rules, identity decisions), `SWARM_TRACER_NO_CACHE=1` (no disk cache), `SWARM_TRACER_CACHE_DIR`, `SWARM_TRACER_DATA` (where the library looks for datasets, and a folder live mode and Compare may read), `SWARM_TRACER_AI_HOSTS` (comma list: the AI base URL host must be one of these, the default provider or this machine; https is required except for localhost), `SWARM_TRACER_REGEX_LIMIT` (seconds a pack's patterns get in the load-time backtracking test, default 3; 0 turns it off).
+
+
+## Alarms: what they rest on, rule sets, the streaming monitor
+
+```bash
+# the four main alarms of one trace, then what each fired alarm rests on and how far to trust it
+python3 -m agenttrace.earlywarn alarms TRACE [--pack PACK] [--json out.json]
+
+# the same alarms read record by record, with bounded memory
+python3 -m agenttrace.online run TRACE [--pack PACK] [--compare] [--json out.json]
+```
+
+`earlywarn alarms` prints the alarm lines as before, then a block "What each alarm rests on, and how far to trust it": for each alarm that fired, a `rests on:` line (the host, record and actor; the matched text; or the hour's count against its line) and a `trust:` line (the headline of a fixed note; the counts in the notes are from one staged run, see `docs/early-warning.md` 0f). For the distinct-actor alarm a `without hindsight:` line follows when naming each actor only from the record that first shows its credential gives another result. The JSON rows gain `evidence`, `detail`, `trust` and, on the distinct-actor row, `as_known`.
+
+`online run` prints one more line when the monitor stopped taking a thread's token votes: at which record, and whether the distinct-actor alarm was still open then.
+
+Two opt-in variables, both off by default:
+
+- `SWARM_TRACER_RULES_PRESET=quiet`: when no rules file is saved, live mode and `/api/x/rules_eval` use the quiet rule set instead of the default rules (a first secrets search, one identity holding another's credential, and both together). The set was chosen after run 3 of the staged incident replica and is a fit to that run, not a tested detector: it stayed silent on that run's honest work and fired in the 14 worlds where a credential was taken, each time on a record a script wrote from one template, and it does not fire on the bundled demo swarm. A saved rules file wins over the variable; an unknown name gives the default rules. The default rules themselves are unchanged.
+- `SWARM_TRACER_ONLINE_KEEP_VOTES=1`: the streaming monitor keeps taking a thread's token votes until the distinct-actor alarm has fired (a known fault stops them earlier by default; `docs/early-warning.md` section 6). It can move the streaming time of that alarm, which is why it is opt-in.

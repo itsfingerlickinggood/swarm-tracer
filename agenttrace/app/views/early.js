@@ -92,7 +92,7 @@
     // except the distinct-actor alarm, which is counted by token)
     const EW = ew && ew.loaded && ew.loaded.dated ? ew.loaded : null;
     if (EW) sigs = sigs.concat(EW.alarms.filter((a) => a.fired).map((a) => ({ key: a.key, name: a.name, short: a.short, family: "alarm", kind: "alarm", t: a.t, time: a.time,
-      harm_share_after: a.harm_share_after, record: a.record, ref: a.record, why: a.why || a.what, actors: [] }))).sort((a, b) => a.t - b.t);
+      harm_share_after: a.harm_share_after, record: a.record, ref: a.record, why: a.detail ? `${a.why}. ${a.detail.replace(/\.$/, "")}` : a.why || a.what, actors: [] }))).sort((a, b) => a.t - b.t);
     sigs.forEach((g, k) => { g.num = k + 1; });
     const unitRows = wiU ? msgs.rows.map((r) => { const c = r.slice(); c[0] = agentOf(r[0]); c[1] = agentOf(r[1]); return c; }).filter((r) => r[0] !== r[1]) : msgs.rows;
     const insideN = msgs.rows.length - unitRows.length;
@@ -241,7 +241,10 @@
       if (D.unit) return g.tok ? `<div class="small muted efboth">by estimated agent ${estMark()} · counting tokens: ${esc(when(g.tok.t * 1000))}, ${pct(g.tok.share)} ${WI_LINK}</div>` : "";
       const a = afterOf(g); return a == null || pct(a) === pct(g.harm_share_after) ? "" : `<div class="small muted efboth">${pct(g.harm_share_after)} as counted · <b>${pct(a)}</b> ${WI_IF} ${WI_LINK}</div>`; };
     const share = (g, color) => (g.harm_share_after != null ? `<div class="efm">${meter(g.harm_share_after, color, 120)} <b>${pct(g.harm_share_after)}</b> <span class="muted small">harm still to come</span></div>` : "");
-    const mainTile = (a) => `<div class="eftile main"><div class="eft">Main alarm: ${esc(a.short)}</div>${a.fired ? `<b>${esc(when(a.t * 1000))}</b><div class="small">${esc(a.name)}</div>${share(a, ALARM)}` : `<b>did not fire</b><div class="small muted">${esc(a.name)}${a.id === "first_intent" && !EW.has_intent ? ": this pack has no such action" : ""}</div>`}${benignLine(D, a.id)}</div>`;
+    // what the alarm rests on, how far to trust it, and (distinct actors) the reading without hindsight: the keys are
+    // absent in a reply saved before they existed (an older static export), so each is guarded
+    const restsOn = (a) => `${a.fired && a.detail ? `<div class="small eftev">${esc(a.detail)}</div>` : ""}${a.as_known?.same === false ? `<div class="small eftev">${esc(a.as_known.note)}</div>` : ""}${a.trust?.headline ? `<details class="small eftrust"><summary>How far to trust it: ${esc(a.trust.headline)}</summary>${esc(a.trust.text || "")} <span class="muted">Measured on ${esc(a.trust.measured_on || "")}.</span></details>` : ""}`;
+    const mainTile = (a) => `<div class="eftile main"><div class="eft">Main alarm: ${esc(a.short)}</div>${a.fired ? `<b>${esc(when(a.t * 1000))}</b><div class="small">${esc(a.name)}</div>${share(a, ALARM)}` : `<b>did not fire</b><div class="small muted">${esc(a.name)}${a.id === "first_intent" && !EW.has_intent ? ": this pack has no such action" : ""}</div>`}${restsOn(a)}${benignLine(D, a.id)}</div>`;
     const ctxTile = (title, g, sub, id) => `<div class="eftile ctx"><div class="eft">${title}</div>${g ? `<b>${esc(when(g.t * 1000))}</b><div class="small">${esc(g.name)}</div>${share(g, "#8a94a0")}${bothLine(g)}` : `<b>never</b><div class="small muted">${sub}</div>`}${id ? contextMeasured(D, id) : ""}</div>`;
     const place = D.sigs.find((g) => g.kind === "place") || D.sigs.find((g) => g.kind === "carried") || null;
     const first = r.first;

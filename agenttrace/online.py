@@ -41,7 +41,13 @@ Where a sign needs global knowledge, the approximation (all measured against the
   the last accepted time; else its parent's time. The replay fits all of these together afterwards (isotonic fit per block),
   so online times lag by the gap between timestamp-bearing records.
 - actor: a non-shared token, a handle, the most used token in the thread SO FAR, else "run:<thread>". The replay
-  uses the thread's most used token over the whole thread.
+  uses the thread's most used token over the whole thread. This is why the distinct-actor alarm can come at another
+  time here than in the replay: the replay names a record by a credential its thread shows only later.
+  Known fault, left as it is by default: once the first message, the first two-way exchange, the group of 20 and both
+  program signs have fired, the monitor stops taking a thread's token votes, so a later record with no credential of
+  its own is unnamed for the distinct-actor alarm. The result says at which record that happened
+  (thread_votes_stopped_at). SWARM_TRACER_ONLINE_KEEP_VOTES=1 (or OnlineMonitor(keep_votes=True)) keeps the votes
+  until that alarm has fired; it is opt-in because it can move a streaming alarm time that has been published.
 - "token carried": needs the token's later first use, so it fires at that first use (event.evidence_time is when
   the carrying happened, the replay's time).
 - program reuse: "routine" means no write and no read of a place written so far; the replay uses every place ever written.
@@ -167,9 +173,16 @@ def role_of(key, family, kind):
     return "context" if baselines.is_context({"family": family, "kind": kind}) else "other"
 
 
+KEEP_VOTES_ENV = "SWARM_TRACER_ONLINE_KEEP_VOTES"
+
+
 class OnlineMonitor:
-    def __init__(self, pack, caps=None):
+    def __init__(self, pack, caps=None, keep_votes=None):
         self.pack = pack
+        # opt-in: keep taking a thread's token votes after the five signs that need them have fired (see _messages)
+        self.keep_votes = os.environ.get(KEEP_VOTES_ENV) == "1" if keep_votes is None else bool(keep_votes)
+        self.votes_stopped_at = None      # index (from 1) of the first record whose token votes were not taken
+        self.votes_stop_mattered = None   # False when the distinct-actor alarm had already fired by then (the stop changes nothing)
         self.caps = dict(CAPS, **(caps or {}))
         c = self.caps
         self.n = 0
@@ -495,12 +508,24 @@ class OnlineMonitor:
         res = {"_root": {e.id: root}}
         return rec, res
 
-    def _messages(self, e, t, ids, root, is_act):
-        if all(k in self.fired for k in ("message", "two_way", "group20", "program2", "program3")):
-            return
-        rec, res = self._actor(e, ids, root, t)
+    def _trim_thread_ident(self):
         if len(self.thread_ident) > self.caps["thread_idents"]:
             self.thread_ident.pop(next(iter(self.thread_ident)))
+
+    def _messages(self, e, t, ids, root, is_act):
+        if all(k in self.fired for k in ("message", "two_way", "group20", "program2", "program3")):
+            # nothing below is needed any more, but the distinct-actor alarm still names a record with no credential
+            # of its own by its thread's votes. By default they stop here, as they always have (a published streaming
+            # time may rest on it); with keep_votes they are taken until that alarm has fired.
+            if self.keep_votes and ALARM_KEY["distinct_actors"] not in self.fired:
+                self._actor(e, ids, root, t)
+                self._trim_thread_ident()
+            elif self.votes_stopped_at is None:
+                self.votes_stopped_at = self.n
+                self.votes_stop_mattered = ALARM_KEY["distinct_actors"] not in self.fired
+            return
+        rec, res = self._actor(e, ids, root, t)
+        self._trim_thread_ident()
         to = getattr(e, "to", None)
         if not is_act and not to:
             return
@@ -760,9 +785,10 @@ def peak_mb():
     return round(r / 1048576 if sys.platform == "darwin" else r / 1024, 1)
 
 
-def stream(records, pack, limit=None, caps=None, progress=None):
-    """Run records through a monitor. Returns {events, records, seconds, records_per_s, memory, peak_mb}."""
-    mon = OnlineMonitor(pack, caps)
+def stream(records, pack, limit=None, caps=None, progress=None, keep_votes=None):
+    """Run records through a monitor. Returns {events, records, seconds, records_per_s, memory, peak_mb,
+    thread_votes_stopped_at, keep_votes}."""
+    mon = OnlineMonitor(pack, caps, keep_votes=keep_votes)
     t0 = time.time()
     n = 0
     for rec in records:
@@ -777,7 +803,9 @@ def stream(records, pack, limit=None, caps=None, progress=None):
     mon.finish()
     dur = time.time() - t0
     return {"events": mon.events_out, "records": n, "seconds": round(dur, 2), "records_per_s": round(n / dur) if dur else None,
-            "memory": mon.memory(), "peak_mb": peak_mb(), "monitor": mon}
+            "memory": mon.memory(), "peak_mb": peak_mb(), "monitor": mon,
+            "thread_votes_stopped_at": mon.votes_stopped_at, "thread_votes_stop_mattered": mon.votes_stop_mattered,
+            "keep_votes": mon.keep_votes}
 
 
 # ------------------------------------------------------------------ against the replay
@@ -845,7 +873,11 @@ def replay_session(s, tolerance_h=0.25):
     res = {"dataset": s.name, "pack": pack.name, "records": out["records"], "seconds": out["seconds"],
            "records_per_s": out["records_per_s"], "memory": out["memory"],
            "caps": CAPS, "events": [{k: v for k, v in e.items() if k != "evidence_t" and k != "t"} for e in out["events"]],
-           "compare": cmp, "approximations": APPROXIMATIONS}
+           "compare": cmp, "approximations": APPROXIMATIONS,
+           # the first record whose thread votes were not taken (None: they never stopped), and whether the
+           # distinct-actor alarm was still open then; see the last entry of APPROXIMATIONS
+           "thread_votes_stopped_at": out["thread_votes_stopped_at"],
+           "thread_votes_stop_mattered": out["thread_votes_stop_mattered"], "keep_votes": out["keep_votes"]}
     return res
 
 
@@ -856,6 +888,7 @@ APPROXIMATIONS = [
     "A carried token can only be known at its first use; the event says when the carrying happened (the replay's time) and when it was known.",
     "A reused program counts as routine against the places written so far; the replay uses every place ever written.",
     "Whole-page wiki edits are not tested for kept lines, so an overwrite can count as a message.",
+    "Once the first message, the first two-way exchange, the group of 20, and both program signs have fired, the monitor stops taking a thread's token votes, so a later record with no credential of its own is unnamed for the distinct-actor alarm. The reply says at which record that happened and whether that alarm was still open then; SWARM_TRACER_ONLINE_KEEP_VOTES=1 keeps the votes until it has fired.",
 ]
 
 
@@ -924,10 +957,19 @@ def main(argv=None):
           + ("" if main else " (none of: " + ", ".join(baselines.SHORT[i].lower() for i in baselines.MAIN_IDS) + ")"))
     for e in sorted(out["events"], key=lambda e: (e["role"] != "main", e["record_index"])):
         print(f"  {label[e['role']]:<10} record {e['record_index']:>8,}  {e['time']}  {e['key']:<52} {e['why'][:80]}")
+    if out["thread_votes_stopped_at"] is not None:
+        if out["thread_votes_stop_mattered"]:
+            print(f"thread votes stopped at record {out['thread_votes_stopped_at']:,}: from there a record with no credential of its own "
+                  f"is counted as unnamed by the distinct-actor alarm ({KEEP_VOTES_ENV}=1 keeps them)")
+        else:
+            print(f"thread votes stopped at record {out['thread_votes_stopped_at']:,}: the distinct-actor alarm had fired by then, "
+                  "so this changes nothing here")
     print("context rows say who shares control; they are not an early warning (docs/early-warning.md)")
     big = {k: v for k, v in out["memory"].items() if v["evicted"]}
     print("evictions: " + (", ".join(f"{k} {v['evicted']:,}" for k, v in big.items()) if big else "none (no cap was reached)"))
     res = {"records": out["records"], "seconds": out["seconds"], "records_per_s": out["records_per_s"], "peak_mb": peak,
+           "thread_votes_stopped_at": out["thread_votes_stopped_at"],
+           "thread_votes_stop_mattered": out["thread_votes_stop_mattered"], "keep_votes": out["keep_votes"],
            "memory": out["memory"], "events": [{k: v for k, v in e.items() if k not in ("evidence_t", "t")} for e in out["events"]]}
     if a.compare:
         from .session import Session

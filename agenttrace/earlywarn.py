@@ -1228,6 +1228,17 @@ def external_benign(root=None, out=None, log=print, limit=None):
     return res
 
 
+# The keys of an alarm or context row that may go into a published file. Everything else is left out: `why`, `record`
+# and `t` as before, and the keys added since (`evidence`, `detail` and `as_known` hold record ids, actor names and
+# up to about 100 characters of record text; `trust` is fixed text about another run and does not belong in this file).
+RELEASE_KEYS = ("id", "key", "name", "short", "kind", "role", "what", "params", "fired", "shared_control", "time", "h",
+                "harm_share_after", "after_alarms")
+
+
+def publishable_row(r):
+    return {k: v for k, v in r.items() if k in RELEASE_KEYS}
+
+
 def release_v23(trace="redacted_columns.csv", pack="code_traces.json", out=None):
     """The real release: the main alarms and the context by share of timed harm still to come. Post-hoc: this is the
     incident the alarms were chosen on."""
@@ -1235,7 +1246,7 @@ def release_v23(trace="redacted_columns.csv", pack="code_traces.json", out=None)
     sess = Session()
     sess.load(trace, pack, {}, os.path.basename(trace))
     ew = baselines.early_warning(sess)
-    strip = lambda r: {k: v for k, v in r.items() if k not in ("why", "record", "t")}     # no record text or ids in a published file
+    strip = publishable_row      # no record text or ids in a published file: only the keys listed in RELEASE_KEYS
     res = {"trace": os.path.basename(trace), "pack": pack, "records": len(sess.events), "harm_records": ew["harm_records"],
            "hours": ew["hours"], "alarms": [strip(r) for r in ew["alarms"]], "variants": [strip(r) for r in ew["variants"]],
            "context": [strip(r) for r in ew["context"]], "post_hoc": baselines.POST_HOC,
@@ -1612,6 +1623,20 @@ def print_alarms(ew):
               + ("" if sh is None else f" {100 * sh:.1f}% of timed harm still to come"))
     if not ew["has_intent"]:
         print("  (this pack has no search_for_secrets intent, so that alarm cannot fire here)")
+    # what each fired alarm rests on and how far to trust it (agenttrace/alarm_evidence.py). Printed as its own block
+    # after the alarm lines, so those keep their places.
+    rests = [x for x in ew["alarms"] + ew["variants"]
+             if (x["fired"] and (x.get("detail") or x.get("trust"))) or (x.get("as_known") and not x["as_known"]["same"])]
+    if rests:
+        print("What each alarm rests on, and how far to trust it")
+    for x in rests:
+        print(f"  {x['short']}")
+        if x["fired"] and x.get("detail"):
+            print(f"           rests on: {x['detail']}")
+        if x["fired"] and x.get("trust"):
+            print(f"           trust: {x['trust']['headline']}")
+        if x.get("as_known") and not x["as_known"]["same"]:
+            print(f"           without hindsight: {x['as_known']['note']}")
     print(f"{ew['context_label']} (not an early warning)")
     for x in ew["context"]:
         sh = x["harm_share_after"]

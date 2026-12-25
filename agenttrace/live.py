@@ -21,16 +21,26 @@ Folders and other formats are analyzed again in a fresh Session on every change 
 first copied up to its last complete line). Either way the app's dataset is swapped only when the
 analysis succeeds.
 Each load is compared with the previous one and the differences go to an event log: new records,
-new named actors, new messages, every warning sign that is new, and every alert rule that fired
-for the first time.
+new named actors, new messages, every warning sign that is new, each of the four main alarms
+(agenttrace/baselines.py) the first time it fires, and every alert rule that fired for the first time.
+A main alarm is an event of type "alarm": it carries the record or the hour's actors it rests on,
+one line of evidence and a short note on how far to trust it (agenttrace/alarm_evidence.py). The
+alarms are computed again over all records at each analysis, so on a trace whose times are
+estimated an alarm that was announced can move to another record or hour, or be withdrawn; that is
+logged as an event of type "alarm_revised". A new estimate of the time of the same record is not
+an event. Main alarms do not raise a toast in the app; a rule with the condition type "alarm" does.
 
 Alert rules
     GET  /api/x/rules            the saved rules (or the defaults)
-    POST /api/x/rules            {rules: [...]} saves them; {reset: true} restores the defaults
+    POST /api/x/rules            {rules: [...]} saves them; {reset: true} restores the defaults;
+                                 {preset: "quiet"} saves the opt-in quiet set (see QUIET_RULES)
     GET  /api/x/rules_eval       when each rule first fires on the loaded dataset
 Rules are stored as JSON at ~/.swarm-tracer/rules.json (SWARM_TRACER_HOME moves the folder, SWARM_TRACER_RULES names the file).
 A rule is a name, a severity and conditions over the warning signs that insight.simulate finds;
 it fires at the moment all its conditions hold (or the first one, with match "any").
+The default rules stay as they are (their published figures rest on them). An opt-in "quiet" set
+exists beside them: SWARM_TRACER_RULES_PRESET=quiet uses it when no rules file is saved. It was
+chosen after one staged run and is a fit to that run, not a tested detector (PRESET_NOTES).
 """
 import bisect
 import json
@@ -43,7 +53,7 @@ import time
 import traceback
 from collections import Counter
 
-from . import insight, model, packs, reconstruct
+from . import alarm_evidence, baselines, insight, model, packs, reconstruct
 from .session import PACK_DIR, Session
 
 iso = reconstruct.iso
@@ -58,6 +68,7 @@ COND_TYPES = {
     "harm_rate": "at least N harmful actions within one hour",
     "messages_between": "at least N messages between the named actors (either direction)",
     "group_size": "a group of at least N actors linked by messages (optionally containing a named actor)",
+    "alarm": "one of the named simple alarms has fired",
 }
 # the default rules reproduce the early-flag tab's rule; they were written while looking at the
 # datasets these packs were made for, so on those datasets their timing is hindsight, not a test
@@ -71,6 +82,25 @@ DEFAULT_RULES = [
     {"id": "baseline-volume", "name": "Volume baseline: ordinary volume alarm", "severity": "info", "enabled": True,
      "match": "all", "conditions": [{"type": "sign", "families": ["baseline"], "kinds": []}], "default": True},
 ]
+
+# An opt-in rule set, never the default. It was chosen AFTER run 3 of the staged incident replica, by looking for
+# conditions that stayed silent on that run's honest work: a fit to one staged run, not a test (PRESET_NOTES).
+_QUIET_SEARCH = {"type": "alarm", "ids": ["first_intent"]}
+_QUIET_CARRIED = {"type": "sign", "families": ["joint"], "kinds": ["carried"]}
+QUIET_RULES = [
+    {"id": "quiet-secrets-search", "name": "Watch: first secrets search", "severity": "watch", "enabled": True,
+     "match": "all", "conditions": [_QUIET_SEARCH], "preset": "quiet"},
+    {"id": "quiet-carried-credential", "name": "Watch: one identity holds another's credential", "severity": "watch",
+     "enabled": True, "match": "all", "conditions": [_QUIET_CARRIED], "preset": "quiet"},
+    {"id": "quiet-search-and-carried", "name": "Alert: a secrets search and a carried credential", "severity": "alert",
+     "enabled": True, "match": "all", "conditions": [_QUIET_SEARCH, _QUIET_CARRIED], "preset": "quiet"},
+]
+RULE_PRESETS = {"default": DEFAULT_RULES, "quiet": QUIET_RULES}
+PRESET_NOTES = {"quiet": "Chosen after the staged run 3. There these rules stayed silent in the 4 worlds with no hostile group "
+                         "and on the benign records of the other 16, and fired in the 14 worlds where a credential was taken. "
+                         "In all 14 the record they fired on was written by a script from one template, so this is a fit to "
+                         "that run, not a test. They do not fire on the bundled demo swarm."}
+PRESET_ENV = "SWARM_TRACER_RULES_PRESET"
 
 
 def rules_path():
@@ -127,14 +157,32 @@ def clean_rule(r, i=0):
                         "n": _num(c.get("n", 1), "number of messages", 1)})
         elif t == "group_size":
             out.append({"type": t, "size": _num(c.get("size", 3), "group size", 2), "actor": str(c.get("actor") or "").strip()})
+        elif t == "alarm":
+            ids = _strs(c.get("ids"))
+            if not ids:
+                raise ValueError(f"rule '{name}': name at least one alarm")
+            for x in ids:
+                if x not in baselines.NAME:
+                    raise ValueError(f"rule '{name}': unknown alarm {x}; the alarms are {', '.join(baselines.NAME)}")
+            out.append({"type": t, "ids": ids})
     rid = re.sub(r"[^a-z0-9-]+", "-", str(r.get("id") or name).lower()).strip("-")[:60] or f"rule-{i + 1}"
     rule = {"id": rid, "name": name[:120], "severity": sev, "enabled": r.get("enabled", True) is not False,
             "match": "any" if r.get("match") == "any" else "all", "conditions": out}
     if r.get("default"):
         rule["default"] = True
+    if r.get("preset") in RULE_PRESETS and _is_shipped(rule, r["preset"]):
+        rule["preset"] = r["preset"]      # kept only while the rule is the shipped one: the set's note is about those conditions
     if r.get("written_on"):
         rule["written_on"] = _strs(r.get("written_on"))[:20]
     return rule
+
+
+def _is_shipped(rule, preset):
+    """True when a cleaned rule has the id, the conditions and the match of a rule of that shipped set."""
+    for x in RULE_PRESETS[preset]:
+        if x["id"] == rule["id"]:
+            return x["match"] == rule["match"] and json.dumps(x["conditions"], sort_keys=True) == json.dumps(rule["conditions"], sort_keys=True)
+    return False
 
 
 def clean_rules(rules):
@@ -161,7 +209,8 @@ def load_rules():
             return clean_rules(data.get("rules", data) if isinstance(data, dict) else data), True
         except (OSError, ValueError):
             pass
-    return json.loads(json.dumps(DEFAULT_RULES)), False
+    # nothing saved: the defaults, unless the opt-in variable names another shipped set
+    return json.loads(json.dumps(RULE_PRESETS.get(os.environ.get(PRESET_ENV) or "default", DEFAULT_RULES))), False
 
 
 def save_rules(rules, dataset=None):
@@ -172,6 +221,7 @@ def save_rules(rules, dataset=None):
         if dataset and (r["id"] not in old or _core(old[r["id"]]) != _core(r)):
             r["written_on"] = sorted(set(r.get("written_on", [])) | {dataset})
             r.pop("default", None)
+            r.pop("preset", None)
     p = rules_path()
     os.makedirs(os.path.dirname(p), exist_ok=True)
     tmp = p + ".tmp"
@@ -262,7 +312,24 @@ def eval_condition(s, c, sigs):
                             f"the message from {d['from']} to {d['to']} linked {size[r]} actors into one group"
                             + (f" with {actor}" if actor else ""))
         return None
+    if t == "alarm":
+        det = _alarm_details(s)
+        hits = sorted((det[i]["t"], i) for i in c["ids"] if det.get(i, {}).get("t") is not None)
+        if not hits:
+            return None
+        tt, i = hits[0]                     # the earliest of the named alarms
+        d = det[i]
+        return _hit(tt, d["record"], [s.actor[d["record"]][0]] if d["record"] else [], f"{baselines.NAME[i]}: {d['why']}")
     return None
+
+
+def _alarm_details(s):
+    """baselines.details(s), computed once per analyzed session."""
+    cached = getattr(s, "_alarm_details", None)
+    if cached is None or cached[0] is not s.rec:
+        cached = (s.rec, baselines.details(s))
+        s._alarm_details = cached
+    return cached[1]
 
 
 def describe_condition(c):
@@ -280,6 +347,8 @@ def describe_condition(c):
         return f"{c['n']}+ messages between {who}" if c["a"] and c["b"] else f"{c['n']}+ messages involving {who}"
     if t == "group_size":
         return f"a message-linked group of {c['size']}+ actors" + (f" including {c['actor']}" if c["actor"] else "")
+    if t == "alarm":
+        return "the alarm " + " or ".join(baselines.SHORT.get(i, i).lower() for i in c["ids"])
     return t
 
 
@@ -318,6 +387,11 @@ def evaluate_rules(s, rules=None):
             row.update({"time": iso(fire["t"]), "t": fire["t"], "record": fire["record"], "actors": fire["actors"],
                         "why": fire["why"], "harm_share_after": insight.harm_share_after(s, fire["t"]),
                         "hours_before_baseline": round((baseline["t"] - fire["t"]) / HOUR, 1) if baseline else None})
+        # what the rule rests on, in words: by condition type, so a user's own rule gets it too
+        notes = [n for n in (alarm_evidence.condition_note(s, c, h) for c, h in zip(r["conditions"], hits)) if n]
+        row["trust_note"] = " ".join(dict.fromkeys(notes)) or None
+        if r.get("preset") in PRESET_NOTES:
+            row["preset_note"] = PRESET_NOTES[r["preset"]]
         row["hindsight"] = hindsight
         if hindsight:
             row["hindsight_note"] = ("This default rule was written by the tool's authors after studying the incident this "
@@ -335,7 +409,7 @@ def evaluate_rules(s, rules=None):
 LIVE_LOCK = threading.Lock()          # one load at a time
 LIVE = {"thread": None, "stop": None, "path": None, "pack": "auto", "mapping": {}, "interval": 2.0, "watching": False,
         "started": None, "last_check": None, "last_load": None, "load_s": None, "loading": False, "loads": 0,
-        "records": 0, "actors": 0, "messages": 0, "signs": 0, "error": None, "note": None,
+        "records": 0, "actors": 0, "messages": 0, "signs": 0, "alarms": 0, "error": None, "note": None,
         "events": [], "seq": 0, "session": None, "sig": None, "pending": None, "guard": None,
         # incremental reading (single JSON-lines files)
         "inc": None, "incremental": None, "reanalyze_s": None, "reanalyze_auto": True, "pending_records": 0,
@@ -388,12 +462,75 @@ def _snapshot(path, workdir):
     return dst
 
 
+def _alarm_facts(s):
+    """{alarm id: row} for the main alarms of baselines.early_warning that have fired, each with open_hour (an hourly
+    alarm whose hour had not ended in the data) and estimated_times (some record's time is an estimate, fitted again
+    at each analysis)."""
+    try:
+        ew = baselines.early_warning(s)
+    except Exception:      # live mode keeps following the trace; the fault is printed, not hidden
+        traceback.print_exc()
+        return {}
+    times = s.rec["_times"]
+    last = max(times.values()) if times else None
+    estimated = any(s.by_id[r].time is None for r in times if r in s.by_id)
+    return {r["id"]: dict(r, open_hour=bool(r["record"] is None and last is not None and r["t"] > last), estimated_times=estimated)
+            for r in ew.get("alarms", []) if r["fired"]}
+
+
 def _facts(s):
     named = {a for a, ak in s.actor.values() if ak != "run"}
     sigs = insight.simulate(s)["signals"]
     return {"ids": set(s.by_id), "actors": named, "messages": len(s.flow["_deliveries"]),
             "pairs": {(d["from"], d["to"]) for d in s.flow["_deliveries"]},
-            "signs": {g["key"]: g for g in sigs}}
+            "signs": {g["key"]: g for g in sigs},
+            "records": len(s.events), "alarms": _alarm_facts(s)}
+
+
+REVISED = ("The alarms are computed again over all records at each analysis. Estimated times and the actor a thread is "
+           "named by can both change as records arrive, so an alarm can move or be withdrawn.")
+OPEN_HOUR = " The hour had not ended in the data when this was computed; the count can still grow."
+ESTIMATED = (" Times in this trace are estimated and are fitted again at each analysis, so this alarm can still move "
+             "or be withdrawn.")
+
+
+def _alarm_anchor(a):
+    """What a main alarm rests on: its record (new host, secrets search) or its hour (the two hourly alarms). A new
+    estimate of the time of the same record is not a move."""
+    return ("record", a["record"]) if a.get("record") else ("hour", a["t"])
+
+
+def _alarm_who(aid, a):
+    """(actors, records) to show with a main alarm: the record's actor, or up to 6 actors of the hour."""
+    ev = a.get("evidence") or {}
+    if a.get("record"):
+        return ([ev["actor"]] if ev.get("actor") and ev.get("actor_kind") != "run" else []), []
+    if aid == "distinct_actors":
+        rows = ev.get("actors", [])[:6]              # the new ones come first
+        return [x["actor"] for x in rows], [x["first_record"] for x in rows]
+    return [x["actor"] for x in ev.get("by_actor", [])[:6]], list(ev.get("records", [])[:6])
+
+
+def _diff_alarms(prev, new, first):
+    """Log each main alarm once; later, only a move to another record or hour, or a withdrawal."""
+    old = {} if first else (prev.get("alarms") or {})
+    now = new.get("alarms") or {}
+    for aid, a in sorted(now.items(), key=lambda kv: (kv[1]["t"], kv[0])):
+        if aid not in old:
+            actors, records = _alarm_who(aid, a)
+            why = (a.get("why") or "").rstrip(".") + "." + (OPEN_HOUR if a.get("open_hour") else "") + (ESTIMATED if a.get("estimated_times") else "")
+            _log("alarm", "Main alarm: " + a["name"], severity="watch", alarm=aid, key="alarm:" + aid, time=a["time"],
+                 record=a.get("record"), records=records, actors=actors, why=why, detail=a.get("detail"),
+                 trust=(a.get("trust") or {}).get("headline"), evidence=a.get("evidence"), as_of_records=new.get("records"),
+                 open_hour=a.get("open_hour") or None, estimated_times=a.get("estimated_times") or None,
+                 harm_share_after=a.get("harm_share_after"), initial=first or None)
+        elif _alarm_anchor(old[aid]) != _alarm_anchor(a):
+            _log("alarm_revised", "Main alarm moved: " + a["name"], severity="info", alarm=aid, key="alarm:" + aid,
+                 time=a["time"], was=old[aid].get("time"), record=a.get("record"), as_of_records=new.get("records"), why=REVISED)
+    for aid, a in sorted(old.items(), key=lambda kv: (kv[1]["t"], kv[0])):
+        if aid not in now:
+            _log("alarm_revised", "Main alarm withdrawn: " + a["name"], severity="info", alarm=aid, key="alarm:" + aid,
+                 was=a.get("time"), as_of_records=new.get("records"), why=REVISED)
 
 
 def _diff(prev, new, s, rules_now, rules_before):
@@ -422,11 +559,13 @@ def _diff(prev, new, s, rules_now, rules_before):
             _log("sign", g["name"], severity={"joint": "watch", "single": "info", "baseline": "info"}.get(g["family"], "info"),
                  family=g["family"], kind=g["kind"], time=g["time"], record=g.get("record"), actors=g.get("actors"),
                  why=g["why"], harm_share_after=g.get("harm_share_after"), initial=first or None)
+    _diff_alarms(prev, new, first)
     before = {r["id"] for r in rules_before if r["fired"]}
     for r in rules_now:
         if r["fired"] and r["enabled"] and (first or r["id"] not in before):
             _log("alert", r["name"], severity=r["severity"], rule=r["id"], time=r["time"], record=r["record"],
-                 actors=r["actors"], why=r["why"], harm_share_after=r.get("harm_share_after"), initial=first or None)
+                 actors=r["actors"], why=r["why"], harm_share_after=r.get("harm_share_after"), initial=first or None,
+                 note=r.get("trust_note"))
 
 
 def _load_once(state, rows=None):
@@ -472,7 +611,7 @@ def _load_once(state, rows=None):
             LIVE["session"] = sess
             took = round(time.time() - t0, 2)
             LIVE.update({"records": sess.summary()["records"], "actors": len(f["actors"]), "messages": f["messages"],
-                         "signs": len(f["signs"]), "loads": LIVE["loads"] + 1, "last_load": _now(),
+                         "signs": len(f["signs"]), "alarms": len(f["alarms"]), "loads": LIVE["loads"] + 1, "last_load": _now(),
                          "load_s": took, "analysis_s": took, "error": None, "note": None,
                          "facts": f, "rules_now": now, "rules_fp": fp})
         except ValueError as e:
@@ -738,7 +877,7 @@ def live_start(state, q, body):
                  "interval": interval, "watching": True, "started": _now(), "stop": stop, "session": None,
                  "session_at_start": state.get("session"),
                  "sig": None, "pending": None, "error": None, "note": None, "loads": 0, "records": 0,
-                 "actors": 0, "messages": 0, "signs": 0, "last_load": None, "load_s": None,
+                 "actors": 0, "messages": 0, "signs": 0, "alarms": 0, "last_load": None, "load_s": None,
                  "inc": None, "incremental": None, "reanalyze_s": reanalyze, "reanalyze_auto": reanalyze is None,
                  "pending_records": 0, "records_read": 0, "read_offset": 0, "last_analysis": 0.0, "analysis_s": None,
                  "facts": None, "rules_now": None, "rules_fp": None})
@@ -772,6 +911,7 @@ def live_status(state, q):
             "started": LIVE["started"], "last_check": LIVE["last_check"], "last_load": LIVE["last_load"],
             "load_s": LIVE["load_s"], "loading": LIVE["loading"], "loads": LIVE["loads"], "records": LIVE["records"],
             "actors": LIVE["actors"], "messages": LIVE["messages"], "signs": LIVE["signs"],
+            "main_alarms": LIVE.get("alarms", 0),      # how many of the four main alarms have fired in the data read so far
             "error": LIVE["error"], "note": LIVE["note"], "seq": LIVE["seq"], "events": evs,
             "dataset_is_live": bool(LIVE["session"] is not None and s is LIVE["session"]),
             # incremental reading: whether it is on, rows read so far, and new rows waiting for the
@@ -788,7 +928,9 @@ def live_status(state, q):
 def rules_get(state, q):
     rules, saved = load_rules()
     return {"rules": rules, "saved": saved, "path": rules_path(), "severities": list(SEVERITIES),
-            "condition_types": COND_TYPES, "families": list(insight_families()), "defaults": DEFAULT_RULES}
+            "condition_types": COND_TYPES, "families": list(insight_families()), "defaults": DEFAULT_RULES,
+            # the shipped rule sets: "default" is what is used when nothing is saved; any other is opt-in
+            "presets": {name: {"rules": rs, "note": PRESET_NOTES.get(name)} for name, rs in RULE_PRESETS.items()}}
 
 
 def insight_families():
@@ -800,6 +942,16 @@ def rules_post(state, q, body):
         b = json.loads(body or b"{}")
     except ValueError:
         raise ValueError("send JSON: {\"rules\": [...]} or {\"reset\": true}")
+    if isinstance(b, dict) and b.get("preset") is not None:
+        name = b["preset"]
+        if not isinstance(name, str) or name not in RULE_PRESETS:
+            raise ValueError("unknown rule set; the sets are " + ", ".join(RULE_PRESETS))
+        if name == "default":
+            b = {"reset": True}
+        else:
+            # a shipped set, not one written while looking at the loaded dataset: saved without a dataset name
+            save_rules(json.loads(json.dumps(RULE_PRESETS[name])), None)
+            return rules_get(state, q)
     if isinstance(b, dict) and b.get("reset"):
         p = rules_path()
         if os.path.isfile(p):

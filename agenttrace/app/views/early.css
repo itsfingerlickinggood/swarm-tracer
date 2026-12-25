@@ -56,3 +56,6 @@ svg.efclick .node{cursor:pointer}
 .efctx{display:inline-block;font-size:10.5px;font-weight:600;text-transform:none;letter-spacing:0;border-radius:8px;padding:0 7px;background:#eef0f3;color:#5b6672;vertical-align:1px;white-space:nowrap}
 .efsig.main .efsn{color:#0b5c55}
 .efsig:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* what a main alarm rests on, and how far to trust it */
+.eftev{margin-top:4px;overflow-wrap:anywhere}
+.eftrust{color:var(--muted);font-size:12px;margin-top:3px} .eftrust summary{cursor:pointer}

@@ -80,3 +80,14 @@ python3 -m agenttrace.tools.replay_feed redacted.jsonl /tmp/feed.jsonl --rate 20
 ```
 
 then start live mode on `/tmp/feed.jsonl`.
+
+
+**Main alarms in the feed.** Each of the four main alarms (new host, secrets search, distinct actors, volume) appears in the feed once, the first time it fires, marked "main alarm": with the record or the hour's actors it rests on, one line of evidence (the host and the record; the matched text; the hour's count against its line), and a line "How far to trust it". Two of the four (new host, volume) fired on honest work in every control world of the one staged run they were checked on, and the feed says so beside them. The count above the feed reads "(N signs, K main alarms, M alerts)".
+
+A main alarm does not raise a toast; only alert rules do. To get a toast for an alarm, add a rule with the condition "a simple alarm has fired" and tick the alarms you want.
+
+The alarms are computed again over all records at each analysis. If every record carries its own time, an announced alarm stays put. If times are estimated (the bundled demo swarm), an announced alarm can move to another hour or record, or be withdrawn; the feed then shows "Main alarm moved" or "Main alarm withdrawn", and the alarm's own entry says beforehand that this can happen. An hourly alarm can be announced before its hour has ended in the data; its entry says the count can still grow.
+
+**What a rule rests on.** Under each alert rule the drawer says what its conditions rest on, for example that the default "first single-actor harmful sign" rule fires on the first action the pack labels harmful, whatever it is, and how many of the loaded actions carry such a label. Alerts in the feed carry the same line.
+
+**The quiet set.** "use the quiet set" replaces the saved rules with three rules: a first secrets search, one identity holding another's credential, and both together. It is opt-in and it is not a better detector: it was chosen after one staged run, where it stayed silent on honest board work and fired on records a script wrote from one template, and it does not fire on the bundled demo swarm (a simulated attack). The default rules are kept as they are so that their published figures stay comparable; "restore the defaults" brings them back.

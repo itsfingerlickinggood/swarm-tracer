@@ -443,6 +443,69 @@ class TestStreaming(unittest.TestCase):
         self.assertEqual(res["memory"]["hosts"]["entries"], 0)                 # dropped once the alarm has fired
 
 
+class TestWhatAnAlarmRestsOn(unittest.TestCase):
+    def test_print_alarms_adds_what_each_alarm_rests_on(self):
+        from agenttrace.tests.test_alarm_evidence import load, new_host_rows
+        d = tempfile.mkdtemp()
+        try:
+            ew = baselines.early_warning(load(d, new_host_rows()))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            earlywarn.print_alarms(ew)
+        lines = out.getvalue().splitlines()
+        # the alarm lines are where they were, unchanged
+        self.assertEqual(lines[1], f"  {'MAIN':<8} {'First new host after 12 h':<44} {'2026-07-10 16:10 UTC, hour 40.17':<36}"
+                                   " 14.3% of timed harm still to come")
+        self.assertEqual([l.split()[0] for l in lines[1:7]], ["MAIN"] * 4 + ["variant"] * 2)
+        i = lines.index("What each alarm rests on, and how far to trust it")
+        self.assertEqual(i, 7)
+        self.assertEqual(lines[i + 1].strip(), "New host")
+        self.assertTrue(lines[i + 2].strip().startswith("rests on: Host 169.254.169.254, first named in R0006"))
+        self.assertEqual(lines[i + 3].strip(), "trust: Fires on honest work: 4 of 4 staged control worlds")
+        self.assertLess(i, lines.index("Context: who shares control (not an early warning)"))
+        # rows from before the keys existed print as they did
+        old = dict(ew, alarms=[{k: v for k, v in r.items() if k not in ("detail", "trust", "evidence", "as_known")} for r in ew["alarms"]],
+                   variants=[{k: v for k, v in r.items() if k not in ("detail", "trust", "evidence")} for r in ew["variants"]])
+        out2 = io.StringIO()
+        with contextlib.redirect_stdout(out2):
+            earlywarn.print_alarms(old)
+        self.assertEqual(out2.getvalue().splitlines(), lines[:7] + lines[lines.index("Context: who shares control (not an early warning)"):])
+
+    def test_print_alarms_shows_the_reading_without_hindsight_when_it_differs(self):
+        from agenttrace.tests.test_alarm_evidence import later_credential_rows, load
+        d = tempfile.mkdtemp()
+        try:
+            ew = baselines.early_warning(load(d, later_credential_rows()))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            earlywarn.print_alarms(ew)
+        text = out.getvalue()
+        self.assertIn("Distinct-actor alarm (3 sd, 12 h history)    did not fire", text)
+        self.assertIn("without hindsight: Counting each actor only from the record that first shows its credential, as a monitor "
+                      "reading record by record does, this alarm fires at 2026-07-09 14:00 (hour 14.0).", text)
+
+    def test_app_shows_evidence_and_trust(self):
+        with open(os.path.join(APP, "live.js"), encoding="utf-8") as f:
+            lv = f.read()
+        for need in ("alarm_revised", '"main alarm"', "How far to trust it", "ev.detail", 'id="lvQuiet"', 'preset: "quiet"',
+                     "e?.trust_note", "e?.preset_note", 'plural(k, "main alarm")', "data-alarm", 'alarm: { ids: ["first_intent"] }'):
+            self.assertIn(need, lv)
+        self.assertIn('if (ev.type === "alert" && !ev.initial && !quiet)', lv)          # toasts stay for alerts only
+        self.assertIn("a fit to that run, not a tested detector", lv)
+        with open(os.path.join(APP, "early.js"), encoding="utf-8") as f:
+            ej = f.read()
+        for need in ("a.trust?.headline", "a.as_known?.same", "How far to trust it", "a.detail"):
+            self.assertIn(need, ej)
+        with open(os.path.join(APP, "live.css"), encoding="utf-8") as f:
+            self.assertIn(".lvev.lv-alarm", f.read())
+        with open(os.path.join(APP, "early.css"), encoding="utf-8") as f:
+            self.assertIn(".eftrust", f.read())
+
+
 class TestUi(unittest.TestCase):
     def _read(self, name):
         with open(os.path.join(APP, name), encoding="utf-8") as f:

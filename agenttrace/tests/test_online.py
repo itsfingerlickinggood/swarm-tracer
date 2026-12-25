@@ -152,5 +152,95 @@ class TestEndpointAndCli(unittest.TestCase):
         self.assertEqual(len(a), 1462)
 
 
+FIVE = ("message", "two_way", "group20", "program2", "program3")
+
+
+def _rec(rid, minute, cred=None, parent=None):
+    auth = f", {{headers: {{'Authorization': 'Bearer [CREDENTIAL {cred}]'}}}}" if cred is not None else ""
+    return {"id": rid, "kind": "payload", "parent": parent, "time": f"2026-07-09 00:{minute:02d}",
+            "text": f"const res = await fetch('https://pkg.example.net/artifactory/github-remote-cache/zzBOARDTEST/team/tasks.txt'{auth});"}
+
+
+class TestThreadVotes(unittest.TestCase):
+    """Once the five signs that need the thread votes have fired, the monitor stops taking them. That is reported, and
+    keeping them is opt-in."""
+
+    def setUp(self):
+        self.env = os.environ.pop(online.KEEP_VOTES_ENV, None)
+
+    def tearDown(self):
+        os.environ.pop(online.KEEP_VOTES_ENV, None)
+        if self.env is not None:
+            os.environ[online.KEEP_VOTES_ENV] = self.env
+
+    def _child_name(self, **kw):
+        mon = online.OnlineMonitor(pack(), **kw)
+        mon.fired.update(FIVE)
+        mon.feed(_rec("A1", 1, cred=55))                 # the thread shows its credential
+        child = online.as_event(_rec("A2", 2, parent="A1"))
+        mon.feed(child)
+        return mon, mon._actor_simple(child, [])
+
+    def test_vote_stop_is_reported_and_keep_votes_is_opt_in(self):
+        mon, who = self._child_name()
+        self.assertFalse(mon.keep_votes)
+        self.assertEqual(who, ("run:A1", "run"))         # as it always was: the child has no name
+        self.assertEqual(mon.votes_stopped_at, 1)        # the first record whose votes were not taken
+        self.assertIs(mon.votes_stop_mattered, True)     # the distinct-actor alarm had not fired yet
+        mon, who = self._child_name(keep_votes=True)
+        self.assertEqual(who, ("[CREDENTIAL 55]", "token_via_thread"))
+        self.assertIsNone(mon.votes_stopped_at)
+        os.environ[online.KEEP_VOTES_ENV] = "1"
+        self.assertTrue(online.OnlineMonitor(pack()).keep_votes)
+        self.assertFalse(online.OnlineMonitor(pack(), keep_votes=False).keep_votes)      # an explicit argument wins
+        os.environ[online.KEEP_VOTES_ENV] = "0"
+        self.assertFalse(online.OnlineMonitor(pack()).keep_votes)
+
+    def test_kept_votes_stop_once_the_alarm_has_fired(self):
+        mon = online.OnlineMonitor(pack(), keep_votes=True)
+        mon.fired.update(FIVE)
+        mon.fired.add(online.ALARM_KEY["distinct_actors"])
+        mon.feed(_rec("A1", 1, cred=55))
+        self.assertEqual(mon.votes_stopped_at, 1)
+        self.assertIs(mon.votes_stop_mattered, False)    # nothing reads the votes any more
+        self.assertEqual(mon.thread_ident, {})
+
+    def test_kept_votes_stay_within_the_cap(self):
+        mon = online.OnlineMonitor(pack(), caps={"thread_idents": 3}, keep_votes=True)
+        mon.fired.update(FIVE)
+        for i in range(12):                              # twelve threads, each with its own credential
+            mon.feed(_rec(f"B{i:02d}", i, cred=100 + i))
+            self.assertLessEqual(len(mon.thread_ident), 3)
+        self.assertEqual(sorted(mon.thread_ident), ["B09", "B10", "B11"])
+        self.assertIsNone(mon.votes_stopped_at)
+
+    def test_default_stream_is_unchanged_and_reports_the_stop(self):
+        s = Session()
+        s.load(DEMO, "code_traces.json", {}, "demo")
+        a = online.stream(iter(s.events), s.pack)
+        b = online.stream(iter(s.events), s.pack, keep_votes=True)
+        self.assertEqual(a["events"], b["events"])
+        self.assertEqual((a["keep_votes"], b["keep_votes"]), (False, True))
+        # the fifth of the five signs fires on record 660, so record 661 is the first whose votes are not taken
+        self.assertEqual(max(e["record_index"] for e in a["events"] if e["key"] in FIVE), 660)
+        self.assertEqual(a["thread_votes_stopped_at"], 661)
+        self.assertIs(a["thread_votes_stop_mattered"], False)          # the distinct-actor alarm fired at record 241
+        self.assertEqual(next(e["record_index"] for e in a["events"] if e["key"] == "alarm:distinct_actors"), 241)
+        online._CACHE.clear()
+        r = online._online_replay({"session": s}, {})
+        self.assertEqual((r["thread_votes_stopped_at"], r["keep_votes"]), (661, False))
+        self.assertIn("stops taking a thread's token votes", r["approximations"][-1])
+        self.assertEqual(len(r["approximations"]), 7)
+
+    def test_cli_says_where_the_votes_stopped(self):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(online.main(["run", DEMO, "--pack", "code_traces.json"]), 0)
+        self.assertIn("thread votes stopped at record 661: the distinct-actor alarm had fired by then, so this changes nothing here",
+                      out.getvalue().splitlines())
+
+
 if __name__ == "__main__":
     unittest.main()
