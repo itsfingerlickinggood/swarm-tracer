@@ -47,6 +47,8 @@ You can upload one file, several files, or a whole folder; the tool reads linked
 python3 -m agenttrace serve --input full-wiki-logs --pack wiki_swarm.json
 ```
 
+`code_traces_wide.json` is an opt-in copy of `code_traces.json` with wider rules for code that agents write themselves (two heuristics, fitted on a staged run; see docs/packs.md). `--pack auto` never picks it and no published number was computed with it.
+
 The server listens on 127.0.0.1 only. Uploaded files go to a private temporary folder and are removed when the server stops.
 
 General analysis of agent traces: any CSV or JSONL file of records, with a rule pack that says what to look for. It produces one HTML report, a summary JSON, and a per-record CSV. It measures how accurate each rule is against hand labels.

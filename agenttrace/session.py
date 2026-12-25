@@ -237,6 +237,7 @@ class Session:
         return {
             "name": self.name,
             "pack": self.pack.name,
+            "pack_description": self.pack.description or None,      # the pack's own words on what it is; the Overview shows them
             "pack_actor_note": self.pack.raw.get("actor_note"),
             "pack_choice": self.pack_choice,
             "shared_identities": self.pack.raw.get("shared_identities", []),

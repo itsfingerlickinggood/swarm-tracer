@@ -261,6 +261,8 @@
   function method(s) {
     return `
     <p>Pack: <b>${esc(s.pack)}</b>${s.pack_choice ? ` <span class="muted">(picked automatically: ${esc(s.pack_choice.why)})</span>` : ""}.</p>
+    ${s.pack_description ? `<p class="small muted" id="ovpackdesc">${esc(s.pack_description)}</p>` : ""}
+    ${s.pack_actor_note ? `<p class="small muted" id="ovpacknote">Note on actors: ${esc(s.pack_actor_note)}</p>` : ""}
     ${(s.shared_identities || []).length ? `<p>Shared keys, never counted as actors: ${s.shared_identities.map((t) => ent.actor(t)).join(" ")}${(s.auto_shared || []).length ? ` <span class="muted">(found automatically: ${s.auto_shared.map((a) => `${esc(short(a.identity))} is used in ${pct(a.share_of_runs)} of the runs that carry a token`).join("; ")})</span>` : ""}.</p>` : ""}
     ${(s.warnings || []).map((w) => `<p class="small warnc">${esc(w)}</p>`).join("")}
     <h4>Files</h4>

@@ -960,7 +960,7 @@ def _pack_suggest(state, q, body):
         shutil.rmtree(d, ignore_errors=True)
 
 
-BUILTIN = {"generic.json", "chat.json", "code_traces.json", "wiki_swarm.json"}
+BUILTIN = {"generic.json", "chat.json", "code_traces.json", "code_traces_wide.json", "wiki_swarm.json"}
 MAX_PACK_BYTES = 1_000_000
 PACK_FILE_RX = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
 

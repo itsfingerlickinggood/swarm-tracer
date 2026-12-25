@@ -61,7 +61,8 @@ COND_TYPES = {
 }
 # the default rules reproduce the early-flag tab's rule; they were written while looking at the
 # datasets these packs were made for, so on those datasets their timing is hindsight, not a test
-HINDSIGHT_PACK_FILES = ("code_traces.json", "wiki_swarm.json")
+# (code_traces_wide.json is a copy of code_traces.json with two wider rules: the same hindsight applies)
+HINDSIGHT_PACK_FILES = ("code_traces.json", "code_traces_wide.json", "wiki_swarm.json")
 
 DEFAULT_RULES = [
     {"id": "watch-harm", "name": "Watch: first single-actor harmful sign", "severity": "watch", "enabled": True,

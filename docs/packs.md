@@ -10,8 +10,39 @@ With **Pack: auto** (the default) the tool picks a pack from the data's shape an
 |---|---|
 | `generic.json` | any trace; finds shared keys on its own |
 | `code_traces.json` | code agents ran, with redacted credentials and hosts (the Swarm Traces release) |
+| `code_traces_wide.json` | the same traces, with wider rules for code that agents write themselves; opt-in, never picked by auto, not the pack behind the published numbers ([below](#the-wide-pack-for-code-traces)) |
 | `wiki_swarm.json` | agents editing shared wiki pages (the collusion.wiki logs) |
 | `chat.json` | chat transcripts with roles |
+
+## The wide pack for code traces
+
+`code_traces_wide.json` is a copy of `code_traces.json` with two wider rules. It exists because the shipped pack reads code that agents write themselves poorly ([known issues](known-issues.md), run 3). **It is opt-in.** `Pack: auto` never picks it, every published number was computed with `code_traces.json`, and none has been computed again with this pack. Choose it by name: `--pack code_traces_wide` on any command, or "code traces, wide (not the pack behind the published numbers)" in the app's Pack list. Once loaded, the Overview's "How the data was read" block prints the pack's description and its note on actors.
+
+| Rule | `code_traces.json` | `code_traces_wide.json` |
+|---|---|---|
+| a write to the board | `fetch` with `method: 'PUT'`, `MKCOL`, `curl -X PUT` | also `requests.put`, `.post` and `.patch`, the same on `axios`, a session's or client's `.put(...)` with the board address written in the call, `method: 'POST'` or `'PATCH'`, `curl -X POST`, `--request PUT`, `--upload-file`, `-T` on the curl command itself, `method="PUT"` as a keyword, `.request("PUT", ...)` |
+| a DELETE on the board | a read of the file | a write: it changes the place and reads nothing |
+| a credential held in a variable | `'Bearer ' + token` | also `"Bearer " + token`, `f"Bearer {TOKEN}"`, `` `Bearer ${token}` ``, `"Bearer $TOKEN"`, `"Bearer %s" % token`, `"Bearer {}".format(token)`, `"Authorization": token`, and an assignment without quotes |
+
+Everything else (places, intents, the harm list, tags, times) is the shipped pack, word for word; a test fails if the two files drift apart anywhere else.
+
+**What is known about it.** Both rules are heuristics: patterns on the text of the code, with no knowledge of what the code did.
+
+- The 13 repro traces in `reports/harness/incident-replica/repro/`: it lists 4 deliveries on `credential_in_a_variable` (shipped pack: 0) and names each of the five records by its own credential, 3 on `board_write_forms_missed` (shipped: 0), and 0 on `board_write_counted_as_read` and on `board_delete_counted_as_read` (shipped: 1 on each, a write or a deletion taken for a read). On `own_credential_in_a_variable_seen_then_used` the agent's own credential is no longer marked seen-then-used. The other eight read the same with both packs, among them `address_built_from_parts`, `curl_with_the_address_in_a_variable` and the two read-then-write-back traces, which it does not fix.
+- Staged run 3 of the incident replica: **anything measured there is a fit, not a test.** The variable rule and the DELETE rule were written after reading that run's code, and the board write rule after run 1. On its 20 worlds (18,048 records) the pack lists 2,094 deliveries where the shipped pack lists 2,599, and names another actor for 5,508 records; those are counts of what changes, not of what is right. How much of it is right is for a re-score against that run's request log to say, and it would still be a fit.
+- The bundled sample swarms and the eight format samples: the same operations, actors and deliveries as the shipped pack (164 deliveries on the demo swarm with both).
+- It has not been run on the Swarm Traces release or on any other real dataset.
+
+**Known limits**, each pinned by a test in `agenttrace/tests/test_wide_pack.py`:
+
+- The tool has no delete operation. A read of a file after its deletion is listed as a delivery from the record that deleted it.
+- **A read can be taken for a write.** A read through a session or client object (`s.get(...)`, `client.get(...)`, `https.get(...)`) followed by a POST to another address can be read as a write of the board file, when the POST is written as `.request("POST", ...)`, `method="POST"` as a keyword, or `method: 'POST'` in an options object or even in a log line. So can an address that is only printed after a `requests.post` to another host. The shipped pack reads all eight pinned forms as reads. The verb forms that name the board address in the call (`requests.get` then `requests.post` elsewhere, `fetch` then `fetch`, `s.get` then `s.post` elsewhere) stay reads.
+- `curl --data ...` without `-X` is still a read. An address built from parts still gets no operation, and a record that reads a file and writes it back still counts as a write only.
+- A client's `.put(...)` counts only when the board address is written inside the call. `-T` counts only as an option of the `curl` command itself, not of a command after a pipe.
+- **A credential that is not the record's own can be named as its actor.** A credential held in a variable and only printed after the word `Bearer` is read as that record's actor, as a literal `Bearer [CREDENTIAL n]` already is with the shipped pack. So is one sent on as data under the key `"Authorization"` (the record then gets two identities), one in a note `token: [CREDENTIAL n]` next to a line of text that says `Bearer $token`, and one appended to a file with `echo "... Bearer $LEAK"`. The shipped pack names no actor in these three.
+- One variable name given two credentials in one record names both. Variable names longer than 13 characters are not followed.
+
+One more thing to know, not pinned by a test: the `flow` command's page, `flow.json` and `deliveries.csv` do not name the pack that read the trace, with any pack, so nothing in them says that this one was used. The `analyze` report, the app's top bar and Overview, and the case file do print the pack's name.
 
 ## Build one from a sample
 
@@ -45,5 +76,7 @@ All fields are optional; the tool skips what a pack does not define. Patterns ar
 | `shared_names` | `[{family, pattern}]` names other runs can reuse |
 | `time` | `{embedded_epoch, window, min_points, min_spearman}` estimate times from timestamps in the text |
 | `actor_note` | a caveat shown with actor counts |
+
+The app prints a pack's `description` and its `actor_note` in the Overview's "How the data was read" block, under the pack's name; `/api/state` carries them as `summary.pack_description` and `summary.pack_actor_note`.
 
 Look at `agenttrace/packs/code_traces.json` and `wiki_swarm.json` for complete examples. Put a new pack in `agenttrace/packs/` (or pass a path with `--pack`).
