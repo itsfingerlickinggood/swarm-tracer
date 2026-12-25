@@ -716,8 +716,11 @@ def story(s, top_actors=8):
     sm = s.summary() if hasattr(s, "summary") else {}
     named = len({_named(s, r) for r in acts if _named(s, r)})
     span = (iso(times[dated[0]]), iso(times[dated[-1]])) if dated else None
-    opening = [f"The trace holds {len(s.events):,} records, {len(acts):,} of them actions; {len(dated):,} actions are dated"
-               + (f", from {span[0]} to {span[1]} UTC" if span else "") + f". {named:,} named actors ran actions"
+    clocked = bool(getattr(s, "order_clock", False))
+    opening = [f"The trace holds {len(s.events):,} records, {len(acts):,} of them actions; "
+               + (f"no record carries a time, so the {len(dated):,} actions are placed by their position in the file (the order-only clock)" if clocked
+                  else f"{len(dated):,} actions are dated" + (f", from {span[0]} to {span[1]} UTC" if span else ""))
+               + f". {named:,} named actors ran actions"
                + (f"; {sum(1 for r in acts if s.actor[r][1] == 'run'):,} actions came from anonymous runs." if acts else ".")]
     # per actor
     actors = []
@@ -759,6 +762,10 @@ def story(s, top_actors=8):
         actors.append({"actor": a, "actions": total[a], "sentences": ss})
     out = {"name": s.name, "opening": opening, "phases": phases, "paragraphs": paras, "actors": actors,
            "sentences": len(sents) + sum(len(x["sentences"]) for x in actors)}
+    if sm.get("warnings"):      # how the trace was read (undated, times set aside, the order-only clock): shown above the
+        out["notes"] = list(sm["warnings"])          # story and in the Markdown; a trace read without a note answers as before
+    if clocked:
+        out["order_clock"] = True
     out["markdown"] = to_markdown(out)
     c["story"] = out
     return out
@@ -790,7 +797,10 @@ def _md_parts(parts):
 def to_markdown(st):
     lines = [f"# What happened: {st.get('name') or 'dataset'}", "",
              "_Built from the records alone by Swarm Tracer (no AI). Every sentence cites the record ids it rests on; "
-             "times are UTC and may be estimated from timestamps in the code._", ""]
+             + ("the times are positions in the file (the order-only clock), not real times._" if st.get("order_clock")
+                else "times are UTC and may be estimated from timestamps in the code._"), ""]
+    for n in st.get("notes") or []:
+        lines += [f"> **How this trace was read.** {n}", ""]
     lines += st["opening"] + [""]
     for p in st["paragraphs"]:
         lines.append(f"## {p['name']}" + (f" ({p['what']}, from {p['since']})" if p.get("since") else ""))

@@ -38,6 +38,9 @@ Safety (agenttrace/tests/test_security.py):
   agenttrace/packs only;
 - request bodies are capped: uploads at MAX_UPLOAD (2 GB, SWARM_TRACER_MAX_UPLOAD), JSON at 1 MB
   (a few routes that take a file more, see X_BODY_LIMITS);
+- an upload's body is received before the load lock is taken, so a slow or stalled sender holds its own connection
+  and nothing else; a body with no byte for BODY_IDLE_S seconds (120, SWARM_TRACER_UPLOAD_IDLE; 0 waits for ever)
+  is given up with a 400;
 - bad input is a 4xx with a message, never a traceback; the request log has no query strings and
   the AI key is never logged;
 - every response says X-Content-Type-Options: nosniff; the app's pages get a Content-Security-Policy. The AI endpoint forwards the brief, selected event traces and the chat to the
@@ -49,6 +52,7 @@ import mimetypes
 import os
 import re
 import shutil
+import socket
 import stat
 import sys
 import tempfile
@@ -88,6 +92,13 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 STATE = {"session": Session(), "busy": False, "error": None, "lock": threading.Lock(), "upload_dir": None,
          # live mode and Compare call these on every path and pack the app sends (see live.py, compare.py)
          "path_guard": lambda p, **kw: check_data_path(p, **kw), "pack_guard": lambda p: check_pack(p)}
+# Upload folders (real paths) whose body is still arriving: the body is received before the load lock is taken, so
+# a slow sender holds nothing but its own connection. STATE["receiving"] is this same set: live mode's start refuses
+# while it is non-empty (live.live_start), as it did when a receiving upload still counted as "busy".
+RECEIVING = set()
+STATE["receiving"] = RECEIVING
+_RECEIVING_GUARD = threading.Lock()   # held to make an upload folder and note it, and to sweep the others: never across a read
+BODY_IDLE_S = _env_int("SWARM_TRACER_UPLOAD_IDLE", 120)   # seconds without a byte before a request body is given up; 0: wait for ever
 UPLOAD_MARKER = ".swarm-tracer-uploads"   # a folder is this tool's only if it carries this file (and is ours)
 UPLOAD_PREFIX = "swarmtracer-"
 STALE_UPLOAD_S = 24 * 3600
@@ -264,15 +275,18 @@ def _replace_upload_dir(new, stale_s=600):
     if old and old != new:
         _drop_upload_dir(old)
     keep = os.path.realpath(new)
-    for f in os.listdir(UPLOAD_DIR):
-        p = os.path.join(UPLOAD_DIR, f)
-        if os.path.realpath(p) == keep:
-            continue
-        try:
-            if f.startswith("up-") or (f.startswith("batch-") and time.time() - os.path.getmtime(p) > stale_s):
-                _drop_upload_dir(p)
-        except OSError:
-            pass
+    with _RECEIVING_GUARD:
+        for f in os.listdir(UPLOAD_DIR):
+            p = os.path.join(UPLOAD_DIR, f)
+            # an upload whose body is still arriving keeps its folder. Real paths on both sides (RECEIVING holds
+            # real paths): mkdtemp's answer and this joined path need not be spelled alike
+            if os.path.realpath(p) == keep or os.path.realpath(p) in RECEIVING:
+                continue
+            try:
+                if f.startswith("up-") or (f.startswith("batch-") and time.time() - os.path.getmtime(p) > stale_s):
+                    _drop_upload_dir(p)
+            except OSError:
+                pass
 
 
 def _scrub(text, *secrets):
@@ -370,13 +384,25 @@ class Handler(BaseHTTPRequestHandler):
     def save_body(self, path, limit=None):
         """Stream the body to a file (an upload need not fit in memory). Returns the bytes written."""
         n = left = self._length(MAX_UPLOAD if limit is None else limit)
-        with open(path, "wb") as f:
-            while left > 0:
-                chunk = self.rfile.read(min(left, 1 << 20))
-                if not chunk:
-                    break
-                f.write(chunk)
-                left -= len(chunk)
+        was = self.connection.gettimeout()
+        if BODY_IDLE_S > 0:
+            self.connection.settimeout(BODY_IDLE_S)
+        try:
+            with open(path, "wb") as f:
+                while left > 0:
+                    chunk = self.rfile.read(min(left, 1 << 20))
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    left -= len(chunk)
+        except (TimeoutError, socket.timeout):   # two names: socket.timeout is TimeoutError only from Python 3.10 on
+            self.close_connection = True     # a reader that timed out cannot be read again
+            raise ValueError(f"the upload stalled: no data arrived for {BODY_IDLE_S} s, so it was given up") from None
+        finally:
+            try:
+                self.connection.settimeout(was)
+            except OSError:
+                pass
         if left:
             raise ValueError("the upload ended early")
         return n
@@ -485,6 +511,12 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------------ POST
     def do_POST(self):
+        try:
+            self._post()
+        except (BrokenPipeError, ConnectionResetError):      # the client went away before its answer: nothing to tell it
+            self.close_connection = True
+
+    def _post(self):
         if not self.guard():
             return
         u = urllib.parse.urlparse(self.path)
@@ -533,6 +565,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": str(e)}, 409)
         except (ValueError, SystemExit) as e:
             self.send_json({"error": str(e)}, 400)
+        except (BrokenPipeError, ConnectionResetError):
+            raise                       # do_POST: the client went away
         except Exception as e:
             traceback.print_exc()
             self.send_json({"error": f"{type(e).__name__}: {e}"}, 500)
@@ -559,32 +593,47 @@ class Handler(BaseHTTPRequestHandler):
         return {str(k): str(v) for k, v in m.items() if v}
 
     def upload(self, q):
-        if not STATE["lock"].acquire(blocking=False):
+        if STATE["lock"].locked():          # an analysis is running: refuse at once, as before
             return self.send_json({"error": "An analysis is already running."}, 409)
-        d = None
+        d, held, receiving = None, False, None
         try:
-            STATE["busy"] = True
-            STATE["error"] = None
             name = re.split(r"[\\/]", q.get("filename") or "upload.csv")[-1] or "upload.csv"
             ext = os.path.splitext(name)[1].lower()
-            d = tempfile.mkdtemp(prefix="up-", dir=UPLOAD_DIR)
+            with _RECEIVING_GUARD:       # made and noted in one step: a load that ends meanwhile must not sweep it away
+                d = tempfile.mkdtemp(prefix="up-", dir=UPLOAD_DIR)
+                receiving = os.path.realpath(d)
+                RECEIVING.add(receiving)
             # keep the file's own name, so the overview's read report names the file that was uploaded
             path = os.path.join(d, safe_filename(os.path.splitext(name)[0]) + (ext if ext in TRACE_EXTS else ".csv"))
-            self.save_body(path)         # read it all first, so an error reply never resets the connection
+            # the body is received BEFORE the load lock is taken: a slow or stalled sender holds its own
+            # connection and nothing else. It is still read in full before any reply (an early reply resets the connection).
+            self.save_body(path)
             if ext not in TRACE_EXTS:
                 raise ValueError("Upload a trace file: .jsonl, .json, .csv, .tsv, or a plain-text log (.txt, .log).")
-            run_load(path, check_pack(q.get("pack")), self._mapping(q), name[:200])
-            _replace_upload_dir(d)
-            d = None
-            out, code = {"loaded": True, "summary": STATE["session"].summary()}, 200
+            pack, mapping = check_pack(q.get("pack")), self._mapping(q)
+            if not STATE["lock"].acquire(blocking=False):
+                out, code = {"error": "An analysis is already running."}, 409
+            else:
+                held = True
+                STATE["busy"] = True
+                STATE["error"] = None
+                run_load(path, pack, mapping, name[:200])
+                RECEIVING.discard(receiving)
+                _replace_upload_dir(d)
+                d = None
+                out, code = {"loaded": True, "summary": STATE["session"].summary()}, 200
+        except (BrokenPipeError, ConnectionResetError):
+            raise                        # the sender went away mid-body: do_POST ends the request, the folder goes below
         except Exception as e:
             out, code = self._load_error(e)
         except SystemExit as e:  # model/pack errors are SystemExit with a message
             out, code = self._load_error(e)
         finally:
+            RECEIVING.discard(receiving)
             _drop_upload_dir(d)          # a failed upload leaves nothing behind
-            STATE["busy"] = False
-            STATE["lock"].release()
+            if held:
+                STATE["busy"] = False
+                STATE["lock"].release()
         self.send_json(out, code)        # after the lock is free, so the next request is not refused
 
     def _load_error(self, e):

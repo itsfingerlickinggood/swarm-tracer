@@ -25,9 +25,11 @@
     const host = $("ovw");
     if (!host || S.tab !== "overview") return;      // the user moved on while the data loaded
     host.innerHTML = `
+    ${dataNotes(s)}
     ${ctx ? brief(ctx) : `<div class="card ovnoctx"><h2>${esc(s.name)}</h2><p class="muted small">No incident report is linked to this dataset, so this page shows only what the records say. To add context, put a file like <code>agenttrace/claims/incident_context.json</code> with a <code>match</code> rule for this dataset.</p></div>`}
+    ${coverBanner(s)}
     ${card("The incident at a glance", '<div id="glance"></div><div id="glancekey" class="legend"></div>',
-      { sub: `Dated actions per hour (UTC; most times are ${term("dated", "estimated")} from timestamps in the code, so long flat stretches come from the fit), coloured by what the code does${ctx ? "; the investigators' phases above; " : "; "}warning signs as dots (blue: actors together, dark: a single actor, orange: volume baseline)${ms?.milestones?.length ? "; below, each time the reports give against the tool's estimate" : ""}. Click an hour to list its events.` })}
+      { sub: `Dated actions per hour (${orderClock() ? timesWord() : `UTC; most times are ${term("dated", "estimated")} from timestamps in the code, so long flat stretches come from the fit`}), coloured by what the code does${ctx ? "; the investigators' phases above; " : "; "}warning signs as dots (blue: actors together, dark: a single actor, orange: volume baseline)${ms?.milestones?.length ? "; below, each time the reports give against the tool's estimate" : ""}. Click an hour to list its events.` })}
     <h3 class="ovh">What the records answer</h3>
     <div class="grid2 answers">
       ${ag ? talkedByAgent(us, f) : answer("Who talked to whom", "network", f.named_actor_pairs ? `<b>${fmt(f.named_actor_pairs)}</b> named sender-receiver pairs exchanged <b>${fmt(f.deliveries_between_named_actors)}</b> messages, read a median <b>${hoursWord(f.latency_hours.median)}</b> after they were written.${us && !us.no_merges ? ` <span class="usub">Counting tokens. By estimated agent: ${plural(us.by_agent.messages, "message")} in ${plural(us.by_agent.pairs, "pair")}; ${fmt(us.by_agent.inside_one_agent)} stay inside one agent. <button type="button" class="link small" data-setunit="agent">Count by estimated agents</button></span>` : ""}` : "No message between two named actors was found.",
@@ -65,6 +67,7 @@
 
     host.querySelectorAll(".hb[data-intent]").forEach((b) => b.addEventListener("click", () => goEvents({ intent: b.dataset.intent })));
     host.querySelectorAll("[data-gotab]").forEach((b) => b.addEventListener("click", () => goTab(b.dataset.gotab)));
+    if (S.openCoverage) { S.openCoverage = false; showCoverage(); }      // came from the top bar's "pack coverage" mark
     const g = $("glance");
     const draw = () => glance(g, s, sim, ctx, ms);
     draw(); onResize(g, draw);
@@ -249,7 +252,7 @@
     const t0 = toTime(lanes.start), t1 = t0 + lanes.hours * 3600e3;
     const series = (a) => a.bins.map((b) => [new Date(t0 + b[0] * 3600e3).toISOString().slice(0, 13).replace("T", " "), b.slice(1).reduce((x, y) => x + y, 0)]);
     const max = Math.max(...rows.map((a) => a.total));
-    host.innerHTML = `<div class="tscroll"><table class="leaders"><thead><tr><th>actor</th><th>dated actions per hour, ${esc(dayWord(t0))} to ${esc(dayWord(t1 - 1))}</th><th class="n">dated actions</th><th class="n">harmful</th><th class="n" title="messages to anyone, anonymous runs included">sent</th><th class="n" title="messages from anyone, anonymous runs included">received</th><th>first seen (UTC)</th></tr></thead><tbody>${rows.map((a) => `<tr>
+    host.innerHTML = `<div class="tscroll"><table class="leaders"><thead><tr><th>actor</th><th>dated actions per hour, ${esc(dayWord(t0))} to ${esc(dayWord(t1 - 1))}</th><th class="n">dated actions</th><th class="n">harmful</th><th class="n" title="messages to anyone, anonymous runs included">sent</th><th class="n" title="messages from anyone, anonymous runs included">received</th><th>first seen (${orderClock() ? "position in the file, not a time" : "UTC"})</th></tr></thead><tbody>${rows.map((a) => `<tr>
       <td>${ent.actor(a.actor)}</td><td>${spark(series(a), { w: 170, h: 22, t0, t1, color: C.actor })}</td>
       <td class="n"><span class="minibar"><i style="width:${(100 * a.total / max).toFixed(1)}%"></i></span>${fmt(a.total)}</td>
       <td class="n">${a.harmful ? `${fmt(a.harmful)} <span class="muted small">${pct(a.harmful / a.total)}</span>` : "–"}</td>
@@ -257,11 +260,50 @@
       <p class="small muted">Counts here are dated ${term("action", "actions")} only; the Inspector also counts undated actions and the responses credited to an actor. Sent and received include messages with anonymous runs.</p>`;
   }
 
+  // Pack coverage (agenttrace/coverage.py): where the pack reads this trace poorly, a heuristic count. A summary without
+  // the key (an older export of the hosted demo) shows nothing.
+  const COVER_LEAD = {
+    poor: "The pack reads part of this trace poorly.",
+    some: "A few records are in a form the pack does not read; under a tenth of either group, so no banner is shown.",
+    none_found: "No record was counted by a coverage check. That is not proof that the pack reads everything: a form that neither the pack nor these checks know is not seen.",
+    not_checked: "Not checked: this pack has no identity rule and no place pattern that this trace touches.",
+  };
+
+  function coverBanner(s) {
+    const c = s.coverage;
+    if (!c || c.level !== "poor") return "";
+    return `<div class="warn ovcover" role="status"><b>${esc(COVER_LEAD.poor)}</b> ${esc(c.note || "")} <button type="button" class="link" data-gocover>Show the checks</button></div>`;
+  }
+
+  function coverage(s) {
+    const c = s.coverage;
+    if (!c) return "";
+    const examples = (k) => (k.examples || []).map((id) => ent.rec(id)).join(" ");
+    const rows = [];
+    for (const k of c.checks || []) {
+      if (k.count) rows.push([
+        `<span class="nowrap"><b>${fmt(k.count)}</b> of ${fmt(k.of)}</span> <span class="muted nowrap">(${pct(k.share)})</span>`,
+        `Records that ${esc(k.what)}.${k.forms ? ` <span class="muted">Forms: ${Object.entries(k.forms).map(([f, n]) => `<code>${esc(f)}</code> ${fmt(n)}`).join(", ")}.</span>` : ""}<br><span class="muted">${esc(k.effect)}</span>${k.see?.tab ? ` <button type="button" class="link small" data-gotab="${esc(k.see.tab)}">Open the list on the ${esc((document.querySelector(`#tabs button[data-tab="${k.see.tab}"]`)?.textContent || k.see.tab).replace(/\s*\d[\d,]*\s*$/, "").trim())} tab</button>` : ""}`,
+        examples(k)]);
+      // beside the check: listed, and not counted toward the share or the level
+      for (const b of k.beside || []) rows.push([
+        `${fmt(b.count)} <span class="muted nowrap">not counted</span>`,
+        `Records that ${esc(b.what)}.<br><span class="muted">${esc(b.effect)}</span>`,
+        examples(b)]);
+    }
+    return `<h4 id="ovcoverage">Pack coverage <span class="muted small">heuristic</span></h4>
+    <p class="small${c.level === "poor" ? " warnc" : ""}">${esc(COVER_LEAD[c.level] || "")}${c.level === "poor" ? ` ${esc(c.note || "")}` : ""}${c.error ? ` The checks could not run: ${esc(c.error)}` : ""}</p>
+    ${rows.length ? table(["records", "what was counted, and what it does to the numbers", "examples"], rows) + `<p class="small muted">Counted from the text of each action record after the analysis; no operation, actor or message is changed by it. Of ${fmt(c.identity.records)} records that hold a credential placeholder and ${fmt(c.places.records)} records on the pack's places. The banner and the mark in the top bar show when a tenth or more of either group is counted; the tenth is a judgement, and the verb forms the checks know were written after reading one staged run. Full lists: <code>/api/x/coverage?check=…</code>.</p>` : ""}`;
+  }
+
   function method(s) {
     return `
     <p>Pack: <b>${esc(s.pack)}</b>${s.pack_choice ? ` <span class="muted">(picked automatically: ${esc(s.pack_choice.why)})</span>` : ""}.</p>
+    ${s.pack_description ? `<p class="small muted" id="ovpackdesc">${esc(s.pack_description)}</p>` : ""}
+    ${s.pack_actor_note ? `<p class="small muted" id="ovpacknote">Note on actors: ${esc(s.pack_actor_note)}</p>` : ""}
     ${(s.shared_identities || []).length ? `<p>Shared keys, never counted as actors: ${s.shared_identities.map((t) => ent.actor(t)).join(" ")}${(s.auto_shared || []).length ? ` <span class="muted">(found automatically: ${s.auto_shared.map((a) => `${esc(short(a.identity))} is used in ${pct(a.share_of_runs)} of the runs that carry a token`).join("; ")})</span>` : ""}.</p>` : ""}
     ${(s.warnings || []).map((w) => `<p class="small warnc">${esc(w)}</p>`).join("")}
+    ${coverage(s)}
     <h4>Files</h4>
     ${table(["file", "rows", "events", "fields found"], (s.read_report?.files || []).map((f) => [esc(f.file), fmt(f.rows), fmt(f.events),
       Object.entries(f.fields).map(([k, v]) => `${esc(k)}: <code>${esc([].concat(v).join(" → "))}</code>`).join("<br>") +
@@ -269,7 +311,7 @@
       (f.encoding ? `<br><span class="small warnc">${esc(f.encoding)}</span>` : "") +
       (f.unreadable_lines ? `<br><span class="small warnc">${fmt(f.unreadable_lines)} line${f.unreadable_lines === 1 ? "" : "s"} could not be read as JSON and were left out (line ${f.unreadable_line_numbers.map(fmt).join(", ")}${f.unreadable_lines > f.unreadable_line_numbers.length ? ", …" : ""})</span>` : "")]))}
     <h4>Time</h4>
-    <p class="small">${fmt(s.timed)} of ${fmt(s.records)} records have a time (${Object.entries(s.time_test.source || {}).map(([k, v]) => `${esc(human(k))} ${fmt(v)}`).join(", ") || "none"}). ${s.time_test.span ? `Span ${esc(s.time_test.span[0])} to ${esc(s.time_test.span[1])} UTC.` : ""} Where records have no time field, unix timestamps written in the code are fitted to file order within each block of one kind; a block is dated only if the fit passes a rank-correlation and error check.</p>
+    <p class="small">${fmt(s.timed)} of ${fmt(s.records)} records have a time (${Object.entries(s.time_test.source || {}).map(([k, v]) => `${esc(human(k))} ${fmt(v)}`).join(", ") || "none"}). ${s.time_test.span ? (orderClock() ? `The span shown, ${esc(s.time_test.span[0])} to ${esc(s.time_test.span[1])}, is the first and last position in the file written as clock times (order-only clock), not a real span.` : `Span ${esc(s.time_test.span[0])} to ${esc(s.time_test.span[1])} UTC.`) : ""} Where records have no time field, unix timestamps written in the code are fitted to file order within each block of one kind; a block is dated only if the fit passes a rank-correlation and error check.</p>
     ${table(["kind", "first", "last", "records", "timestamps", "rank corr.", "dated", "median err (h)"],
       (s.time_test.blocks || []).map((b) => [esc(b.kind), ent.rec(b.first_id), ent.rec(b.last_id), fmt(b.records), fmt(b.timestamp_points), esc(b.spearman), b.timed ? "yes" : `no${b.rejected ? " (" + esc(b.rejected) + ")" : ""}`, esc(b.fit_error_hours_median ?? "")]))}
     <h4>Identity</h4>

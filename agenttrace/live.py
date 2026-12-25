@@ -75,7 +75,8 @@ COND_TYPES = {
 }
 # the default rules reproduce the early-flag tab's rule; they were written while looking at the
 # datasets these packs were made for, so on those datasets their timing is hindsight, not a test
-HINDSIGHT_PACK_FILES = ("code_traces.json", "wiki_swarm.json")
+# (code_traces_wide.json is a copy of code_traces.json with two wider rules: the same hindsight applies)
+HINDSIGHT_PACK_FILES = ("code_traces.json", "code_traces_wide.json", "wiki_swarm.json")
 
 DEFAULT_RULES = [
     {"id": "watch-harm", "name": "Watch: first single-actor harmful sign", "severity": "watch", "enabled": True,
@@ -916,6 +917,9 @@ def live_start(state, q, body):
         reanalyze = None
     if state.get("busy"):   # an upload is being analyzed: live mode would replace it the moment it finished
         raise LookupError("An upload is being analyzed. Start live mode once it has finished.")
+    if state.get("receiving"):   # server.RECEIVING: an upload's body is still arriving, and it is analyzed when it has
+        raise LookupError("An upload is still arriving. Start live mode once it has been analyzed (an upload that "
+                          "stalls is given up after its idle limit, SWARM_TRACER_UPLOAD_IDLE).")
     live_stop(state, {}, b"", quiet=True)
     stop = threading.Event()
     LIVE.update({"path": path, "pack": pack, "mapping": {str(k): str(v) for k, v in mapping.items() if v}, "guard": guard,

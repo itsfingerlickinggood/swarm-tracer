@@ -370,6 +370,7 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
     if (!host.isConnected) return;
     host.innerHTML = `
       <div class="fxbbar2"><button type="button" id="fxbMd" class="primary">Download Markdown</button> <button type="button" id="fxbCopy">Copy Markdown</button> <span class="muted small">${plural(r.sentences, "sentence")}, each from counted facts with the records behind it. Also at <code>/api/x/fx_story</code> (add <code>?format=md</code> for Markdown).</span></div>
+      ${(r.notes || []).length ? dataNotes({ warnings: r.notes }) : ""}
       <div class="card fxbstory">
         <p>${r.opening.map(esc).join(" ")}</p>
         ${r.paragraphs.length ? r.paragraphs.map((p) => `<h4>${esc(p.name)}${p.what ? ` <span class="muted">${esc(p.what)}${p.since ? `, from ${esc(when(tOf(p.since)))}` : ""}</span>` : ""}</h4><ul>${p.sentences.map(sentence).join("")}</ul>`).join("") : '<p class="muted">No dated moment to tell: the trace has no dated actions, harmful actions, messages or stage firsts.</p>'}

@@ -347,7 +347,10 @@ def dossier(s, base="", state=None):
     return {"title": c.get("title"), "dataset": s.name, "pack": s.pack.name, "date": _now(), "notes": c.get("notes", ""),
             "investigator": c.get("investigator"), "created": c.get("created"), "updated": c.get("updated"),
             "items": items, "key_numbers": key_numbers(s), "warning_signs": warning_signs(s), "precision": prec,
-            "ground_truth": gt if gt and gt.get("available") else None, "custody": _custody(s)}
+            "ground_truth": gt if gt and gt.get("available") else None, "custody": _custody(s),
+            # how the trace was read (undated, times set aside, the order-only clock): the same sentences the app shows;
+            # both keys are absent for a trace read without a note
+            **_reading(s)}
 
 
 def get_case_export(state, q):
@@ -548,10 +551,10 @@ def _render_summary(d):
                + f" · case opened {_e(d.get('created') or '–')} · last saved {_e(d.get('updated') or '–')} · exported {_e(d['date'])}</p>")
     out.append("<h2>Key numbers of the dataset</h2><div class='kpis'>" + "".join(f"<div class='kpi'><b>{_n(v)}</b><span>{_e(k)}</span></div>" for k, v in d["key_numbers"]) + "</div>")
     if joint:
-        out.append(f"<p>First sign of actors working together: <b>{_e(joint['name'])}</b> at {_e(joint['time'])} UTC, with "
+        out.append(f"<p>First sign of actors working together: <b>{_e(joint['name'])}</b> at {_e(joint['time'])} {'(a position in the file, not a time)' if d.get('order_clock') else 'UTC'}, with "
                    f"{_pct(joint.get('harm_share_after'))} of the dated harmful actions still to come.</p>")
     out.append(f"<h2>Warning signs ({len(sigs)})</h2>")
-    out.append(_table(["sign", "time (UTC)", "harm still to come"], [[_e(g["name"]), _e(g["time"]), _pct(g["harm_share_after"])] for g in sigs[:12]]))
+    out.append(_table(["sign", _time_head(d), "harm still to come"], [[_e(g["name"]), _e(g["time"]), _pct(g["harm_share_after"])] for g in sigs[:12]]))
     if len(sigs) > 12:
         out.append(f"<p class='small muted'>and {len(sigs) - 12} more, listed in full below.</p>")
     items = d["items"]
@@ -568,11 +571,32 @@ def _render_summary(d):
     return "".join(out)
 
 
+def _reading(s):
+    notes = list(s.summary().get("warnings") or [])
+    out = {"data_notes": notes} if notes else {}
+    if getattr(s, "order_clock", False):
+        out["order_clock"] = True
+    return out
+
+
+def _time_head(d):
+    return "position in the file (order-only clock, not a real time)" if d.get("order_clock") else "time (UTC)"
+
+
+def _render_notes(d):
+    """The notes on how the trace was read, above everything else: a reader of the printed page has no app to ask."""
+    notes = d.get("data_notes") or []
+    if not notes:
+        return ""
+    return ("<div class='notes'><b>How this trace was read. It changes what the numbers and times below mean.</b>"
+            + "".join(f"<p class='small'>{_e(n)}</p>" for n in notes) + "</div>")
+
+
 def render_html(d):
     parts = [f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>{_e(d['title'])}</title><style>{CSS}</style></head><body><main>",
              f"<h1>{_e(d['title'])}</h1>",
              f"<p class='meta'>Dataset <b>{_e(d['dataset'])}</b> · pack {_e(d['pack'])} · exported {_e(d['date'])} from Swarm Tracer</p>",
-             _render_summary(d)]
+             _render_notes(d), _render_summary(d)]
     items = d["items"]
     parts.append(f"<h2>Pinned items ({len(items)})</h2>")
     if not items:
@@ -595,7 +619,7 @@ def render_html(d):
             parts.append(f"<div class='item'>{head}{note}{body}<p class='small muted'>pinned {_e(it.get('added') or '')}{by}</p></div>")
     sigs = d["warning_signs"]
     parts.append(f"<h2>Warning signs ({len(sigs)})</h2>")
-    parts.append(_table(["sign", "time (UTC)", "harm still to come", "why"],
+    parts.append(_table(["sign", _time_head(d), "harm still to come", "why"],
                         [[_e(g["name"]), _e(g["time"]), _pct(g["harm_share_after"]), _e(g["why"])] for g in sigs]))
     if d.get("precision") and d["precision"]["rows"]:
         p = d["precision"]

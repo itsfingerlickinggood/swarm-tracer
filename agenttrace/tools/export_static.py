@@ -641,6 +641,7 @@ def baseline_requests(samples):
     """Requests the app is known to make, so an export without Chrome (--no-browser) still opens."""
     out = ["/api/packs", "/api/state", "/api/x/units_map", "/api/x/units_summary?unit=agent", "/api/lanes", "/api/messages",
            "/api/places_map", "/api/sim", "/api/context", "/api/spread", "/api/gaps", "/api/x/case", "/api/x/live_status"]
+    out.append("/api/x/writeback?limit=200")        # the Gaps tab: possible deliveries into write-back records (not counted)
     for r in samples.get("rec") or ():
         out += ["/api/event?id=" + urllib.parse.quote(r), "/api/event?lite=1&id=" + urllib.parse.quote(r)]
     out += ["/api/actor?a=" + urllib.parse.quote(a) for a in samples.get("actor") or ()]

@@ -44,19 +44,19 @@
   VIEWS.timeline = async function timeline(el, s) {
     const my = ++seq;
     const hours = Object.keys(s.activity_by_hour || {}).sort();
-    el.innerHTML = `<h2>What happened, hour by hour</h2>`;
+    el.innerHTML = `<h2>What happened, hour by hour</h2>${dataNotes(s)}`;
     if (!hours.length) {
       el.innerHTML += `<div class="empty">No record in this trace has a time, and no time could be estimated, so there is no timeline. The other tabs still work: who talked to whom and how content spread are counted without times, but their order is unknown.</div>`;
       return;
     }
     el.innerHTML += `<p class="lead" id="tlLead">Loading…</p>
       ${card("Activity and turning points", `<div id="tlOver" class="tl-strip"></div><div id="tlKey"></div>`,
-        { sub: `${term("dated", "Dated")} ${term("action", "actions")} per hour (estimated times, UTC), coloured by what the code does. Most times are estimated from timestamps the agents wrote into their code; inside a fitted block records spread evenly over its time range, so long flat stretches are an artefact of the fit, not steady activity. Above the bars: the turning points in the data, each ${term("sign", "warning sign")} when it first fired, and the phases the investigators' reports describe. <b>Drag across the bars to zoom the lanes below</b>; click a bar to list that hour's events; double-click to reset.` })}
+        { sub: `${term("dated", "Dated")} ${term("action", "actions")} per hour (${timesWord("estimated times, UTC")}), coloured by what the code does. ${orderClock() ? "An \"hour\" here is 60 records in file order: a tall or flat stretch says nothing about how fast anything happened." : "Most times are estimated from timestamps the agents wrote into their code; inside a fitted block records spread evenly over its time range, so long flat stretches are an artefact of the fit, not steady activity."} Above the bars: the turning points in the data, each ${term("sign", "warning sign")} when it first fired, and the phases the investigators' reports describe. <b>Drag across the bars to zoom the lanes below</b>; click a bar to list that hour's events; double-click to reset.` })}
       ${card("Who was active when, and who talked to whom", `<div id="tlCtl" class="tl-ctl"></div><div id="tlZoom" class="tl-zoom"></div><div class="tl-lanewrap"><div id="tlAxis" class="tl-axis"></div><div id="tlScroll" class="tl-scroll"><div id="tlLanes"></div></div></div><div id="tlLaneKey" class="small muted tl-lanekey"></div>`,
-        { sub: `One row per ${S.units && byAgent() ? `${term("agent", "estimated agent")} ${estMark()}; its tokens' cells are merged, a blue bracket and “N tok” mark an agent of several tokens, and a message between two of its own tokens is a tick in its row` : term("named", "named actor")}; the number after the name is its dated actions. Each cell is one hour (estimated times, UTC): its colour is what the actor mostly did, darker means more actions, and a red underline marks ${term("harm", "harmful actions")}. Each line is a ${term("message", "message")}: it starts where the sender wrote to a ${term("place", "place")} and ends where another actor read it; a dashed line is on a place the redaction may have ${term("merged", "merged")}. Hover a row to pick out its messages; hover a line to see the record; click a cell to list those events.` })}
+        { sub: `One row per ${S.units && byAgent() ? `${term("agent", "estimated agent")} ${estMark()}; its tokens' cells are merged, a blue bracket and “N tok” mark an agent of several tokens, and a message between two of its own tokens is a tick in its row` : term("named", "named actor")}; the number after the name is its dated actions. Each cell is one hour (${timesWord("estimated times, UTC")}): its colour is what the actor mostly did, darker means more actions, and a red underline marks ${term("harm", "harmful actions")}. Each line is a ${term("message", "message")}: it starts where the sender wrote to a ${term("place", "place")} and ends where another actor read it; a dashed line is on a place the redaction may have ${term("merged", "merged")}. Hover a row to pick out its messages; hover a line to see the record; click a cell to list those events.` })}
       ${card("Chronology", `<div id="tlFilt" class="tl-filt"></div><div id="tlChron" class="chrono"></div>`,
-        { sub: "Every key moment in time order (UTC): turning points in the data (each an hour of activity), warning signs, the first message between each pair of named actors, and what the incident reports say happened, with how far the tool's own estimate is from the report. ⚠ marks a first message on a place the redaction may have merged." })}
-      ${card("Every hour", `<div id="tlHours" class="tl-hours"></div>`, { sub: "Every hour from the first dated action to the last (estimated times, UTC). Click an hour to list its events." })}`;
+        { sub: `Every key moment in ${orderClock() ? "file order (order-only clock: the times shown are positions in the file, not real times)" : "time order (UTC)"}: turning points in the data (each an hour of activity), warning signs, the first message between each pair of named actors, and what the incident reports say happened, with how far the tool's own estimate is from the report. ⚠ marks a first message on a place the redaction may have merged.` })}
+      ${card("Every hour", `<div id="tlHours" class="tl-hours"></div>`, { sub: `Every hour from the first dated action to the last (${timesWord("estimated times, UTC")}). Click an hour to list its events.` })}`;
     let lanes, msgs, sim, ctx;
     try {
       [lanes, msgs, sim, ctx] = await Promise.all([cached("/api/lanes"), cached("/api/messages"), cached("/api/sim"), cached("/api/context").catch(() => ({}))]);
@@ -94,7 +94,7 @@
     const allNamed = AGM ? S.units.agents : s.actions?.named_actors;
     const runLane = lanes.actors.find((a) => a.kind === "runs");
     const days = (T1 - T0) / (24 * HR);
-    $("tlLead").innerHTML = `${fmt(actions)} ${term("dated", "dated")} ${term("action", "actions")} over ${days >= 2 ? days.toFixed(1) + " days" : hoursWord(days * 24)}, ${esc(when(T0))} to ${esc(when(T1))} UTC (estimated times). ` +
+    $("tlLead").innerHTML = `${fmt(actions)} ${term("dated", "dated")} ${term("action", "actions")} over ${days >= 2 ? days.toFixed(1) + " days" : hoursWord(days * 24)}, ${esc(when(T0))} to ${esc(when(T1))} (${timesWord("UTC, estimated times")}). ` +
       `${AGM ? `${allNamed ? `${fmt(nNamed)} of the ${fmt(allNamed)}` : fmt(nNamed)} ${term("agent", "estimated agents")} ${estMark()}${hasMerges() && nTokDated !== nNamed ? ` (${fmt(nTokDated)} tokens)` : ""}` : `${allNamed ? `${fmt(nNamed)} of the ${fmt(allNamed)}` : fmt(nNamed)} ${term("named", "named actors")}`} have dated actions${runLane ? `, and ${fmt(runLane.total)} dated actions come from ${term("run", "anonymous runs")}` : ""}. The busiest hour was ${esc(when(toTime(peak)))}–${esc(clock(toTime(peak) + HR))} with ${fmt(tot[peak])} actions.` +
       (namedMsgs.length ? (() => {
         const ex = namedMsgs.filter((m) => !m.merged), mg = namedMsgs.length - ex.length;
@@ -502,7 +502,7 @@
         <td class="n">${sim.harmful[i] ? fmt(sim.harmful[i]) : ""}</td><td class="n">${act[i] || ""}</td><td class="n">${neu[i] || ""}</td><td class="n">${sim.messages[i] || ""}</td>
         <td>${main ? ent.intent(main[0]) : ""}</td><td class="n">${sim.harm_remaining[i] != null ? pct(sim.harm_remaining[i]) : ""}</td></tr>`;
     }
-    $("tlHours").innerHTML = `<table><thead><tr><th>hour (UTC, estimated)</th><th class="n">actions</th><th></th><th class="n">harmful</th><th class="n">${D.AGM ? `estimated agents active ${estMark()}` : "named actors active"}</th><th class="n">new</th><th class="n">messages</th><th>mostly</th><th class="n">harm still to come</th></tr></thead><tbody>${rows}</tbody></table>`;
+    $("tlHours").innerHTML = `<table><thead><tr><th>hour (${timesWord("UTC, estimated")})</th><th class="n">actions</th><th></th><th class="n">harmful</th><th class="n">${D.AGM ? `estimated agents active ${estMark()}` : "named actors active"}</th><th class="n">new</th><th class="n">messages</th><th>mostly</th><th class="n">harm still to come</th></tr></thead><tbody>${rows}</tbody></table>`;
     $("tlHours").querySelectorAll("tr.click").forEach((tr) => tr.addEventListener("click", (e) => { if (!e.target.closest(".ent")) goEvents({ hour: tr.dataset.h }); }));
   }
 })();

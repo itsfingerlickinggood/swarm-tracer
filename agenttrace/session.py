@@ -10,7 +10,7 @@ import os
 import re
 from collections import Counter, defaultdict
 
-from . import analysis, insight, messages, model, packs, reconstruct
+from . import analysis, coverage, insight, messages, model, packs, reconstruct
 
 PACK_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "packs")
 
@@ -237,12 +237,14 @@ class Session:
         return {
             "name": self.name,
             "pack": self.pack.name,
+            "pack_description": self.pack.description or None,      # the pack's own words on what it is; the Overview shows them
             "pack_actor_note": self.pack.raw.get("actor_note"),
             "pack_choice": self.pack_choice,
             "shared_identities": self.pack.raw.get("shared_identities", []),
             "auto_shared": [{"identity": t, "share_of_runs": s} for t, s in self.auto_shared],
             "read_report": self.read_report,
             "warnings": self.warnings(),
+            "coverage": coverage.public(self.coverage()),           # where the pack reads this trace poorly: a heuristic count, see coverage.py
             "order_clock": bool(getattr(self, "order_clock", False)),
             "records": n,
             "kinds": res["kinds"],
@@ -276,6 +278,16 @@ class Session:
             "actions": self._action_counts(),
             "phases": insight.simulate(self)["phases"],
         }
+
+    def coverage(self):
+        """Where the pack reads this trace poorly (agenttrace/coverage.py): counted once, kept with the session.
+        It reads the operations and actors already computed and changes none of them."""
+        if getattr(self, "_coverage", None) is None:
+            try:
+                self._coverage = coverage.compute(self.events, self.pack, self.rec, self.res, ops=self.op_list, actor=self.actor)
+            except Exception as e:           # the report is an extra: it must never stop a load
+                self._coverage = coverage.failed(e)
+        return self._coverage
 
     def warnings(self):
         """Plain-language notes about how the input was read that change what the numbers mean."""
@@ -438,7 +450,9 @@ class Session:
         row.update({
             "text": text[:text_limit], "text_truncated": len(text) > text_limit, "text_length": len(text),
             "parent": e.parent, "thread_root": self.res["_root"][rid],
-            "time_source": "time field" if e.time else ("estimated" if t is not None else None),
+            # with the order-only clock e.time is a position in the file (model.apply_order_clock wrote it), not a time field
+            "time_source": "order_clock" if getattr(self, "order_clock", False)
+                           else "time field" if e.time else ("estimated" if t is not None else None),
             "identities": self.rec["_ids"].get(rid, {}),
             "context_tags": self.res["_context"][rid],
             "parent_chain": chain,
