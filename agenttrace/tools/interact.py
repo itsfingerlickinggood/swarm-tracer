@@ -24,7 +24,7 @@ Input.dispatchMouseEvent / dispatchKeyEvent / insertText) and asserts something 
 
 and, once per dataset: what the testers found and a later round fixed (tester_checks: Forensics filters and a late
 Inspector answer after another dataset is loaded, a resize followed by a tab change, a unit in the address, the note
-in the top bar); the tab bar sets #tab= and browser back / forward restore the tab; Forensics sections set
+in the top bar, the pack coverage mark in the top bar); the tab bar sets #tab= and browser back / forward restore the tab; Forensics sections set
 fx= and back restores the section; the search box finds a record and Enter opens it; Escape closes every panel;
 arrow keys move along the tab bar and Tab moves a visible focus; the Inspector's back button; and the Count-by
 switch on every tab: ribbon and tab badges move in the direction /api/x/units_summary and /api/x/units_map give,
@@ -953,6 +953,23 @@ class Runner:
         errs = self.errors()
         self.check("top bar: the note on how the trace was read sits beside the counts, not among them, and opens the Overview",
                    n == 1 and noted == plain and went and tab == "overview" and not errs, f"{len(plain)} counted items before and {len(noted)} with a note; note buttons {n}; click led to {tab}" + (" | " + errs[0] if errs else ""))
+        # pack coverage (agenttrace/coverage.py): no mark unless the level is poor; a poor summary shows the mark beside the
+        # counts, not among them, and the click opens the checks in the Overview's "How the data was read"
+        self.goto("tab=network")
+        br.mark()
+        level = self.js("(S.summary.coverage || {}).level || ''")
+        shown = self.js("document.querySelectorAll('#ribbon .rbcover').length")
+        self.js("S.summary = Object.assign({}, S.summary, { coverage: Object.assign({}, S.summary.coverage, { level: 'poor', note: 'A note for the interaction test.' }) }); drawRibbon(S.summary)")
+        marked = self.js(rb)
+        n = self.js("document.querySelectorAll('#ribbon .rbcover [data-gocover]').length")
+        went = self.click_sel("#ribbon [data-gocover]")
+        self.settle()
+        br.pump(0.3)
+        st = self.js("({ tab: S.tab, open: !!(document.querySelector('#left .ovmethod') || {}).open, banner: document.querySelectorAll('#left .ovcover').length, head: !!document.getElementById('ovcoverage') })")
+        errs = self.errors()
+        self.check("top bar: the pack coverage mark shows only when the level is poor, sits beside the counts and opens the checks on the Overview",
+                   (shown == 1) == (level == "poor") and n == 1 and marked == plain and went and st["tab"] == "overview" and st["open"] and st["banner"] == 1 and st["head"] and not errs,
+                   f"level {level or 'absent'}: marks {shown}; made poor: marks {n}, {len(marked)} counted items (before {len(plain)}); click led to {st['tab']}, checks open {st['open']}, banner {st['banner']}" + (" | " + errs[0] if errs else ""))
 
     def keyboard_checks(self):
         br = self.br

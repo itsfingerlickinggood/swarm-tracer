@@ -13,7 +13,7 @@ import json
 import os
 import sys
 
-from . import analysis, claims, claims_page, flow_page, labels, messages, model, packs, reconstruct, report
+from . import analysis, claims, claims_page, coverage, flow_page, labels, messages, model, packs, reconstruct, report
 from . import writeback
 
 
@@ -106,6 +106,18 @@ def _undated_note(events, rec, clocked):
         print("note: " + reconstruct.UNDATED_NOTE, file=sys.stderr)
 
 
+def _coverage(events, pack, rec, res, where, ops=None):
+    """The pack-coverage report (agenttrace/coverage.py), public part; says so on stderr when the level is poor.
+    where: the output file that holds the report. ops: messages.channel_ops(...) when the caller has them."""
+    try:
+        cov = coverage.public(coverage.compute(events, pack, rec, res, ops=ops))
+    except Exception as e:                   # the report is an extra: it must never stop a command
+        cov = coverage.public(coverage.failed(e))
+    if cov["note"]:
+        print(f"note: {coverage.HEADLINE} {cov['note']} The checks are in {where} under \"coverage\".", file=sys.stderr)
+    return cov
+
+
 def cmd_analyze(a):
     events = model.load(a.input, parse_map(a.map))
     pack = _load_pack(a.pack, events)
@@ -113,12 +125,14 @@ def cmd_analyze(a):
     res = analysis.analyze(events, pack)
     rec = reconstruct.reconstruct(events, pack, res)
     _undated_note(events, rec, clocked)
+    cov = _coverage(events, pack, rec, res, "summary.json")
     prec = labels.precision(a.labels) if a.labels else None
     os.makedirs(a.out, exist_ok=True)
 
     public = {k: v for k, v in res.items() if not k.startswith("_")}
     public["reconstruct"] = {k: v for k, v in rec.items() if not k.startswith("_")}
     public["order_clock"] = clocked
+    public["coverage"] = cov
     if clocked:
         public["order_clock_note"] = reconstruct.ORDER_CLOCK_NOTE
     if prec:
@@ -140,7 +154,7 @@ def cmd_analyze(a):
 
     with open(os.path.join(a.out, "report.html"), "w", encoding="utf-8") as f:
         f.write(report.render(res, pack.name, a.title or os.path.basename(a.input), prec, rec,
-                              reconstruct.ORDER_CLOCK_NOTE if clocked else None))
+                              reconstruct.ORDER_CLOCK_NOTE if clocked else None, coverage_note=cov["note"]))
     print(f"records {res['records']:,}; with evidence {res['records_with_evidence']:,}; "
           f"threads {res['threads']:,}; shared names {res['shared_names_total']:,}")
     print(f"timed {len(rec['_times']):,}; identities {rec['identities_total']:,}; "
@@ -177,11 +191,13 @@ def cmd_flow(a):
     flow = messages.message_flow(events, pack, rec, res)
     # beside the count, never in it: possible deliveries into records that read a place and write it back (writeback.py).
     # message_flow does not hand out its operations, so they are computed a second time here, with the same result.
-    wb_rows, wb = writeback.possible(events, pack, rec, res, counted=flow["_deliveries"])
+    ops = messages.channel_ops(events, pack, rec, res)          # once, for the two reports that stand beside the count
+    wb_rows, wb = writeback.possible(events, pack, rec, res, ops=ops, counted=flow["_deliveries"])
+    cov = _coverage(events, pack, rec, res, "flow.json", ops=ops)      # where the pack reads the trace poorly: a heuristic count, changes nothing
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "flow.json"), "w", encoding="utf-8") as f:
         json.dump({**{k: v for k, v in flow.items() if not k.startswith("_")}, "order_clock": clocked,
-                   "possible_write_back": {**wb, "file": writeback.CSV_NAME, "note": writeback.NOTE}}, f, indent=2, ensure_ascii=False)
+                   "possible_write_back": {**wb, "file": writeback.CSV_NAME, "note": writeback.NOTE}, "coverage": cov}, f, indent=2, ensure_ascii=False)
     with open(os.path.join(a.out, "deliveries.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         # time_source: "order_clock" when the times are positions in the file (the order-only clock), else "trace"
@@ -194,7 +210,7 @@ def cmd_flow(a):
     writeback.write_csv(os.path.join(a.out, writeback.CSV_NAME), wb_rows, clocked)      # a file of its own, with its own header
     with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as f:
         f.write(flow_page.render(flow, rec, a.title or os.path.basename(a.input), reconstruct.ORDER_CLOCK_NOTE if clocked else None,
-                                 writeback=wb))
+                                 writeback=wb, coverage_note=cov["note"]))
     print(json.dumps({k: flow[k] for k in ("operations", "records_on_channels", "channels", "actors_on_channels",
                                          "deliveries", "deliveries_order_unknown", "deliveries_between_named_actors",
                                          "actor_pairs", "named_actor_pairs", "latency_hours", "content_families_moving")}, indent=2))

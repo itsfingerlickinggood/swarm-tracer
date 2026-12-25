@@ -45,6 +45,38 @@ Everything else (places, intents, the harm list, tags, times) is the shipped pac
 
 One more thing to know, not pinned by a test: the `flow` command's page, `flow.json` and `deliveries.csv` do not name the pack that read the trace, with any pack, so nothing in them says that this one was used. The `analyze` report, the app's top bar and Overview, and the case file do print the pack's name.
 
+## Checking how a pack reads a trace
+
+A pack is a set of patterns, and code that does the same thing in another form is not read. After every analysis the tool counts the action records where that is likely to have happened (`agenttrace/coverage.py`; this is pack coverage, not test coverage). The count is in the summary under `coverage`, on the Overview under "How the data was read", in `flow.json` and `summary.json`, and with the full record lists at `GET /api/x/coverage?check=<key>`. **It is a heuristic over the text of each record.** It changes no operation, actor or delivery and corrects no count; it tells you where to look.
+
+| Check | What is counted | What to change in the pack |
+|---|---|---|
+| `identity_not_read` | records that hold a placeholder the pack accepts as an identity token (`[CREDENTIAL 9]`) where no identity rule matched, and that were left without a named actor (an anonymous run) or were named through their thread by a credential that is not in their own text | `variable_identity.use` (a credential held in a variable) or `identity_patterns` |
+| `address_not_resolved` | records that name the address of one of the pack's channels and make a request, with no operation counted on any place of that channel | nothing in a pack: the address is held in a shell variable or split so that the place pattern cannot match; the counting rule also leaves some calls out on purpose (R6b, R7, R9, R13) |
+| `address_built_from_parts` | records counted on a place whose address goes on with a part the pattern cannot see (`'…/zzBOARD/' + path`), so the place is the folder and not the file | nothing in a pack: a limit of matching the place in the text |
+| `write_form_not_known` | records counted as a read of a place, in a call that holds a write verb the channel's write rule does not match (`requests.put(`, `-X POST`, ...) | the channel's `write` rule |
+| `delete_read_as_read` | records counted as a read of a place, in a call that names DELETE | the channel's `write` rule (the tool has no delete operation) |
+| `read_and_write` | records counted as a write of a place that another call in the same record reads | nothing in a pack: rule R5 gives a record one operation per place and the write wins. The possible deliveries into such records are listed apart and never counted ([W1 to W6](counting-rule.md#beside-the-count-possible-deliveries-into-write-back-records): the What's missing tab, `/api/x/writeback`, `possible_write_back.csv`) |
+
+The first check is the identity group; its share is taken of the action records that hold such a placeholder. The other five are the places group; their share is taken of the records with an operation on one of the pack's pattern channels plus the records of `address_not_resolved`. The **level** is `poor` when either share is a tenth or more, `some` when anything is counted under that, `none_found` when nothing is counted, and `not_checked` when the pack has no identity rule and no place pattern that the trace touches. Only `poor` shows a mark in the app's top bar, a banner on the Overview, a `note:` line on stderr from `flow` and `analyze` and a box on their pages.
+
+**Beside the identity check, not counted.** A record whose placeholder no identity rule matched can still be named through its thread. When the thread's actor is the very credential that stands in the record's own text, the record is listed beside the check (`named_through_thread_by_the_same_credential`, the rows marked `"counted": false` under `?check=identity_not_read`) and does not enter the share, the level or the note: its actor is that credential, which is most likely what a matching rule would have given. A record named by a handle in its own text is treated the same way.
+
+**What it is and is not.**
+
+- The verb forms the checks know (`requests.put/post/patch(`, `.put(` on a session or client, `method` set to `PUT`, `POST` or `PATCH`, `curl -X`, `--upload-file`, `--data`, a helper called with `'PUT'`, and the same for `DELETE`) are a fixed list written after reading the code of one staged run (run 3 of the incident replica). On that run every record the checks flagged is a true case by the run's truth log (for `write_form_not_known`, 960 of the 969 wrote the very place the tool counted as read and the other 9 wrote another place), and the checks found 2,487 of 2,853 address cases, 969 of 1,005 write cases, 36 of 36 deletes and 2,934 of 2,980 read-and-write cases. That is a fit, not a test.
+- `none_found` is not proof that the pack reads everything. A form that is in neither the pack nor the list is not seen; nor is a host name split into parts, or a request made by a script the record fetched and ran.
+- The tenth is a judgement. Runs 1 and 2 of the incident replica, where the tool listed most deliveries, land just over it (10.1% to 11.3% of the places group), run 3 far over it; nothing was measured in between.
+- `identity_not_read` cannot tell a record's own credential held in a variable from a credential the record only carries as data.
+- `read_and_write` counts a record that reads and commits to one repository in the same record. That is true to rule R5, but for a whole repository it is not the same thing as reading a file and writing it back.
+
+**Measured** (shipped pack `code_traces.json` unless said otherwise; every count is of the code as built):
+
+- Staged run 3, 20 worlds, 18,048 records: `poor` in 20 of 20. Identity: 5,371 of 17,453 records counted (5,367 left as anonymous runs, 4 named through their thread by another credential), and 1,235 more named through their thread by the same credential, not counted. Places: 6,417 of 13,446. By check: 5,371, 2,262, 225, 969, 36 and 2,934. Per world the identity share runs from 16% to 54% and the places share from 36% to 59%. With `code_traces_wide.json`: `poor` in 20 of 20 through the places group alone (6,354 of 13,446; identity 0 of 17,453; `write_form_not_known` and `delete_read_as_read` 0, `read_and_write` 3,867).
+- The bundled samples (the demo swarm, the benign swarm, the eight format samples; pack auto): `none_found` or `not_checked` on all ten, no record counted.
+- Swarms made by the tool's own generators, which the published forward tests use: `agenttrace/indepgen.py`, seven scenarios with two seeds each, never `poor`: `some` on eleven and `none_found` on three, 0 to 27 records counted of 505 to 3,350, and 15 to 420 listed beside the count (the generator writes `token='[CREDENTIAL n]'`, which no identity rule reads, and nearly all of these records are named through their thread by that credential). `agenttrace/groundtruth.py`, coordinated and benign with two seeds each: `none_found`; with `realworld=1.0`: `some` (40 of 514 on places, all `address_built_from_parts`). The 15 fake-offline traces: `not_checked`.
+- The 13 repro traces in `reports/harness/incident-replica/repro/`: `poor` on the eight that show a reading fault, `none_found` on the other five.
+
 ## Build one from a sample
 
 In **Load data**, press **Build a pack from a sample…** and choose a sample file. The tool proposes columns, identity-token patterns, places, intents and which record kinds are actions, each with counts and examples. Tick what fits, name the pack, and save: it appears in the pack list.

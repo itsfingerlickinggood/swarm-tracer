@@ -353,6 +353,12 @@ that did read before they wrote were not flagged, all of them the one-call-site 
 found its read through a name, so the form with the place written in both calls is covered by unit tests only.
 On the release itself nothing is measured: it has no log of what a read returned.
 
+The pack-coverage report (`agenttrace/coverage.py`, [Packs](packs.md#checking-how-a-pack-reads-a-trace)) has a check
+of its own for these records, `read_and_write`: a record counted as a write of a place that another call in the same
+record reads. It is a separate heuristic with a looser test than W1 (any call that takes the place and shows no write,
+wherever it stands), and its row on the Overview points to this list. On the 20 staged worlds the two picked the same
+records (2,934 with the shipped pack, 3,867 with the wide pack); elsewhere they need not agree.
+
 The second implementation (`refcount.py`) and the cross-check do not mirror this list: it is not part of the
 counting rule.
 

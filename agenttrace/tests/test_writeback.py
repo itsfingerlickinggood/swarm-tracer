@@ -426,8 +426,9 @@ class CliTests(Base):
         s = self.load(THREE)
         out, dels, poss, fj, page = self.flow(THREE, "keys")
         public = json.loads(json.dumps({k: v for k, v in messages.message_flow(s.events, s.pack, s.rec, s.res).items() if not k.startswith("_")}))
-        self.assertEqual({k: v for k, v in fj.items() if k not in ("possible_write_back", "order_clock")}, public)
-        self.assertEqual(sorted(set(fj) - set(public)), ["order_clock", "possible_write_back"])
+        # "coverage": the pack-coverage report (coverage.py), a key added after this list; like it, beside the count
+        self.assertEqual({k: v for k, v in fj.items() if k not in ("possible_write_back", "order_clock", "coverage")}, public)
+        self.assertEqual(sorted(set(fj) - set(public)), ["coverage", "order_clock", "possible_write_back"])
 
     def test_the_csv_says_when_times_are_positions_in_the_file(self):
         s = self.load(THREE)

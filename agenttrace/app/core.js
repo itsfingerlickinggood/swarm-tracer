@@ -913,7 +913,11 @@ function drawRibbon(s) {
   // Its class is rbnote alone, not rb: the items after it keep their positions among "#ribbon .rb" (tools/interact.py reads them by index)
   const w = s.warnings || [];
   const notes = w.length ? `<span class="rbnote"><b>${fmt(w.length)}</b><button type="button" class="link" data-gonotes title="${esc(w.join("\n\n"))}">${w.length === 1 ? "note" : "notes"} on how the trace was read</button></span>` : "";
-  $("ribbon").innerHTML = notes + [
+  // pack coverage (agenttrace/coverage.py): said on every tab when its level is poor; the checks are on the Overview.
+  // Like the note before it, its class is not rb, so the counted items keep their positions. A summary without the key draws nothing.
+  const cover = s.coverage?.level === "poor"
+    ? `<span class="rbcover"><b>poor</b><button type="button" class="link" data-gocover title="${esc(`The pack reads part of this trace poorly. ${s.coverage.note || ""} Click for the checks.`)}">pack coverage (heuristic)</button></span>` : "";
+  $("ribbon").innerHTML = notes + cover + [
     // an undated trace read in file order (--order-clock): the span and the dated share would be invented numbers
     s.order_clock ? ['<span title="No record carries a time. Each record was given a time from its position in the file, so order is as logged and every clock time, wait and rate is invented.">order-only clock: times are not real</span>', "file order"]
     : sp ? [term("dated", "span"), (() => { const a = toTime(sp[0]), b = toTime(sp[1]); const da = dayWord(a), db = dayWord(b); return da === db ? da : da.split(" ")[0] === db.split(" ")[0] ? `${da}–${db.split(" ")[1]}` : `${da}–${db}`; })()] : null,
@@ -936,6 +940,18 @@ document.addEventListener("click", (e) => {
   if (S.tab !== "overview") { goTab("overview"); return; }
   $("left").scrollTop = 0;
   document.querySelectorAll("#left .datanote").forEach((el) => { el.classList.remove("lit"); void el.offsetWidth; el.classList.add("lit"); });
+});
+// the "pack coverage" mark in the top bar and the Overview's banner lead to the checks, in the Overview's "How the data was read"
+function showCoverage() {
+  const d = document.querySelector("#left .ovmethod");
+  if (d) d.open = true;
+  $("ovcoverage")?.scrollIntoView({ block: "start" });
+}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-gocover]")) return;
+  S.scroll.overview = 0;
+  if (S.tab !== "overview") { S.openCoverage = true; goTab("overview"); return; }      // the Overview opens the block once it is drawn
+  showCoverage();
 });
 function status(t, bad) { const el = $("status"); el.textContent = t || ""; el.className = "status" + (bad ? " bad" : t ? " busy" : ""); }
 function setSummary(s) {
