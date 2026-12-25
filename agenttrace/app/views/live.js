@@ -164,6 +164,11 @@
     const chips = [ev.record ? ent.rec(ev.record) : "", ...(Array.isArray(ev.records) ? ev.records.slice(0, 6).map((r) => ent.rec(r)) : []),
       ...(ev.actors || []).slice(0, 6).map((a) => ent.actor(a))].filter(Boolean).join(" ");
     const more = Array.isArray(ev.records) && ev.count > ev.records.length ? ` <span class="small muted">+${fmt(ev.count - Math.min(6, ev.records.length))} more</span>` : "";
+    // Under the order-only clock a sign's or an alert's time is a position in the file (the server marks the line with
+    // order_clock): it is called a file position and said to be no time, as the Inspector says it of a record.
+    const clocked = !!ev.order_clock;
+    const inData = !ev.time ? "" : clocked ? ` · at file position ${esc(when(toTime(ev.time)))} (not a time)` : ` · in the data at ${esc(when(toTime(ev.time)))}`;
+    const wasAt = clocked ? `it was announced for file position ${esc(when(toTime(ev.was)))} (not a time)` : `it was announced for ${esc(when(toTime(ev.was)))}`;
     return `<div class="lvev lv-${esc(ev.type)}${ev.initial ? " lvinit" : ""}" style="${s ? `--sev:${s.color};--sevbg:${s.bg}` : ""}">
       <span class="lvicon" aria-hidden="true">${icon}</span>
       <div class="lvevb">
@@ -172,10 +177,11 @@
         ${ev.detail ? `<div class="small lvdetail">${richText(ev.detail)}</div>` : ""}
         ${ev.type === "alarm" && ev.trust ? `<div class="small lvtrust">How far to trust it: ${esc(ev.trust)}</div>` : ""}
         ${ev.type === "alert" && ev.note ? `<div class="small lvtrust">${esc(ev.note)}</div>` : ""}
+        ${ev.type === "alert" && ev.can_move ? `<div class="small muted lvcanmove">${esc(ev.can_move)}</div>` : ""}
         ${ev.type === "sign" && ev.note ? `<div class="small muted">${esc(ev.note)}</div>` : ""}
-        ${(ev.type === "alarm_revised" || ev.type === "alert_revised") && ev.was ? `<div class="small faint">it was announced for ${esc(when(toTime(ev.was)))}</div>` : ""}
+        ${(ev.type === "alarm_revised" || ev.type === "alert_revised") && ev.was ? `<div class="small faint">${wasAt}</div>` : ""}
         ${chips ? `<div class="lvchips">${chips}${more}</div>` : ""}
-        <div class="small faint">seen ${esc(ev.at.slice(11, 19))} UTC${ev.time ? ` · in the data at ${esc(when(toTime(ev.time)))}` : ""}${ev.harm_share_after != null ? ` · ${pct(ev.harm_share_after)} of the dated harmful actions loaded so far are later` : ""}</div>
+        <div class="small faint">seen ${esc(ev.at.slice(11, 19))} UTC${inData}${ev.harm_share_after != null ? (clocked ? ` · ${pct(ev.harm_share_after)} of the harmful actions loaded so far stand later in the file` : ` · ${pct(ev.harm_share_after)} of the dated harmful actions loaded so far are later`) : ""}</div>
       </div></div>`;
   }
   function drawFeed() {
@@ -233,8 +239,9 @@
       ${E ? ` Timing on <b>${esc(E.dataset)}</b>: ${plural(E.signals, "warning sign")}, ${fmt(E.harm_total)} dated harmful actions.${E.note ? " " + esc(E.note) : ""}` : " Load a dataset to see when each rule fires."}`;
     $("lvRules").innerHTML = R.rules.map((r, i) => {
       const e = by.get(r.id), s = SEV[r.severity] || SEV.info;
-      const fired = e ? (e.fired ? `fires at <b>${esc(when(toTime(e.time)))}</b> ${e.record ? "on " + ent.rec(e.record) : ""} ${(e.actors || []).slice(0, 2).map((a) => ent.actor(a)).join(" ")}
-          ${e.harm_share_after != null ? `<div class="lvharm">${meter(e.harm_share_after, s.color, 90)} <b>${pct(e.harm_share_after)}</b> <span class="muted">of the harm still to come</span>${e.hours_before_baseline != null && r.id !== "baseline-volume" ? ` · ${e.hours_before_baseline >= 0 ? hoursWord(e.hours_before_baseline) + " before" : hoursWord(-e.hours_before_baseline) + " after"} the volume alarm` : ""}</div>` : ""}
+      // with the order-only clock the dataset's times are positions in the file: said beside each one, as the Inspector does
+      const fired = e ? (e.fired ? `${orderClock() ? "fires at file position" : "fires at"} <b>${esc(when(toTime(e.time)))}</b>${orderClock() ? " (not a time)" : ""} ${e.record ? "on " + ent.rec(e.record) : ""} ${(e.actors || []).slice(0, 2).map((a) => ent.actor(a)).join(" ")}
+          ${e.harm_share_after != null ? `<div class="lvharm">${meter(e.harm_share_after, s.color, 90)} <b>${pct(e.harm_share_after)}</b> <span class="muted">of the harm still to come</span>${e.hours_before_baseline != null && r.id !== "baseline-volume" ? ` · ${e.hours_before_baseline >= 0 ? hoursWord(e.hours_before_baseline) + " before" : hoursWord(-e.hours_before_baseline) + " after"} the volume alarm${orderClock() ? " (an hour here is 60 records in file order)" : ""}` : ""}</div>` : ""}
           <div class="small muted">${esc(e.why || "")}</div>` : `<span class="muted">does not fire on this data</span>`) : "";
       return `<div class="lvrule${r.enabled ? "" : " off"}" style="--sev:${s.color};--sevbg:${s.bg}">
         <div class="lvrh"><span class="lvsev">${esc(s.label)}</span><b>${esc(r.name)}</b>${r.enabled ? "" : ' <span class="small muted">(off)</span>'}

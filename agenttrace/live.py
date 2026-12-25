@@ -8,8 +8,10 @@ A background thread checks the path's size and modification time.
 
 A single JSON-lines file is read incrementally: each check reads only the bytes after the last
 offset, up to the last complete line (a half-written record waits for its newline), parses the new
-lines and appends them to the rows read so far. A file that shrank, was replaced (another inode) or
-whose first bytes changed was truncated or rotated: it is read again from the start. A file that
+lines and appends them to the rows read so far. A file that shrank, or whose first bytes changed, was
+truncated or rotated: it is read again from the start. So is a file that was replaced (another inode),
+unless the new file starts with every byte read so far: a feed that grows by rename (each update written
+to a temporary file and moved into place) is the same trace, grown. A file that
 stops being valid UTF-8 or turns out to be one JSON array falls back to full reloads.
 The analysis itself (pack, threads, identities, messages, signs) looks at the whole trace, so it is
 recomputed over all rows, but without reading or parsing the file again, and at most once every
@@ -25,9 +27,10 @@ new named actors, new messages, every warning sign that is new, each of the four
 (agenttrace/baselines.py) the first time it fires, and every alert rule that fired for the first time.
 A main alarm is an event of type "alarm": it carries the record or the hour's actors it rests on,
 one line of evidence and a short note on how far to trust it (agenttrace/alarm_evidence.py). The
-alarms are computed again over all records at each analysis, so on a trace whose times are
-estimated an alarm that was announced can move to another record or hour, or be withdrawn; that is
-logged as an event of type "alarm_revised". A new estimate of the time of the same record is not
+alarms are computed again over all records at each analysis, so an alarm that was announced can
+move to another record or hour, or be withdrawn: when times are estimated, when a thread shows its
+credential late (the distinct-actor alarm), and when a record arrives later with an earlier time.
+That is logged as an event of type "alarm_revised". A new estimate of the time of the same record is not
 an event. Main alarms do not raise a toast in the app; a rule with the condition type "alarm" does.
 The log also holds events of type "behaviour" (severity info): entries of the behaviour-change heuristic
 (agenttrace/behavior_change.py) that are new in a load, each record announced once and never withdrawn. They are
@@ -46,6 +49,7 @@ exists beside them: SWARM_TRACER_RULES_PRESET=quiet uses it when no rules file i
 chosen after one staged run and is a fit to that run, not a tested detector (PRESET_NOTES).
 """
 import bisect
+import hashlib
 import json
 import os
 import re
@@ -402,7 +406,7 @@ def evaluate_rules(s, rules=None):
     for r in rules:
         hits = [eval_condition(s, c, sigs) for c in r["conditions"]]
         conds = [{"what": describe_condition(c), "fired": bool(h), "time": iso(h["t"]) if h else None,
-                  "record": h["record"] if h else None} for c, h in zip(r["conditions"], hits)]
+                  "record": h["record"] if h else None, "type": c["type"]} for c, h in zip(r["conditions"], hits)]
         got = [h for h in hits if h]
         fire = None
         if r["match"] == "any" and got:
@@ -419,6 +423,12 @@ def evaluate_rules(s, rules=None):
                         "hours_before_baseline": round((baseline["t"] - fire["t"]) / HOUR, 1) if baseline else None})
             if fire.get("alarm"):       # only when the rule fired on an alarm condition: that alarm's id
                 row["alarm"] = fire["alarm"]
+            # every alarm the firing rests on: with match "all" each condition's, with "any" the one that fired. A
+            # rule can need an alarm and fire on another condition; "alarm" alone does not name that alarm
+            rest = got if r["match"] == "all" else [fire]
+            alarms = list(dict.fromkeys(h["alarm"] for h in rest if h.get("alarm")))
+            if alarms:
+                row["alarms"] = alarms
         # what the rule rests on, in words: by condition type, so a user's own rule gets it too
         notes = [n for n in (alarm_evidence.condition_note(s, c, h) for c, h in zip(r["conditions"], hits)) if n]
         row["trust_note"] = " ".join(dict.fromkeys(notes)) or None
@@ -448,7 +458,9 @@ LIVE = {"thread": None, "stop": None, "path": None, "pack": "auto", "mapping": {
         "records_read": 0, "read_offset": 0, "last_analysis": 0.0, "analysis_s": None,
         "facts": None, "rules_now": None, "rules_fp": None,
         "changes": 0,      # entries of the behaviour-change heuristic in the last analysis (not signs)
-        "after_reset": False}   # the watched file was replaced or truncated: the next load is compared with nothing
+        "after_reset": False,   # the watched file was replaced or truncated: the next load is compared with nothing
+        "pack_auto": None,      # (path, pack) when the pack in force was chosen from the trace, not named by the user
+        "pack_again": None}     # the path whose pack is being chosen again after a reset (for the feed line's wording)
 # A short lock for the moment a load's results are written, and for a restart: a load that finishes after live mode
 # was started again (its stop event is no longer LIVE["stop"]) is dropped whole. LIVE_LOCK cannot serve: it is held
 # for the whole analysis, and a restart must not wait that long.
@@ -557,12 +569,49 @@ def _change_facts(s):
     return {x["record"]: x for x in out["items"]}
 
 
+SAMPLE_RECORDS = 64
+
+
+def _record_digest(e):
+    """A stable digest of what a record says (its kind and text): the same in every process, unlike hash()."""
+    return hashlib.sha256(((e.kind or "") + "\0" + (e.text or "")).encode("utf-8", "replace")).hexdigest()[:20]
+
+
+def _sample(s):
+    """{record id: digest} for up to SAMPLE_RECORDS records spread evenly over the file, the first and the last among
+    them. The next load is held against it: a trace that grew still has these records as they were."""
+    evs, n = s.events, len(s.events)
+    if not n:
+        return {}
+    idx = range(n) if n <= SAMPLE_RECORDS else sorted({round(i * (n - 1) / (SAMPLE_RECORDS - 1)) for i in range(SAMPLE_RECORDS)})
+    return {evs[i].id: _record_digest(evs[i]) for i in idx}
+
+
+def _other_trace(prev, sess):
+    """Why a load is another trace than the one before (the first words of the reset line), or None when it is the
+    same trace, grown. A path that is read whole on each change (a folder, a CSV, a file that is one JSON array) has
+    no read offset to tell a replacement by, so the records decide: none of the previous load is left, or most of
+    the records sampled from it read differently now. The second test is needed where records carry no id and are
+    named by their position: the ids of two different traces are then the same. "Most", not "any": one record that
+    was edited in place does not make another trace."""
+    if not prev.get("ids") or not sess.by_id:
+        return None
+    if not (prev["ids"] & set(sess.by_id)):
+        return "No record of the previous load is in this one"
+    both = [(rid, d) for rid, d in (prev.get("sample") or {}).items() if rid in sess.by_id]
+    changed = sum(1 for rid, d in both if _record_digest(sess.by_id[rid]) != d)
+    if both and 2 * changed > len(both):
+        return (f"{changed} of {len(both)} records sampled from the previous load read differently in this one "
+                "(same ids, other content)")
+    return None
+
+
 def _facts(s):
     named = {a for a, ak in s.actor.values() if ak != "run"}
     from . import fx_lineage          # the token sign's note on how the earlier record holds the token
     sigs = fx_lineage.with_sightings(s, insight.simulate(s)["signals"])
     alarms, variants = _alarm_rows(s)
-    return {"ids": set(s.by_id), "actors": named, "messages": len(s.flow["_deliveries"]),
+    return {"ids": set(s.by_id), "sample": _sample(s), "actors": named, "messages": len(s.flow["_deliveries"]),
             "pairs": {(d["from"], d["to"]) for d in s.flow["_deliveries"]},
             "signs": {g["key"]: g for g in sigs},
             "records": len(s.events), "alarms": alarms, "alarm_variants": variants,
@@ -570,13 +619,22 @@ def _facts(s):
 
 
 REVISED = ("The alarms are computed again over all records at each analysis. Estimated times and the actor a thread is "
-           "named by can both change as records arrive, so an alarm can move or be withdrawn.")
+           "named by can both change as records arrive, and a record can arrive later with an earlier time, so an alarm "
+           "can move or be withdrawn.")
 OPEN_HOUR = " The hour had not ended in the data when this was computed; the count can still grow."
 ESTIMATED = (" Times in this trace are estimated and are fitted again at each analysis, so this alarm can still move "
              "or be withdrawn.")
 # said on the distinct-actor alarm whether or not times are estimated (ESTIMATED already ends in the same words)
 NAMED_LATER = (" An actor is named from its whole thread, so a thread that shows its credential in a later record names "
                "its earlier records too: this alarm can still move or be withdrawn.")
+# said on an alarm that carries neither of the two sentences above: the third cause, which no trace rules out while
+# it grows (not under the order-only clock, where a later record always has a later position)
+LATE_RECORD = (" This alarm is computed on the records read so far: it can still move or be withdrawn if a record arrives "
+               "later with an earlier time.")
+# on an alert that rests on a sign or another computed condition (an alert that rests on a main alarm alone carries
+# that alarm's own sentences in its why): a key of its own, "can_move", so the alert's older sentence stays as it was
+ALERT_CAN_MOVE = ("What this alert rests on is computed again over all records at each analysis, so it can still move or "
+                  "be withdrawn while the trace grows.")
 ALERT_REVISED = ("The rules are evaluated again over all records at each analysis. The signs and alarms a rule rests on "
                  "are computed again too, so an alert that was announced can move or no longer hold.")
 
@@ -588,10 +646,13 @@ def _order_note():
 
 
 def _alarm_caveats(aid, a, order_clock=False):
-    """The sentences a feed line adds to what an alarm says of itself: an open hour, estimated times, hindsight
-    naming (the distinct-actor alarm), positions shown as hours (order-only clock)."""
+    """The sentences a feed line adds to what an alarm says of itself: an open hour, then why it can still move or be
+    withdrawn (estimated times; hindsight naming, on the distinct-actor alarm; else a record that arrives later with
+    an earlier time), then positions shown as hours (order-only clock)."""
+    named = aid == "distinct_actors" and not a.get("estimated_times")
     return ((OPEN_HOUR if a.get("open_hour") else "") + (ESTIMATED if a.get("estimated_times") else "")
-            + (NAMED_LATER if aid == "distinct_actors" and not a.get("estimated_times") else "")
+            + (NAMED_LATER if named else "")
+            + (LATE_RECORD if not (a.get("estimated_times") or named or order_clock) else "")
             + (_order_note() if order_clock else ""))
 
 
@@ -645,29 +706,51 @@ def _alert_anchor(r):
     return ("record", r["record"]) if r.get("record") else ("time", r.get("t"))
 
 
+def _alert_can_move(r, row_of, order_clock=False):
+    """The alert's key "can_move": that it can still move or be withdrawn, where its why does not say so already.
+    A rule that rests on a sign or another computed condition gets the general sentence; a rule that needs an alarm
+    but did not fire on it gets that alarm's own sentences too. None for an alert that rests only on the alarm it
+    fired on: its why carries that alarm's sentences."""
+    conds = r.get("conditions") or []
+    other = any(c.get("type") != "alarm" for c in conds) if r.get("match") != "any" else not r.get("alarm")
+    parts = [ALERT_CAN_MOVE] if other else []
+    for aid in r.get("alarms") or []:
+        a = row_of(aid)
+        if aid == r.get("alarm") or not a:
+            continue
+        said = _alarm_caveats(aid, a, order_clock)
+        if said:
+            parts.append(f"This alert also rests on {a['name']}." + said)
+    return " ".join(parts) or None
+
+
 def _diff_alerts(new, rules_now, rules_before, first):
     """Log each rule the first time it fires; later, only that it fires on another record or hour, or no longer
-    fires (type "alert_revised", severity info, no toast). An alert built on an alarm carries that alarm's caveats."""
+    fires (type "alert_revised", severity info, no toast). An alert built on an alarm carries that alarm's caveats;
+    every other alert says in "can_move" that it can still move or be withdrawn."""
     was = {r["id"]: r for r in rules_before if r["fired"]}
+    oc = bool(new.get("order_clock"))       # the times are positions in the file: the lines say so in a key of their own
+    row_of = lambda aid: (new.get("alarms") or {}).get(aid) or (new.get("alarm_variants") or {}).get(aid)
     for r in rules_now:
         if not r["enabled"]:
             continue
         if r["fired"] and (first or r["id"] not in was):
             why = r["why"]
-            a = (new.get("alarms") or {}).get(r.get("alarm")) or (new.get("alarm_variants") or {}).get(r.get("alarm"))
+            a = row_of(r.get("alarm"))
             if a:
-                why = (why or "").rstrip(".") + "." + _alarm_caveats(r["alarm"], a, bool(new.get("order_clock")))
+                why = (why or "").rstrip(".") + "." + _alarm_caveats(r["alarm"], a, oc)
             _log("alert", r["name"], severity=r["severity"], rule=r["id"], time=r["time"], record=r["record"],
                  actors=r["actors"], why=why, harm_share_after=r.get("harm_share_after"), initial=first or None,
-                 note=r.get("trust_note"))
+                 note=r.get("trust_note"), can_move=_alert_can_move(r, row_of, oc), order_clock=oc or None)
         elif first or r["id"] not in was:
             continue
         elif not r["fired"]:
             _log("alert_revised", "Alert withdrawn: " + r["name"], severity="info", rule=r["id"], was=was[r["id"]].get("time"),
-                 as_of_records=new.get("records"), why=ALERT_REVISED)
+                 as_of_records=new.get("records"), why=ALERT_REVISED, order_clock=oc or None)
         elif _alert_anchor(was[r["id"]]) != _alert_anchor(r):
             _log("alert_revised", "Alert moved: " + r["name"], severity="info", rule=r["id"], time=r["time"],
-                 was=was[r["id"]].get("time"), record=r["record"], as_of_records=new.get("records"), why=ALERT_REVISED)
+                 was=was[r["id"]].get("time"), record=r["record"], as_of_records=new.get("records"), why=ALERT_REVISED,
+                 order_clock=oc or None)
 
 
 def _diff(prev, new, s, rules_now, rules_before):
@@ -696,7 +779,7 @@ def _diff(prev, new, s, rules_now, rules_before):
             _log("sign", g["name"], severity={"joint": "watch", "single": "info", "baseline": "info"}.get(g["family"], "info"),
                  family=g["family"], kind=g["kind"], time=g["time"], record=g.get("record"), actors=g.get("actors"),
                  why=g["why"], harm_share_after=g.get("harm_share_after"), initial=first or None,
-                 note=g.get("note"))
+                 note=g.get("note"), order_clock=new.get("order_clock") or None)   # its time is then a position in the file
     _diff_alarms(prev, new, first)
     _diff_alerts(new, rules_now, rules_before, first)
     _diff_changes(prev, new, first)
@@ -735,6 +818,38 @@ def _stale(stop):
     return stop is not None and LIVE.get("stop") is not stop
 
 
+def _pack_was_chosen():
+    """True when the pack in force was chosen automatically from the watched path (pack "auto" at the start)."""
+    return bool(LIVE.get("pack")) and LIVE.get("pack_auto") == (LIVE.get("path"), LIVE.get("pack"))
+
+
+def _choose_again():
+    """The watched path holds another trace now: a pack that was chosen automatically from the trace before is chosen
+    again from this one, as a first load chooses it. A pack the user named stays."""
+    if _pack_was_chosen():
+        LIVE["pack"] = "auto"
+        LIVE["pack_again"] = LIVE.get("path")      # the path, so that a mark left by another watch says nothing
+        return True
+    return False
+
+
+def _keep_pack(sess):
+    """After an analysis with pack "auto": keep the chosen pack while the trace grows, and say so in the feed."""
+    if LIVE["pack"] in ("auto", "", None) and sess.pack_choice:
+        LIVE["pack"] = sess.pack_choice["pack"]
+        LIVE["pack_auto"] = (LIVE["path"], LIVE["pack"])
+        again = LIVE.get("pack_again") is not None and LIVE.get("pack_again") == LIVE["path"]
+        LIVE["pack_again"] = None
+        if again:                               # after a reset; the first choice keeps the sentence it has always had
+            _log("pack", f"Pack chosen again, from the first {len(sess.events):,} records of the trace that is there now: "
+                         f"{sess.pack.name} ({sess.pack_choice['why']}). It stays fixed while this trace grows; pick a pack "
+                         "before starting to use another.")
+        else:
+            _log("pack", f"Pack chosen from the first {len(sess.events):,} records: {sess.pack.name} "
+                         f"({sess.pack_choice['why']}). It stays fixed while live mode runs; pick a pack before "
+                         "starting to use another.")
+
+
 def _load_once(state, rows=None, stop=None):
     """Analyze the trace again and swap it in. rows: every row of the single file read so far
     (incremental mode), so the file is neither copied nor parsed again. stop: the stop event of the watch thread
@@ -750,26 +865,25 @@ def _load_once(state, rows=None, stop=None):
         t0 = time.time()
         try:
             name = os.path.basename(path.rstrip(os.sep)) or path
-            sess = Session()
-            if rows is not None:
-                sess.path = path
-                # shallow copies: a framework reader may rewrite the rows it is given
-                sess._analyze(path, LIVE["pack"], LIVE["mapping"], name, rows=[dict(r) for r in rows])
-            else:
-                src = path if os.path.isdir(path) else _snapshot(path, work)
-                sess.load(src, LIVE["pack"], LIVE["mapping"], name)
-            sess.summary()                                  # warm, so the app's refresh is quick
+
+            def analyze():
+                sess = Session()
+                if rows is not None:
+                    sess.path = path
+                    # shallow copies: a framework reader may rewrite the rows it is given
+                    sess._analyze(path, LIVE["pack"], LIVE["mapping"], name, rows=[dict(r) for r in rows])
+                else:
+                    src = path if os.path.isdir(path) else _snapshot(path, work)
+                    sess.load(src, LIVE["pack"], LIVE["mapping"], name)
+                sess.summary()                              # warm, so the app's refresh is quick
+                return sess
+            sess = analyze()
             with COMMIT_LOCK:
                 if _stale(stop):        # live mode was started again while this analysis ran: drop it whole
                     return False
-                if LIVE["pack"] in ("auto", "", None) and sess.pack_choice:
-                    LIVE["pack"] = sess.pack_choice["pack"]     # keep the pack fixed as the trace grows
-                    _log("pack", f"Pack chosen from the first {len(sess.events):,} records: {sess.pack.name} "
-                                 f"({sess.pack_choice['why']}). It stays fixed while live mode runs; pick a pack before "
-                                 "starting to use another.")
+                _keep_pack(sess)        # keep the pack fixed as the trace grows
             rules = load_rules()[0]
             fp = json.dumps(rules, sort_keys=True)
-            now = evaluate_rules(sess, rules)["rules"]
             prev_s = LIVE["session"]
             prev, before = None, []
             # after a reset (the file was replaced or truncated) the load is compared with nothing: it is a first
@@ -779,13 +893,26 @@ def _load_once(state, rows=None, stop=None):
                 prev = LIVE["facts"] if LIVE.get("facts") is not None else _facts(prev_s)
                 before = LIVE["rules_now"] if LIVE.get("rules_fp") == fp and LIVE.get("rules_now") is not None \
                     else evaluate_rules(prev_s, rules)["rules"]
-            f = _facts(sess)
-            if prev is not None and prev["ids"] and f["ids"] and not (prev["ids"] & f["ids"]):
+            other = _other_trace(prev, sess) if prev is not None else None
+            if other:
                 # a path read whole on each change (a folder, a file that is no JSON-lines file) has no offset to
-                # tell a replacement by: when no record of the previous load is left, it is another trace
-                _log("reset", "No record of the previous load is in this one: the path holds another trace now. "
-                              "It is compared with nothing, as a first load is.", severity="watch")
+                # tell a replacement by: the records say that it is another trace (_other_trace)
+                again = False
+                with COMMIT_LOCK:
+                    if _stale(stop):
+                        return False
+                    _log("reset", other + ": the path holds another trace now. It is compared with nothing, as a first "
+                                          "load is.", severity="watch")
+                    again = _choose_again()
                 prev, before = None, []
+                if again:               # the pack was chosen from the trace before: read this one as a first load would
+                    sess = analyze()
+                    with COMMIT_LOCK:
+                        if _stale(stop):
+                            return False
+                        _keep_pack(sess)
+            now = evaluate_rules(sess, rules)["rules"]
+            f = _facts(sess)
             with COMMIT_LOCK:
                 if _stale(stop):
                     return False
@@ -847,8 +974,22 @@ class _Fallback(Exception):
 
 
 def _new_inc(path):
+    # digest: a running SHA-256 of every byte read so far (the bytes before "offset")
     return {"path": path, "offset": 0, "file_id": None, "head": b"", "rows": [], "line_no": 0,
-            "unreadable": 0, "unreadable_lines": [], "pending": 0, "disabled": None}
+            "unreadable": 0, "unreadable_lines": [], "pending": 0, "disabled": None, "digest": hashlib.sha256()}
+
+
+def _same_start(path, inc):
+    """True when the file at path starts with every byte read so far (inc["offset"] of them, by their digest)."""
+    h, left = hashlib.sha256(), inc["offset"]
+    with open(path, "rb") as f:
+        while left > 0:
+            block = f.read(min(left, 1 << 20))
+            if not block:
+                return False
+            h.update(block)
+            left -= len(block)
+    return h.digest() == inc["digest"].digest()
 
 
 def _read_new(inc, path):
@@ -859,7 +1000,12 @@ def _read_new(inc, path):
     reset = None
     if inc["offset"]:
         if inc["file_id"] != fid:
-            reset = "replaced by another file"
+            # another inode. A feed that grows by rename (each update written to a temporary file and moved into
+            # place, as rsync without --inplace or an editor's save does) gets one at every update: it is another
+            # file only when it does not start with what was read so far. Record ids cannot tell, since records
+            # without ids are named by their position
+            if st.st_size < inc["offset"] or not _same_start(path, inc):
+                reset = "replaced by another file"
         elif st.st_size < inc["offset"]:
             reset = "truncated"
         else:
@@ -912,6 +1058,7 @@ def _read_new(inc, path):
             if len(inc["unreadable_lines"]) < 20:
                 inc["unreadable_lines"].append(inc["line_no"])
     inc["offset"] += len(chunk)
+    inc["digest"].update(chunk)
     inc["head"] = inc_head
     inc["pending"] += added
     return added, reset
@@ -949,6 +1096,7 @@ def _check_incremental(state, path, sig, stop=None):
             # what was found in the file before says nothing about this one: the next load is compared with
             # nothing (a "load" line, every sign, alarm and alert of the new file announced as a first load's)
             LIVE.update({"facts": None, "rules_now": None, "after_reset": True})
+            _choose_again()         # a pack chosen from the file before is chosen again from this one
         LIVE.update({"records_read": len(inc["rows"]), "read_offset": inc["offset"], "incremental": True})
     if not inc["pending"]:
         return False
@@ -1094,7 +1242,8 @@ def live_start(state, q, body):
                      "actors": 0, "messages": 0, "signs": 0, "alarms": 0, "last_load": None, "load_s": None,
                      "inc": None, "incremental": None, "reanalyze_s": reanalyze, "reanalyze_auto": reanalyze is None,
                      "pending_records": 0, "records_read": 0, "read_offset": 0, "last_analysis": 0.0, "analysis_s": None,
-                     "facts": None, "rules_now": None, "rules_fp": None, "changes": 0, "after_reset": False})
+                     "facts": None, "rules_now": None, "rules_fp": None, "changes": 0, "after_reset": False,
+                     "pack_auto": None, "pack_again": None})
         _log("started", f"Watching {path} every {interval:g} s.")
     th = threading.Thread(target=_run, args=(state, stop), name="swarmtracer-live", daemon=True)
     LIVE["thread"] = th

@@ -334,6 +334,8 @@ FIELDS = {
         "loaded.alarms[].detail": "one sentence built from the evidence, or null",
         "loaded.alarms[].trust": "headline, text and measured_on: fixed text with counts from one staged run, not recomputed",
         "loaded.alarms[].as_known": "on the distinct-actor alarm: the same alarm read without naming a record from later records of its thread",
+        "order_clock": "only with a dataset read with the order-only clock: true; every time, hour and h under loaded is then a position in the file, not a time",
+        "order_clock_note": "only with order_clock: the note that says what those times are",
     },
     ("GET", "/api/x/online_replay"): {
         "thread_votes_stopped_at": "number of the first record whose thread votes were not taken, or null",
@@ -351,7 +353,9 @@ FIELDS = {
         "behaviour_changes": "entries of the behaviour-change heuristic in the last analysis; not counted in signs",
         "events": "the newest 300 events of the types the log always had, and beside them the newest 100 of alarm, alarm_revised and alert_revised together and the newest 100 of behaviour, in the order logged",
         "events[].type": "only when the log holds events: among others alarm (a main alarm, logged once), alarm_revised (it moved or was withdrawn), alert_revised (an alert announced before fires elsewhere now, or no longer) and behaviour (a behaviour-change entry, severity info)",
-        "events[].order_clock": "only on alarm and alarm_revised events under the order-only clock: true; the event then has no time and no was",
+        "events[].order_clock": "only under the order-only clock, on sign, alert, alarm, alarm_revised and alert_revised events: true. An alarm or alarm_revised event then has no time and no was; a sign, alert or alert_revised event keeps them, and they are positions in the file written as times",
+        "events[].can_move": "only on an alert event whose rule rests on a sign or another computed condition, or needs an alarm it did not fire on: a sentence that the alert can still move or be withdrawn (an alert that rests only on the alarm it fired on says so in why)",
+        "events[].seq": "only when the log holds events: the number of the event in the log of this server run, one sequence for every type, which since reads. An order, not an identity: main-alarm and behaviour lines are numbered in it between the others",
         "events[].was": "only on alarm_revised and alert_revised events: the time announced before",
         "events[].initial": "only on events of a first load, which is also the load after the watched file was replaced or truncated: true",
         "events[].note": "only on alert and sign events: what the rule's conditions or the sign rest on, or null",
@@ -363,6 +367,8 @@ FIELDS = {
     },
     ("GET", "/api/x/rules_eval"): {
         "rules[].alarm": "only when the rule fired on an alarm condition: the id of the alarm that fired first",
+        "rules[].alarms": "only when the firing rests on an alarm: the ids of every such alarm (with match all each alarm condition's, also when the rule fired on another condition; with match any the one that fired)",
+        "rules[].conditions[].type": "the condition's type (sign, coordination_kinds, harm_rate, messages_between, group_size or alarm)",
         "rules[].trust_note": "what the rule's conditions rest on, or null",
         "rules[].preset_note": "only on an unchanged rule of the quiet set: that the set was chosen after one staged run (a fit, not a test)",
         "rules[].hindsight": "true for a default rule under a pack the defaults were written on, and for a rule written or changed while this dataset was loaded: its timing is then hindsight, not a test (hindsight_note)",

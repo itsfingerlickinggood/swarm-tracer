@@ -259,6 +259,7 @@ class FieldTests(Clean):
                                                 "conditions": [{"type": "alarm", "ids": ["new_host_12h"]}]}]}, f)
         with mock.patch.dict(os.environ, {"SWARM_TRACER_RULES": rules}):
             check(s, "/api/x/rules_eval", {}, ["rules[].alarm"])
+            check(s, "/api/x/rules_eval", {}, ["rules[].alarms"])
         os.environ[model.ORDER_CLOCK_ENV] = "1"
         s = self.load(self.write("untimed.jsonl", [{"id": f"u{i}", "actor": f"a{i % 3}", "kind": "action", "text": "print('work')"} for i in range(30)]),
                       "generic.json")
@@ -269,12 +270,14 @@ class FieldTests(Clean):
         check(s, "/api/x/fx_drops_csv", {}, ["order_clock"])
         check(s, "/api/x/fx_export", {"format": "timeline_csv"}, ["order_clock"])
         check(s, "/api/x/case_export", {"format": "json"}, ["dossier.order_clock", "dossier.data_notes"])
+        check(s, "/api/x/earlywarn_main", {}, ["order_clock", "order_clock_note"])
         self.assertEqual(reply(s, "GET", "/api/event", {"id": "u0"})["time_source"], "order_clock")
         with mock.patch.dict(os.environ, {"SWARM_TRACER_RULES_PRESET": "quiet"}):      # no rules file is saved in the scratch home
             check(s, "/api/x/rules_eval", {}, ["rules[].preset_note"])
         # not looked up here: the fields of live mode's events, which exist only while live mode has logged some
         # (agenttrace/tests/test_live.py reads them from the log)
         checked.update(("/api/x/live_status", "events[]." + k) for k in ("type", "note", "order_clock", "was", "initial"))
+        checked.update(("/api/x/live_status", "events[]." + k) for k in ("can_move", "seq"))
         self.assertEqual(checked, {(k[1], n) for k, f in routeindex.FIELDS.items() for n, a in f.items() if routeindex.conditional(a)},
                          "a new field whose line says 'only' needs a lookup under its condition here")
 
