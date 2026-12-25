@@ -281,6 +281,14 @@ def _scrub(text, *secrets):
     return text
 
 
+def _sim_view(s):
+    """insight.simulate with the sighting keys of the token sign added (fx_lineage.with_sightings): a new dict, the
+    cached result of simulate is not changed."""
+    from . import fx_lineage
+    sim = insight.simulate(s)
+    return dict(sim, signals=fx_lineage.with_sightings(s, sim["signals"]))
+
+
 # read-only views computed from the loaded session (agenttrace/insight.py)
 VIEWS = {
     "actor": lambda s, q: insight.actor_profile(s, q.get("a", "")),
@@ -288,7 +296,7 @@ VIEWS = {
     "places_map": lambda s, q: insight.places_map(s),
     "lanes": lambda s, q: insight.lanes(s),
     "messages": lambda s, q: insight.message_list(s),
-    "sim": lambda s, q: insight.simulate(s),
+    "sim": lambda s, q: _sim_view(s),
     "context": lambda s, q: insight.context(s),
     "spread": lambda s, q: {"rows": insight.spread_detail(s)},
     "search": lambda s, q: insight.omni(s, q.get("q", "")),

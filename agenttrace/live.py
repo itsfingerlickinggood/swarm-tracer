@@ -496,7 +496,8 @@ def _change_facts(s):
 
 def _facts(s):
     named = {a for a, ak in s.actor.values() if ak != "run"}
-    sigs = insight.simulate(s)["signals"]
+    from . import fx_lineage          # the token sign's note on how the earlier record holds the token
+    sigs = fx_lineage.with_sightings(s, insight.simulate(s)["signals"])
     return {"ids": set(s.by_id), "actors": named, "messages": len(s.flow["_deliveries"]),
             "pairs": {(d["from"], d["to"]) for d in s.flow["_deliveries"]},
             "signs": {g["key"]: g for g in sigs},

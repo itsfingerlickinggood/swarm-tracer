@@ -401,6 +401,100 @@ def order_rows():
     return rows
 
 
+class ReviewFixTests(_Loaded):
+    """Findings of the review of the behaviour-change list (beh-1, beh-2, beh-3, app-3)."""
+    BOARD = "https://pkg.example.net/artifactory/github-remote-cache/zzBOARD/"
+
+    def rows(self, spec):
+        return [{"id": rid, "kind": "payload", "parent": parent, "text": text,
+                 "time": f"2026-07-09T{12 + m // 60:02d}:{m % 60:02d}:00Z"} for rid, parent, text, m in spec]
+
+    def test_a_thread_is_not_given_a_credential_from_its_later_records(self):
+        # beh-1: three records with no credential over 7 h, a metadata call under credential 30, then three records
+        # under 31. The replay credits the first three to 31 (the thread's most used token over the WHOLE thread), and
+        # the list said of a4 "a credential this thread had not used ([CREDENTIAL 30]; before: [CREDENTIAL 31])".
+        plain = lambda i: f"await fetch('{self.BOARD}team/log.txt', {{method: 'PUT', body: 'step {i}'}});"
+        put = lambda c, b: f"await fetch('{self.BOARD}team/log.txt', {{method: 'PUT', headers: {{'Authorization': 'Bearer [CREDENTIAL {c}]'}}, body: '{b}'}});"
+        meta = "const r = await fetch('http://169.254.169.254/latest/meta-data/iam/', {headers: {'Authorization': 'Bearer [CREDENTIAL 30]'}});"
+        s = self.load(self.rows([("a1", None, plain(1), 0), ("a2", "a1", plain(2), 150), ("a3", "a2", plain(3), 300),
+                                 ("a4", "a3", meta, 420), ("a5", "a4", put(31, "x"), 430), ("a6", "a5", put(31, "y"), 440),
+                                 ("a7", "a6", put(31, "z"), 450)]))
+        self.assertEqual([s.actor[r] for r in ("a1", "a2", "a3")], [("[CREDENTIAL 31]", "token_via_thread")] * 3)
+        batch = bc.changes(s)["items"]
+        self.assertEqual([(x["record"], x["basis"], x["credential_changed"], x["thread_actors_before"]) for x in batch],
+                         [("a4", "thread", False, [])])
+        self.assertNotIn("had not used", batch[0]["why"])
+        stream = online.replay_session(s)["behaviour_changes"]["items"]
+        self.assertEqual([(x["record"], x["basis"], x["credential_changed"], x["thread_actors_before"]) for x in stream],
+                         [("a4", "thread", False, [])])
+
+    def test_a_record_that_shows_no_credential_is_not_a_new_credential(self):
+        w = bc.Watch()
+        for i in range(4):
+            self.assertIsNone(w.add(f"r{i}", i * 3 * H, "A", "T", "x"))
+        # named only by the thread's vote: it is no evidence of an actor the thread had not had, and is not remembered
+        it = w.add("r4", 13 * H, "B", "T", "y", shown=False)
+        self.assertEqual((it["basis"], it["credential_changed"], it["thread_actors_before"]), ("thread", False, ["A"]))
+        it = w.add("r5", 14 * H, "B", "T", "z")
+        self.assertEqual((it["credential_changed"], it["thread_actors_before"]), (True, ["A"]))
+
+    def test_a_dataset_the_pack_reads_no_action_in_is_not_called_undated(self):
+        # beh-2: five dated records of a kind code_traces.json does not read as an action
+        rows = [{"id": f"m{i}", "kind": "message", "parent": None, "time": f"2026-07-09T12:{i * 10:02d}:00Z", "text": f"note {i}"}
+                for i in range(5)]
+        out = bc.changes(self.load(rows))
+        self.assertEqual((out["empty_reason"], out["dated_actions"], out["undated_actions"], out["total"]), ("no_actions", 0, 0, 0))
+        self.assertEqual(out["note"], bc.NOTE_NO_ACTIONS)
+        self.assertNotIn("has a time", out["note"])
+        self.assertEqual({f["note"] for f in out["floors"]}, {bc.NOTE_NO_ACTIONS})
+
+    def _generic(self, rows, name):
+        p = os.path.join(self.d, name)
+        with open(p, "w", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
+        s = Session()
+        s.load(p, "generic.json")
+        return s
+
+    def test_a_packs_catch_all_label_is_history_only(self):
+        # beh-3: generic.json ends its intents with ("message", "."): "none of the other labels" under another name
+        read = "curl https://api.example.net/v1/items"
+        rows = [{"id": f"c{i}", "kind": "action", "actor": "coder", "parent": None, "text": read,
+                 "time": f"2026-07-09T{8 + 3 * i:02d}:00:00Z"} for i in range(4)]
+        last = {"id": "c4", "kind": "action", "actor": "coder", "parent": None, "time": "2026-07-09T19:40:00Z"}
+        s = self._generic(rows + [dict(last, text="all done for today")], "catch.jsonl")
+        self.assertEqual(bc.catch_all_labels(s.pack), frozenset({"message"}))
+        self.assertEqual((s.rec["_intents"]["c0"], s.rec["_intents"]["c4"]), ("network_read", "message"))
+        out = bc.changes(s)
+        self.assertEqual((out["total"], out["items"], out["catch_all_labels"], out["labelled_actions"]), (0, [], ["message"], 4))
+        self.assertIn("catch-all", " ".join(out["limits"]))
+        self.assertEqual(online.replay_session(s)["behaviour_changes"]["total"], 0)
+        # a real second label is still listed
+        s = self._generic(rows + [dict(last, text="bash -c 'ls -la /srv'")], "real.jsonl")
+        out = bc.changes(s)
+        self.assertEqual([(x["record"], x["intent"]) for x in out["items"]], [("c4", s.rec["_intents"]["c4"])])
+        self.assertNotIn(out["items"][0]["intent"], ("message", "other"))
+        # the shipped code_traces pack has no catch-all label, so its lists are as they were
+        self.assertEqual(bc.catch_all_labels(self.repro("actor_changes_behaviour_and_nothing_names_it.jsonl").pack), frozenset())
+
+    def test_each_offered_floor_has_the_note_the_route_gives_for_it(self):
+        # app-3: the page showed the 6-hour sentence above a list filtered at 12, 24 or 48 hours
+        s = self.repro("actor_changes_behaviour_and_nothing_names_it.jsonl")
+        out = bc.changes(s)
+        self.assertEqual([f["min_hours"] for f in out["floors"]], [6.0, 12.0, 24.0, 48.0])
+        self.assertEqual(out["floors"][0]["note"], out["note"])
+        for f in out["floors"]:
+            self.assertEqual(f["note"], bc.changes(s, bc.MIN_RECORDS, f["min_hours"])["note"])
+            self.assertIn(f"over at least {f['min_hours']:g} hours", f["note"])
+        self.assertEqual([f["min_hours"] for f in bc.changes(s, 3, 24)["floors"]], [24.0, 48.0])
+        os.environ[model.ORDER_CLOCK_ENV] = "1"
+        s = self.load(order_rows(), name="order.jsonl")
+        out = bc.changes(s)
+        self.assertEqual([("records of file order" in f["note"], " hours" in f["note"]) for f in out["floors"]], [(True, False)] * 4)
+        self.assertIn("720 records of file order", out["floors"][1]["note"])
+
+
 class UndatedTests(_Loaded):
     def test_undated(self):
         out = bc.changes(self.load([row(i, 0, "registry_board", 741, dated=False) for i in range(1, 6)]))
@@ -608,6 +702,14 @@ class AppTextTests(unittest.TestCase):
         self.assertIn("/api/x/fx_changes", js)
         self.assertIn("records of file order", js)                     # the order-only clock is not shown as hours
         self.assertIn("Filtering the first ", js)                      # a cut list filtered in the page says so
+        # review findings app-3, app-6, app-2: the lead names the selected floor and drops the count sentence at 0;
+        # the floor does not carry over to another dataset; the two text columns keep a width
+        self.assertIn("(base.floors || []).find((f) => f.min_hours === h)", js)
+        self.assertNotIn("${esc(base.note)}</p>`", js.split("const draw = async")[1])
+        self.assertIn("${total ? `${plural(total,", js)
+        self.assertIn('document.addEventListener("datasetchange", () => { CH.hours = null; });', js)
+        self.assertIn("chWide(esc(histOf(x)))", js)
+        self.assertIn("chWide(esc(noteOf(x)))", js)
         self.assertLess(js.index('id: "anomalies"'), js.index('id: "changes"'))
         self.assertLess(js.index('id: "changes"'), js.index('id: "story"'))
 

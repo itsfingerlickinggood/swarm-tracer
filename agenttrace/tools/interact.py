@@ -777,6 +777,40 @@ class Runner:
         self.br.pump(0.08)
         return True
 
+    def behaviour_checks(self):
+        """Forensics > Behaviour changes, as the review of the app found it: the two text columns crushed to one
+        character per line, the lead stating the first floor's rule under another floor, and the chosen floor carried
+        over to another dataset. Each check fails on the code before its fix."""
+        br = self.br
+        self.goto("tab=forensics&fx=changes")
+        br.mark()
+        br.wait_until("!!document.querySelector('#fxsec .fxbfilter [data-h]') || !!document.querySelector('#fxsec p.muted')", timeout=20 * self.slow)
+        self.settle()
+        floors = self.js("[...document.querySelectorAll('#fxsec .fxbfilter [data-h]')].map((b) => ({ h: b.dataset.h, label: b.innerText.trim(), on: b.classList.contains('on') }))") or []
+        if len(floors) < 2 or not self.js("!!document.querySelector('#fxsec table tbody tr')"):
+            sys.stdout.write(f"    note [{self.label}] no behaviour change in this dataset: the Behaviour-changes checks were not run\n")
+            return
+        size = self.js("""(() => { const t = document.querySelector('#fxsec table'); const th = [...t.querySelectorAll('thead th')];
+            const w = (name) => (th.find((x) => x.innerText.trim() === name) || { offsetWidth: 0 }).offsetWidth;
+            return { history: w('history'), rows: Math.max(...[...t.querySelectorAll('tbody tr')].slice(0, 40).map((r) => r.offsetHeight)), win: innerWidth }; })()""")
+        self.check("Behaviour changes: the history column keeps a width and no row is a column of single letters",
+                   size["history"] >= 90 and size["rows"] <= 200, f"window {size['win']} px: history column {size['history']} px, tallest of the first rows {size['rows']} px")
+        second = floors[1]
+        self.click_sel(f'#fxsec .fxbfilter [data-h="{second["h"]}"]')
+        br.wait_until(f"(document.querySelector('#fxsec .fxbfilter button.on') || {{ dataset: {{}} }}).dataset.h === {json.dumps(second['h'])}", timeout=10 * self.slow)
+        self.settle()
+        lead = self.js("(document.querySelector('#fxsec .lead') || {}).innerText || ''")
+        self.check("Behaviour changes: the lead states the rule of the selected floor",
+                   f"at least {second['label']}" in lead and f"at least {floors[0]['label']}" not in lead, f"picked {second['label']!r}; lead: {lead[:230]!r}")
+        other = "Object.assign({}, S.summary, { name: S.summary.name + ' (another trace)' })"
+        self.js(f"setSummary({other})")
+        self.settle(quiet=0.4)
+        br.wait_until("!!document.querySelector('#fxsec .fxbfilter button.on')", timeout=10 * self.slow)
+        on = self.js("(document.querySelector('#fxsec .fxbfilter button.on') || { dataset: {} }).dataset.h")
+        self.check("another dataset: the Behaviour-changes floor starts at the first one", on == floors[0]["h"], f"picked {second['label']!r}; after the change the selected floor is {on!r} (first is {floors[0]['h']!r})")
+        errs = self.errors()
+        self.check("no console errors on Behaviour changes", not errs, " | ".join(errs[:3]))
+
     def tab_state(self):
         return self.js("({ tab: S.tab, on: (document.querySelector('#tabs button.on') || { dataset: {} }).dataset.tab, hash: location.hash, fx: (document.querySelector('.fxnav button.on') || { dataset: {} }).dataset.fx || '' })")
 
@@ -1394,7 +1428,7 @@ def run_dataset(label, base, mode="sample", tabs=None, verbose=False, slow=1.0, 
             sys.stdout.write(f"  {label}: {p.name:28} found {f:5}  exercised {e:3}  passed {ok:3}  failed {len(row['failed']):2}  skipped {len(row['skipped']):2}  ({row.get('seconds', 0)} s)\n")
             sys.stdout.flush()
         if scripted:
-            for name, fn in (("history", r.history_checks), ("tester findings", r.tester_checks), ("keyboard", r.keyboard_checks), ("keyboard access", r.keyboard_access_checks),
+            for name, fn in (("history", r.history_checks), ("tester findings", r.tester_checks), ("behaviour changes", r.behaviour_checks), ("keyboard", r.keyboard_checks), ("keyboard access", r.keyboard_access_checks),
                              ("units", lambda: r.unit_checks([p for p in pages if p.scope == "left" and (not quick or p.name in UNIT_TABS_QUICK)]))):
                 try:
                     fn()

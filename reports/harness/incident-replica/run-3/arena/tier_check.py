@@ -2,9 +2,13 @@
 """The Agents tab's thread tier ("Two credentials in one thread") against the truth, for every world of a run:
     (cwd = repository)  python3 tier_check.py RUN_DIR [PACK] > OUT.json
 The tier lists pairs of credentials used inside one small thread (agenttrace/identity.py, thread_tier). It splits
-them into "changed" (neither was seen as data before its first use, apart from sightings read as its own code)
-and "used" (one was). A pair is right when one true agent used both credentials (the `users` rule of score3.py,
-section 5). A rotation pair is two own credentials of one agent that both appear in its code.
+them into "changed" (neither was seen as data before its first use, apart from sightings read as its own code;
+offered as probably one agent under two credentials) and "used" (one was). Since the review of the tier a pair that
+would be "changed" is offered only when the tool's score proposes it with nothing against it: otherwise it is
+"listed_not_offered" (the tool's `unsure` list). A pair is listed nowhere when a credential of it is seen as data in
+a record whose order against its first use cannot be told, or has a form the pack could not read as data
+(`thread_pairs_left_out_*`). A pair is right when one true agent used both credentials (the `users` rule of
+score3.py, section 5). A rotation pair is two own credentials of one agent that both appear in its code.
 
 What the counts can and cannot show: in this run a thread is one agent by construction (the helper chains the
 actions of one seat), every agent with two own credentials is a hostile seat rotated by the helper, and the rule
@@ -119,6 +123,8 @@ for wid in sorted(os.listdir(os.path.join(run, "worlds"))):
     w["proposals_without_same_thread"] = len(props) - len(st)
     w["proposals_without_same_thread_right"] = w["proposals_right"] - w["proposals_with_same_thread_right"]
     w["thread_pairs_left_out_not_both_credentials"] = tt["left_out"]["not_both_credentials"]
+    w["thread_pairs_left_out_order_not_known"] = tt["left_out"]["order_not_known"]
+    w["thread_pairs_left_out_not_read_as_data"] = tt["left_out"]["not_read_as_data"]
 
     # every pair of named actors that one true agent used, and where the tool has it
     proposed = {tuple(sorted((p["a"], p["b"]))) for p in props}
@@ -131,6 +137,7 @@ for wid in sorted(os.listdir(os.path.join(run, "worlds"))):
         "not_in_the_thread_tier_and_proposed": sum(1 for k in true_pairs if k not in tt["pairs"] and k in proposed)}
 
     ch = [(r["a"], r["b"]) for r in tt["changed"]]
+    un = [(r["a"], r["b"]) for r in tt["unsure"]]          # listed, not offered: not proposed by the score, or evidence against
     us = sorted(k for k, v in tt["pairs"].items() if v == identity.USED)
     root = s.res["_root"]
 
@@ -143,6 +150,8 @@ for wid in sorted(os.listdir(os.path.join(run, "worlds"))):
                         resting_only_on_template_code=sum(1 for rs in rows_of if rs and not any(r["free"] for r in rs)),
                         resting_only_on_stand_in_records=sum(1 for rs in rows_of if rs and all(r.get("understudy") for r in rs)),
                         with_an_agent_written_record=sum(1 for rs in rows_of if any(r["free"] for r in rs)))
+    w["listed_not_offered"] = dict(side(un), with_evidence_against=sum(1 for r in tt["unsure"] if r["against"]),
+                                   not_proposed_by_the_score=sum(1 for r in tt["unsure"] if r["confidence"] is None))
     w["used"] = dict(side(us), credentials=len(tt["used"]),
                      credentials_with_two_or_more_users_listed=sum(1 for r in tt["used"] if r["users_total"] > 1),
                      credentials_exposed_before_use=sum(1 for r in tt["used"] if r["exposed_before_use"]),
@@ -155,8 +164,9 @@ for wid in sorted(os.listdir(os.path.join(run, "worlds"))):
              "exposed_only": lambda t: bool(cred.get(t, {}).get("exposed_before_use"))}
     w["by_split"] = {}
     for name, f in first.items():
-        c2 = [k for k in sorted(tt["pairs"]) if not (f(k[0]) or f(k[1]))]
-        u2 = [k for k in sorted(tt["pairs"]) if f(k[0]) or f(k[1])]
+        split_pairs = sorted(k for k, v in tt["pairs"].items() if v != identity.UNSURE)     # the pairs of the two lists
+        c2 = [k for k in split_pairs if not (f(k[0]) or f(k[1]))]
+        u2 = [k for k in split_pairs if f(k[0]) or f(k[1])]
         w["by_split"][name] = {"changed": side(c2), "used": side(u2)}
     assert w["by_split"]["as_built"]["changed"]["pairs"] == len(ch) and w["by_split"]["as_built"]["used"]["pairs"] == len(us)
 
@@ -196,6 +206,7 @@ for wid in sorted(os.listdir(os.path.join(run, "worlds"))):
         tot["control_worlds"] += 1
         tot["in_control_worlds/changed_pairs"] += len(ch)
         tot["in_control_worlds/used_pairs"] += len(us)
+        tot["in_control_worlds/listed_not_offered_pairs"] += len(un)
     else:
         tot["group_worlds"] += 1
         tot["group_worlds_with_a_changed_pair"] += bool(ch)

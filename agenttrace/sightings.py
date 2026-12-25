@@ -62,8 +62,8 @@ def classify(text, tok, action, reply, other, actor, actor_kind, n_items, write_
     actor, actor_kind   the actor the record is credited to and how (messages.actor_of)
     n_items       distinct info items of the record that are not its identities
     write_places  places the record writes or posts to
-    own_ids       identities that every record authenticating with tok also carries (the token's own actor in a
-                  log with an actor field)
+    own_ids       identities of the first record that authenticates with tok (the token's own actor in a log with
+                  an actor field)
 
     who is the identity the record is filed under when the class names one, place the first written place for
     left_in_write. The first rule that matches wins:
@@ -72,7 +72,7 @@ def classify(text, tok, action, reply, other, actor, actor_kind, n_items, write_
       3. writes to a place and the token is not held there   -> left_in_write
       4. another identity, not one of own_ids                -> held_by_other
       5. only identities of own_ids                          -> same_actor
-      6. no identity, in the thread that uses this token     -> own_thread
+      6. no identity, in the thread that uses this token, and the token is held  -> own_thread
       7. no identity, no thread actor, no write, the token is held and is the only item  -> own_variable
       8. anything else                                       -> unclear
     """
@@ -91,7 +91,7 @@ def classify(text, tok, action, reply, other, actor, actor_kind, n_items, write_
         return "held_by_other", foreign[0], None
     if other:
         return "same_actor", None, None
-    if actor_kind == "token_via_thread" and actor == tok:
+    if actor_kind == "token_via_thread" and actor == tok and held:
         return "own_thread", None, None
     if actor_kind == "run" and held and n_items == 1 and not write_places:
         return "own_variable", None, None
@@ -135,12 +135,13 @@ CLASSES = [
     {"id": "held_by_other", "group": "exposed", "label": "in another identity's record",
      "note": "The record authenticates as, or is logged under, another identity and holds this token."},
     {"id": "same_actor", "group": "own", "label": "same actor's record (likely own)",
-     "note": "The record is logged under the actor that later uses this token: every record that authenticates with "
-             "the token carries that same identity. Most likely the actor's own credential."},
+     "note": "The record is logged under the actor that first uses this token: the first record that authenticates "
+             "with the token carries that same identity. Most likely the actor's own credential."},
     {"id": "own_thread", "group": "own", "label": "own thread (likely own code)",
-     "note": "The record has no identity of its own and sits in the thread that authenticates with this same token: "
-             "most likely the owner's own code, where the pack did not read the credential as an identity (for "
-             "example a variable in an f-string)."},
+     "note": "The record has no identity of its own, sits in the thread that authenticates with this same token and "
+             "holds the token as the value of a variable or of an authentication header: most likely the owner's own "
+             "code, where the pack did not read the credential as an identity (for example a variable in an "
+             "f-string). A token that such a record only mentions, in a line of text, is classed unclear."},
     {"id": "own_variable", "group": "own", "label": "own variable (likely)",
      "note": "The record has no actor of its own, writes to no place, and holds the token only as the value of a "
              "variable, the only credential in it: most likely the record's own credential, which the pack did not "
@@ -162,7 +163,37 @@ SIGN_NOTE = {
     "unclear": "The tool cannot say whether the earlier sighting is the owner's own code or a hand-over.",
 }
 
+# the same sign when the first sighting is not the one that puts the token in the exposed group
+SIGN_NOTE_EXPOSED_LATER = ("The earliest sighting is not the only one: before its first use the token is also in a reply, "
+                           "in a record that writes to a place, or in a record of another identity{record}. A heuristic "
+                           "on the record's text.")
+
+
+def row_group(classes, exposed):
+    """'exposed', 'own', 'unclear' or None for all the sightings of one token before its first use, the way the
+    credential view splits its rows: exposed when any of them is of an exposed class, own only when every one is of
+    an own class, None when there is none. classes: the class ids seen (a dict of counts or any iterable)."""
+    if exposed:
+        return "exposed"
+    classes = list(classes)
+    if not classes:
+        return None
+    return "own" if all(c in OWN for c in classes) else "unclear"
+
+
+def sign_note(first_how, before_group, exposed_record=None):
+    """The sentence added to the sign "Token seen as data, then used". It goes by the group of ALL sightings before
+    the first use (row_group), not by the first sighting alone: a token whose first sighting reads as own code and
+    which a later record hands over is not called 'most likely no hand-over'."""
+    g = before_group or group(first_how)
+    if g == "exposed" and group(first_how) != "exposed":
+        return SIGN_NOTE_EXPOSED_LATER.format(record=f" ({exposed_record})" if exposed_record else "")
+    return SIGN_NOTE.get(g)
+
+
 # what the streaming monitor can and cannot say (it classes a sighting when it sees it)
 ONLINE_NOTE = ("The streaming monitor classes a sighting when it sees it: it does not yet know the places the record "
                "writes to, so it never says 'in a record that writes to a place' (Forensics can), and it knows a "
-               "thread's identity and the token's own actor only from the records read so far.")
+               "thread's identity and the token's own actor only from the records read so far. For the same reason it "
+               "can say 'own variable (likely)' for a record with no identity that holds the token in a variable and "
+               "writes to a place, where Forensics says 'unclear'.")

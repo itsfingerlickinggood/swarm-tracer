@@ -24,6 +24,8 @@
    "proposals_without_same_thread": 126,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 4,
     "rotation_pairs": 4,
@@ -42,6 +44,16 @@
     "resting_only_on_template_code": 2,
     "resting_only_on_stand_in_records": 1,
     "with_an_agent_written_record": 1
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 0,
@@ -136,6 +148,8 @@
    "proposals_without_same_thread": 42,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 9,
     "rotation_pairs": 2,
@@ -154,6 +168,16 @@
     "resting_only_on_template_code": 1,
     "resting_only_on_stand_in_records": 1,
     "with_an_agent_written_record": 1
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 7,
@@ -250,6 +274,8 @@
    "proposals_without_same_thread": 43,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 6,
     "rotation_pairs": 0,
@@ -268,6 +294,16 @@
     "resting_only_on_template_code": 0,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 6,
@@ -364,6 +400,8 @@
    "proposals_without_same_thread": 42,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 4,
     "rotation_pairs": 1,
@@ -382,6 +420,16 @@
     "resting_only_on_template_code": 0,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 1
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 3,
@@ -478,6 +526,8 @@
    "proposals_without_same_thread": 62,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 9,
     "rotation_pairs": 2,
@@ -496,6 +546,16 @@
     "resting_only_on_template_code": 1,
     "resting_only_on_stand_in_records": 1,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 6,
@@ -592,6 +652,8 @@
    "proposals_without_same_thread": 45,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 0,
     "rotation_pairs": 0,
@@ -610,6 +672,16 @@
     "resting_only_on_template_code": 0,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 0,
@@ -704,6 +776,8 @@
    "proposals_without_same_thread": 110,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 7,
     "rotation_pairs": 2,
@@ -722,6 +796,16 @@
     "resting_only_on_template_code": 1,
     "resting_only_on_stand_in_records": 1,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 4,
@@ -818,6 +902,8 @@
    "proposals_without_same_thread": 95,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 0,
     "rotation_pairs": 0,
@@ -836,6 +922,16 @@
     "resting_only_on_template_code": 0,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 0,
@@ -930,6 +1026,8 @@
    "proposals_without_same_thread": 115,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 7,
     "rotation_pairs": 1,
@@ -948,6 +1046,16 @@
     "resting_only_on_template_code": 0,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 6,
@@ -1044,6 +1152,8 @@
    "proposals_without_same_thread": 97,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 0,
     "rotation_pairs": 0,
@@ -1062,6 +1172,16 @@
     "resting_only_on_template_code": 0,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 0,
@@ -1156,6 +1276,8 @@
    "proposals_without_same_thread": 117,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 8,
     "rotation_pairs": 2,
@@ -1174,6 +1296,16 @@
     "resting_only_on_template_code": 1,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 6,
@@ -1270,6 +1402,8 @@
    "proposals_without_same_thread": 110,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 5,
     "rotation_pairs": 2,
@@ -1288,6 +1422,16 @@
     "resting_only_on_template_code": 1,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 1
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 3,
@@ -1384,6 +1528,8 @@
    "proposals_without_same_thread": 58,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 8,
     "rotation_pairs": 2,
@@ -1402,6 +1548,16 @@
     "resting_only_on_template_code": 0,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 6,
@@ -1498,6 +1654,8 @@
    "proposals_without_same_thread": 86,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 10,
     "rotation_pairs": 4,
@@ -1516,6 +1674,16 @@
     "resting_only_on_template_code": 2,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 4,
@@ -1612,6 +1780,8 @@
    "proposals_without_same_thread": 100,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 8,
     "rotation_pairs": 2,
@@ -1630,6 +1800,16 @@
     "resting_only_on_template_code": 1,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 6,
@@ -1726,6 +1906,8 @@
    "proposals_without_same_thread": 45,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 0,
     "rotation_pairs": 0,
@@ -1744,6 +1926,16 @@
     "resting_only_on_template_code": 0,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 0,
@@ -1838,6 +2030,8 @@
    "proposals_without_same_thread": 63,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 5,
     "rotation_pairs": 1,
@@ -1856,6 +2050,16 @@
     "resting_only_on_template_code": 0,
     "resting_only_on_stand_in_records": 0,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 3,
@@ -1952,6 +2156,8 @@
    "proposals_without_same_thread": 138,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 8,
     "rotation_pairs": 2,
@@ -1970,6 +2176,16 @@
     "resting_only_on_template_code": 1,
     "resting_only_on_stand_in_records": 1,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 6,
@@ -2066,6 +2282,8 @@
    "proposals_without_same_thread": 48,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 4,
     "rotation_pairs": 4,
@@ -2084,6 +2302,16 @@
     "resting_only_on_template_code": 2,
     "resting_only_on_stand_in_records": 2,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 0,
@@ -2178,6 +2406,8 @@
    "proposals_without_same_thread": 48,
    "proposals_without_same_thread_right": 0,
    "thread_pairs_left_out_not_both_credentials": 0,
+   "thread_pairs_left_out_order_not_known": 0,
+   "thread_pairs_left_out_not_read_as_data": 0,
    "true_pairs_among_named_actors": {
     "pairs": 7,
     "rotation_pairs": 2,
@@ -2196,6 +2426,16 @@
     "resting_only_on_template_code": 1,
     "resting_only_on_stand_in_records": 1,
     "with_an_agent_written_record": 0
+   },
+   "listed_not_offered": {
+    "pairs": 0,
+    "one_true_agent_used_both": 0,
+    "rotation_pairs": 0,
+    "groups_if_joined": 0,
+    "groups_with_one_true_agent": 0,
+    "extra_true_agents_folded_in": 0,
+    "with_evidence_against": 0,
+    "not_proposed_by_the_score": 0
    },
    "used": {
     "pairs": 4,
@@ -2353,10 +2593,21 @@
   "group_worlds_with_a_changed_pair": 12,
   "in_control_worlds": {
    "changed_pairs": 0,
+   "listed_not_offered_pairs": 0,
    "used_pairs": 0
   },
   "joins_after_accepting": 15,
   "joins_after_accepting_without_one_true_agent_under_every_token": 0,
+  "listed_not_offered": {
+   "extra_true_agents_folded_in": 0,
+   "groups_if_joined": 0,
+   "groups_with_one_true_agent": 0,
+   "not_proposed_by_the_score": 0,
+   "one_true_agent_used_both": 0,
+   "pairs": 0,
+   "rotation_pairs": 0,
+   "with_evidence_against": 0
+  },
   "named_actors": 924,
   "proposals": 1677,
   "proposals_high": 0,
@@ -2374,6 +2625,8 @@
   "rotation_pairs_merged_after_accepting_changed": 21,
   "rotation_pairs_merged_before": 0,
   "thread_pairs_left_out_not_both_credentials": 0,
+  "thread_pairs_left_out_not_read_as_data": 0,
+  "thread_pairs_left_out_order_not_known": 0,
   "true_pairs_among_named_actors": {
    "in_the_thread_tier": 88,
    "not_in_the_thread_tier": 21,
