@@ -2,54 +2,283 @@
 
 [Home](./) · [Command line](cli.md)
 
-The app talks to its own server on `127.0.0.1` only. Requests must come from the app itself: other web pages and non-local host names are refused. Everything returns JSON; errors are `{"error": "…"}` with HTTP 400 (bad input), 404 or 409 (nothing loaded / not found).
+The app talks to its own server on `127.0.0.1` only. Requests must come from the app itself: other web pages and non-local host names are refused. Everything returns JSON; errors are `{"error": "…"}` with HTTP 400 (bad input), 403 (a request from another web page, or one not addressed to `127.0.0.1` or `localhost`), 404 (unknown route or record), 409 (no dataset loaded, not available for this dataset, or an analysis already running), 413 (request body too large), 500 (a fault in the server; the traceback is in its log) or 502 (the AI provider answered with an error).
+
+**Finding a route.** A running server lists its own routes at `GET /api/routes` (`?q=word` narrows the list), and `python3 -m agenttrace routes [word]` prints the same list with no server running. A request to a path under `/api/` that no route answers gets a 404 that says so and names `/api/routes`; when the path exists for the other method, it says which. The tables below are that list, written into this page by `python3 -m agenttrace routes --update-docs`. Unit tests check which routes exist and which query parameters each one reads against the code; the one-line descriptions and the fields of a POST body are written by hand.
+
+**Paging.** Lists are cut without an error. `/api/events` and `/api/pairs` give at most 500 rows a call, `/api/list` 1,000 and `/api/x/units_events` 500, whatever `limit` says. Each answer carries `total` and `offset`: add the rows received to `offset` and ask again until you hold `total` rows. Other routes that take `limit` or `top` say their own cap in their row.
+
+**Parameters.** A parameter that is not listed is ignored without an error, and so is a misspelt one.
+
+**Reply fields.** Some rows end with "Reply fields": a choice of fields, not the whole reply, each with one line written by hand. `a.b` is key `b` of object `a`; `a[].b` is key `b` of the rows of list `a`. A unit test finds each name in the route's reply on the bundled demo swarm, except a field whose line says "only": that one is absent unless its condition holds. What a field means is not checked by a test.
+
+**Slow routes.** A few routes answer `{"pending": true}` or carry `running: true` while they compute in the background: ask again.
+
+<!-- routes:begin (written by python3 -m agenttrace routes --update-docs; do not edit by hand) -->
 
 ## Dataset
 
-| | |
-|---|---|
-| `GET /api/packs` | packs available, and the AI defaults |
-| `GET /api/state` | the loaded dataset's summary, or `{"loaded": false}` |
-| `POST /api/upload?filename=&pack=&map=` | analyze one file (the request body) |
-| `POST /api/stage?batch=&filename=` then `POST /api/analyze?batch=&pack=&name=` | analyze a folder, one file at a time |
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/routes` | `q` only routes whose method, path, group or description contains this text | This list: every route, what it gives and the query parameters it reads. Needs no dataset. |
+| `GET /api/packs` |  | Every pack file in the packs folder (file, name, description) with auto first, and the AI defaults. |
+| `GET /api/state` |  | The loaded dataset's summary, or {"loaded": false} (with busy: true while an analysis runs). Reply fields: `summary.pack_description` the loaded pack's own description, or null; `summary.pack_actor_note` the pack's caveat on what an actor is, or null; `summary.coverage` the report of /api/x/coverage without the record lists (a heuristic); `summary.order_clock` true when the trace was read with the order-only clock: its times are positions in the file. |
+| `POST /api/upload` | `filename` the file's name (its extension picks the reader); `pack` a pack file name, or auto; `map` JSON object {role: column}; body: `the raw file` | Analyze one trace file and return the summary. Replaces the dataset now loaded. The body is received before the analysis lock is taken; a body with no byte for the idle limit (120 s unless SWARM_TRACER_UPLOAD_IDLE says otherwise) is given up with a 400, and a 409 says an analysis is already running. |
+| `POST /api/stage` | `batch` an id you choose for the folder (letters and digits); `filename` the file's name; body: `the raw file` | Receive one file of a folder upload (the same idle limit as /api/upload). Follow with /api/analyze. |
+| `POST /api/analyze` | `batch` the id used with /api/stage; `pack` a pack file name, or auto; `map` JSON object {role: column}; `name` a name to show for the dataset | Analyze the files staged under one batch id as one dataset. |
 
-## Analysis
+## Records, actors and places
 
-| | |
-|---|---|
-| `GET /api/events?q=&kind=&actor=&intent=&tag=&hour=&channels=1&offset=&limit=` | records, with facets and an hourly histogram of the matches. At most 500 rows a call: a larger `limit` is cut to 500 without an error (`/api/pairs` 500, `/api/list` 1,000). The answer carries `total` and `offset`, so add the rows received to `offset` and ask again until you hold `total` rows |
-| `GET /api/event?id=` | one record traced and explained (`explain`), with the spans that set each reading (`why`) |
-| `GET /api/actor?a=` · `GET /api/place?ch=` | an actor's or a place's profile |
-| `GET /api/pairs` · `GET /api/conversation?a=&b=` | every sender-receiver pair; the whole conversation between two actors |
-| `GET /api/messages` · `GET /api/lanes` · `GET /api/places_map` · `GET /api/spread` | every message, swimlanes, every place, every shared program |
-| `GET /api/sim` | the hour-by-hour replay and every warning sign |
-| `GET /api/context` | the incident context file that matches, with the milestone check |
-| `GET /api/gaps` | measured blind spots |
-| `GET /api/search?q=` | actors, places and records for the search box |
-| `GET /api/list?name=&q=&offset=&limit=` | any full list (identities, channels, content_spread, seen_then_used, carried_edges, shared_places, overwrites…) |
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/events` | `q` text to find in a record; `kind` record kind; `actor` actor name; `intent` intent label; `tag` evidence tag; `hour` one hour (YYYY-MM-DD HH) or a range (lo..hi); `channels` 1: only records with a place operation; `offset` rows to skip (default 0); `limit` rows to return (default 100, at most 500) | Records that match, with facets and an hourly histogram of the matches. At most 500 rows a call: a larger limit is cut to 500 without an error. The answer carries total and offset: add the rows received to offset and ask again until you hold total rows. |
+| `GET /api/event` | `id` record id; `lite` any value: cut the record text to 600 characters (else 20,000) | One record traced and explained (explain), with the spans that set each reading (why). 404 when no record has the id. Reply fields: `time_source` time field, estimated, order_clock (order-only clock: a position in the file, not a time) or null. |
+| `GET /api/actor` | `a` actor name | One actor's profile: activity, messages, partners, places, programs, signals. |
+| `GET /api/place` | `ch` place (channel) name | One place: every write and read, and the messages through it. |
+| `GET /api/pairs` | `q` text to find in a pair; `all` 1: also pairs with an anonymous side; `offset` rows to skip (default 0); `limit` rows to return (default 50, at most 500) | Every sender-receiver pair (named actors only unless all=1). At most 500 rows a call; page with offset until total. |
+| `GET /api/conversation` | `a` one actor; `b` the other actor | All messages between two actors, both directions, with record ids. |
+| `GET /api/list` | `name` identities, channels, content_spread, seen_then_used, carried_edges, shared_places, reply_edges or overwrites; `q` text to find in a row; `offset` rows to skip (default 0); `limit` rows to return (default 100, at most 1,000) | Any full list by name (409 for a name that is not a list). At most 1,000 rows a call; page with offset until total. Reply fields: `rows[].first_seen_how` only for name=seen_then_used: the class of the record in first_seen_id, or null; `rows[].first_seen_how_label` only for name=seen_then_used: that class in words. |
+| `GET /api/messages` |  | Every message, compact, in time order. |
+| `GET /api/lanes` |  | Per-actor activity by hour (swimlanes). |
+| `GET /api/places_map` |  | Every place, compact. |
+| `GET /api/spread` |  | Every program run by several actors, with what it does. |
+| `GET /api/sim` |  | The hour-by-hour replay and every warning sign. Reply fields: `signals[].seen_how` only on the sign "Token seen as data, then used": the class of the first sighting (a heuristic on the record text); `signals[].note` only on that sign: one sentence on what the class does and does not show. |
+| `GET /api/context` |  | The incident context file that matches this dataset, with the milestone check. |
+| `GET /api/gaps` |  | Measured blind spots of this dataset. |
+| `GET /api/search` | `q` text | Actors, places and records for the search box. |
 
-## Features (`/api/x/…`)
+## Formats and packs
 
-| | |
-|---|---|
-| `GET formats` · `POST pack_suggest?filename=` · `POST pack_save` | detected formats; propose a pack from a sample; save one |
-| `GET identity[?actor=]` · `GET roles` · `POST identity_decide` | merge proposals, groups and the agent estimate; roles; accept or reject a proposal |
-| `POST live_start {path, pack, interval_s}` · `GET live_status?since=<seq>` · `POST live_stop` | live mode |
-| `GET rules` · `POST rules` · `GET rules_eval` | alert rules |
-| `GET case` · `POST case` · `GET case_export?format=html\|json` | the case file |
-| `POST label` · `GET labels` · `GET precision` | labels from the Inspector, and live precision |
-| `GET validation_summary[?which=quick]` · `POST validation_run` | the latest validation suite results; run a quick one |
-| `GET groundtruth_score` · `POST groundtruth_truth` · `GET time_range?id=` | scores against a truth file; a record's likely time range |
-| `GET fx_trace?q=` · `fx_credentials` · `fx_c2` · `fx_c2_place?ch=` · `fx_drops` · `fx_drops_csv` · `fx_search?q=` · `fx_like?id=` | Forensics: follow the evidence |
-| `GET fx_evolution` · `fx_evolution_cluster?id=` · `fx_evolution_diff?id=&version=` · `fx_stages` · `fx_leadlag` · `fx_anomalies` · `fx_story[?format=md]` | Forensics: how agents behaved |
-| `GET fx_whatif` · `POST fx_whatif_decide` · `GET fx_reference` · `fx_custody` · `fx_export?format=timeline_csv\|timesketch_csv\|stix\|detections` | Forensics: test and export |
-| `POST compare_load {path, pack} \| {library}` · `GET compare` · `GET compare_state` · `POST compare_clear` · `GET library` | comparing two swarms |
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/x/formats` |  | The trace formats the reader detects. |
+| `POST /api/x/pack_suggest` | `filename` the sample's name; body: `the raw sample file (200 MB at most)` | Propose a pack from a sample of a trace. |
+| `POST /api/x/pack_save` | `overwrite` 1, true or yes: replace a pack of the same name that you saved; body: `the pack as JSON` | Save a pack into the packs folder. Refused with a 400: the file name generic, chat, code_traces, code_traces_wide or wiki_swarm (shipped packs; also with overwrite), an existing name without overwrite, and a pack that states no rule. |
+
+## Agents: identity, roles, attribution
+
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/x/identity` | `actor` only what concerns this actor; `limit` proposals to return (default 400) | Merge proposals (which named actors may be one agent), groups, the agent estimate, and the two lists of credentials that meet in one thread. All of it is a heuristic; nothing is joined until a pair is accepted with identity_decide. Reply fields: `proposals[].tier` changed_credential, credential_used_in_thread or null; `thread_tier.changed` pairs of credentials that follow one another in a thread (at most 200; with actor at most 20): a probable change of credential, offered for a decision; `thread_tier.used` credentials seen as data first and then used in other actors' threads (at most 200; not in the reply with actor); never offered as a merge; `thread_tier.used_as` only with actor: its row of used, or null; `thread_tier.uses` only with actor: credentials seen as data first that its threads use (at most 20); `thread_tier.estimated_agents_if_changed_accepted` (not with actor) the agent estimate of the Count-by switch if every changed pair not rejected were accepted; `thread_tier.left_out` (not with actor) why pairs are not listed: no_info_patterns, not_both_credentials. |
+| `GET /api/x/roles` | `role` only this role; `offset` rows to skip (default 0); `limit` rows to return (default 500) | Each named actor's role in the message graph, by a fixed rule. |
+| `POST /api/x/identity_decide` | body: `{"a": actor, "b": actor, "decision": "accept" \| "reject" \| "clear"}` | Accept, reject or clear one merge proposal (one pair a call; there is no call that accepts all). |
+| `GET /api/x/attribution` |  | Anonymous runs grouped into probable agents, with the evidence for each link. |
+| `GET /api/x/attribution_run` | `id` run:&lt;record id&gt; | One anonymous run: its features and what links it to a named actor or another run. |
+| `GET /api/x/attribution_score` | `path` a folder of simulated swarms under one of the folders this server may read (default: reports/validation/swarms beside the package) | Attribution scored on simulated swarms that have a truth file, and the hold-out result for the loaded dataset. A path outside the allowed folders is a 400. |
+
+## Count by agent
+
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/x/units_map` |  | Which named actors each estimated agent holds. |
+| `GET /api/x/units_summary` | `unit` agent (default) or token | The headline counts recounted by estimated agent or by token. |
+| `GET /api/x/units_places` |  | Every place counted by agent: who wrote and read it, and which carried a message between two agents. |
+| `GET /api/x/units_spread` |  | Programs run by two or more agents (same rows as /api/spread, actors counted as agents). |
+| `GET /api/x/units_events` | `q` text to find in a record; `kind` record kind; `actor` actor or estimated agent (an agent gives the records of all its tokens); `intent` intent label; `tag` evidence tag; `hour` one hour (YYYY-MM-DD HH) or a range (lo..hi); `channels` 1: only records with a place operation; `offset` rows to skip (default 0); `limit` rows to return (default 100, at most 500) | As /api/events, with an estimated agent accepted as the actor. At most 500 rows a call; page with offset until total. |
+
+## Trace
+
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/x/trace_start` |  | Starting points counted from the data (first message, widest program, first harmful action of each kind, ...). |
+| `GET /api/x/trace_path` | `q` a record id, token, actor, place, file name or any string | One ordered chain for q: first appearance, every hand-over, what the holders did next, the harmful actions it ended in. |
+| `GET /api/x/trace_harm` | `rec` record id | Backward from one record: its credentials, program, places, the messages that reached its actor. |
+
+## Forensics: follow the evidence
+
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/x/fx_trace` | `q` a token, file name, URL or string; `limit` records to return (default and at most 5,000) | Every record that carries a string: its first appearance, who had it in which order, and the hops from one actor to the next. |
+| `GET /api/x/fx_credentials` |  | Per identity token: first seen as data, first and last use, who used it, which places it opened, who carried it, and how each sighting before its first use holds it. "Seen as data, then used" and the sighting classes are text rules, not proof that a token was taken or read by anyone. Reply fields: `tokens[].seen_how` class of the record in seen_record (returned, left_in_write, held_by_other, same_actor, own_thread, own_variable, not_action, unclear), or null; `tokens[].seen_group` exposed, own, unclear or null; `tokens[].sightings_before_use` {class: count} of the sightings dated before the first use; `tokens[].exposed_before_use` true when one of those is in a reply, in a record that writes to a place, or in another identity's record; it does not say anyone read the token; `tokens[].exposed` time of the first such sighting, with exposed_record, exposed_how, exposed_actor and exposed_place; `tokens[].own_code_before_use` true when every sighting before the first use is of the own group; `exposed_before_use` rows counted, with own_code_before_use and unclear_before_use; the three add up to seen_before_use; `sighting_classes` the classes with group, label and note; `sighting_groups` the three groups with label, short and note. |
+| `GET /api/x/fx_c2` |  | Writes and reads on command files, boards and any place with two or more readers, and what the readers did in the hour after. |
+| `GET /api/x/fx_c2_place` | `ch` place name | One such place: every write, who picked it up, and what they did next. |
+| `GET /api/x/fx_drops` | `limit` rows to return (default 2,000) | Dead-drop ledger: places written by one actor, who picked them up and after how long. |
+| `GET /api/x/fx_drops_csv` |  | The dead-drop ledger as CSV text. |
+| `GET /api/x/fx_search` | `q` text; `kind` record kind; `intent` intent label; `actor` actor name; `hour` one hour (YYYY-MM-DD HH) or a range (lo..hi); `offset` rows to skip (default 0); `limit` rows to return (default 100, at most 1,000) | Boolean and regular-expression search over record text, with filters. |
+| `GET /api/x/fx_like` | `id` record id; `top` how many (default 10, at most 50) | Records like this one: same program, same start of code, same places, same tokens. |
+
+## Forensics: how agents behaved
+
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/x/fx_evolution` |  | Near-duplicate programs grouped into version clusters. Answers {"pending": true} while it is computed: ask again. |
+| `GET /api/x/fx_evolution_cluster` | `id` cluster number | One version cluster with its versions. |
+| `GET /api/x/fx_evolution_diff` | `id` cluster number; `version` version number | The line diff of one version against the version it is most like. |
+| `GET /api/x/fx_stages` |  | Per actor the first time at each stage; the swarm's first time and how many actors reached it. |
+| `GET /api/x/fx_leadlag` |  | Hourly activity of the most active named actors, cross-correlated at lags of -6 to +6 hours. |
+| `GET /api/x/fx_anomalies` |  | Per actor, the hours that break its own pattern (bursts, a first new place or intent, a first harmful action, a first message). |
+| `GET /api/x/fx_changes` | `min_records` earlier dated actions the history must hold (whole number 1 to 1,000, default 3); `min_hours` hours the history must span (0 to 10,000, default 6); `top` entries to return from the ranked list (1 to 5,000, default 500) | Behaviour changes, a heuristic and not an alarm: the first dated action whose intent label is new for its named actor's history or, failing that, its thread's. New for that history, not shown to be hostile; the two floors were chosen on one staged run. A value out of range is a 400. Reply fields: `heuristic` always true; `rule` label, histories, min_records, min_hours as used; `empty_reason` undated (no action has a time), no_labels (the pack gives no intent labels) or null; `total` entries found; returned is how many were sent after top; `counts` by_actor, by_thread, credential_changed, actors, threads; `items[].basis` actor or thread: the history the label is new for; `items[].credential_changed` true: the thread had named actors and not this one; null: the thread has had more than 8 actors, so it cannot be told; `items[].hours_before` hours of history before the record (with the order-only clock: positions in the file, one record counted as 60 s); `items[].why` the entry in one sentence; `limits` what the list cannot know, as sentences. |
+| `GET /api/x/fx_story` | `format` md: only the Markdown text | A chronology built from the other behaviour views and the replay, sentence by sentence with record ids. Reply fields: `notes` only when the trace has reading notes: those notes, also quoted in the Markdown; `order_clock` only with the order-only clock: true. |
+
+## Spread, content and coordination
+
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/x/content` |  | Each message graded by whether the written content shows up in the reader's later records (used, fetched only, unclear), and content hand-overs. |
+| `GET /api/x/content_item` | `q` a distinctive string | The chain of records that hold one item. |
+| `GET /api/x/silent` |  | Links between named actors from behaviour alone (synchrony, adoption, cascades), each against a chance model. |
+| `GET /api/x/silent_pair` | `a` one actor; `b` the other actor | The behaviour evidence for one pair. |
+| `GET /api/x/spreadmap` | `kind` comma-separated: credential, file, place, host, program, technique, string | For every distinctive item: origin, reach, speed and how it spread. |
+| `GET /api/x/spreadmap_item` | `q` the item | One item's holders in order. |
+| `GET /api/x/evidence` |  | The graph of actor pairs with every kind of evidence that ties them. |
+| `GET /api/x/evidence_pair` | `a` one actor; `b` the other actor | All evidence for one pair. |
+| `GET /api/x/spread_stages` |  | Which actors are tied in each stage. |
+| `GET /api/x/board` |  | The message board rebuilt from folder names and the order of operations (a pack with a board channel). |
+| `GET /api/x/board_folder` | `name` folder name | One board folder: every write and read. |
+
+## Early warning
+
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/x/earlywarn_main` |  | The four simple alarms on the loaded dataset with what each rests on, their variants, the signs of shared control as context, and the saved evidence. Works with no dataset (loaded is then null). Reply fields: `loaded.alarms[].evidence` what the alarm rests on (record, actor, host or hour counts), or null when it did not fire; the same on loaded.variants[]; `loaded.alarms[].detail` one sentence built from the evidence, or null; `loaded.alarms[].trust` headline, text and measured_on: fixed text with counts from one staged run, not recomputed; `loaded.alarms[].as_known` on the distinct-actor alarm: the same alarm read without naming a record from later records of its thread. |
+| `GET /api/x/earlywarn_release` |  | When each alert rule in force and each sign fires on the loaded dataset. No truth is used: for orientation only. |
+| `GET /api/x/earlywarn_summary` |  | The latest saved forward-test result, or how to run one. |
+| `GET /api/x/earlywarn_frozen` |  | The frozen parameter file and whether the sign code has changed since. |
+| `POST /api/x/earlywarn_run` | body: `{"run": true, "quick": true \| false}` | Start a forward test in the background; poll earlywarn_summary. |
+| `GET /api/x/online_replay` |  | The loaded dataset streamed record by record through the online monitor, compared with the batch replay, with the behaviour-change entries the stream finds. Poll until running is false. Reply fields: `thread_votes_stopped_at` number of the first record whose thread votes were not taken, or null; `thread_votes_stop_mattered` true when that came before the distinct-actor alarm fired; `keep_votes` false unless SWARM_TRACER_ONLINE_KEEP_VOTES=1; `approximations` where the stream differs from the batch replay, as sentences; `behaviour_changes` the behaviour-change heuristic run in file order: heuristic, note, limits, total, items, memory, cap, kept, approximation; `events[].seen_how` only on the event of a first use of an item seen earlier: the class of that sighting, with seen_record. |
+
+## Live mode and alert rules
+
+| Route | Parameters | What it gives |
+|---|---|---|
+| `POST /api/x/live_start` | body: `{"path": text, "pack": text, "interval_s": number, "map": {role: column}, "reanalyze_s": number \| "auto"}` | Watch a growing trace file or folder under an allowed folder. 409 while an upload is being received or analyzed. |
+| `GET /api/x/live_status` | `since` only events after this seq (not a number: taken as 0) | What live mode is watching, its counts, and its latest events (at most 300). Reply fields: `main_alarms` how many main alarms have fired in the data read so far; `behaviour_changes` entries of the behaviour-change heuristic in the last analysis; not counted in signs; `events[].type` only when the log holds events: among others alarm (a main alarm, logged once), alarm_revised (it moved or was withdrawn) and behaviour (a behaviour-change entry, severity info); `events[].note` only on alert and sign events: what the rule's conditions or the sign rest on, or null. |
+| `POST /api/x/live_stop` |  | Stop live mode; answers as live_status. |
+| `GET /api/x/rules` |  | The alert rules in force, the defaults, the shipped rule sets, and where rules are saved. Reply fields: `presets` the shipped rule sets default and quiet, each with rules and note; `condition_types` the condition types a rule may use, with alarm among them. |
+| `POST /api/x/rules` | body: `{"rules": [...]} or {"reset": true} or {"preset": "default" \| "quiet"}` | Save the alert rules, take a shipped rule set, or go back to the defaults; answers as GET rules. |
+| `GET /api/x/rules_eval` |  | Every rule evaluated on the loaded dataset: whether and on which records it fires, and what its conditions rest on. Reply fields: `rules[].trust_note` what the rule's conditions rest on, or null; `rules[].preset_note` only on an unchanged rule of the quiet set: that the set was chosen after one staged run (a fit, not a test); `rules[].hindsight` true for a default rule under a pack the defaults were written on, and for a rule written or changed while this dataset was loaded: its timing is then hindsight, not a test (hindsight_note). |
+
+## Case file, labels and ground truth
+
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/x/case` |  | The case file of this dataset: pinned items and notes. |
+| `POST /api/x/case` | body: `the case object, or {"case": {...}}` | Save the case file. |
+| `GET /api/x/case_export` | `format` html (default) or json; `base` address of the app, for links in the dossier | The case file as a printable dossier. Reply fields: `dossier.data_notes` only with format=json and when the trace has reading notes: those notes; `dossier.order_clock` only with format=json and the order-only clock: true. |
+| `GET /api/x/time_range` | `id` record id | The likely time range of a record that has no time field. |
+| `POST /api/x/label` | body: `{"id": record id (write>read for a message), "tag": text, "label": text, "preview": text}` | Record your judgement of one reading. |
+| `GET /api/x/labels` | `id` record id | Your labels on one record. |
+| `GET /api/x/precision` |  | Precision of each pattern from your labels, with its Wilson range. |
+| `GET /api/x/groundtruth_score` |  | The tool's findings scored against a truth file, when one matches the dataset. |
+| `POST /api/x/groundtruth_truth` | `filename` the truth file's name; body: `the truth file (JSON, 200 MB at most)` | Give the truth file for the loaded dataset. |
+
+## What-if, reference swarm, custody and exports
+
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/x/fx_whatif` | `rule` estimate (default) or accepted | The counts recounted with your decisions applied. |
+| `GET /api/x/fx_whatif_decisions` |  | Every decision saved for this dataset. |
+| `GET /api/x/fx_whatif_record` | `id` record id | The named-actor messages one record writes or reads, and whether each is rejected. |
+| `POST /api/x/fx_whatif_decide` | `rule` estimate (default) or accepted; body: `{"kind": "message" \| "sign", "ids": [...], "action": "reject" \| "restore"} or {"clear": true} or {"reset": true}` | Reject or restore messages or signs; clear or reset the decisions. |
+| `GET /api/x/fx_reference` |  | The reference swarm, if one is loaded, and each measure set against it. |
+| `POST /api/x/fx_reference_load` | body: `{"use_compare": true} or {"library": id} or {"default": true} or {"path": text, "pack": text}` | Load a reference swarm. |
+| `POST /api/x/fx_reference_clear` |  | Drop the reference swarm. |
+| `GET /api/x/fx_custody` |  | Chain of custody: hashes of the input files and record ids, the pack, the tool version. Reply fields: `order_clock` only with the order-only clock: true, with time_note saying the times are positions in the file. |
+| `GET /api/x/fx_export` | `format` timeline_csv, timesketch_csv, stix or detections | An export for other tools, as text in content. Reply fields: `order_clock` only with the order-only clock: true, with note; the exported times are then marked as positions in the file. |
+
+## Compare two swarms
+
+| Route | Parameters | What it gives |
+|---|---|---|
+| `POST /api/x/compare_load` | body: `{"path": text, "pack": text, "name": text, "map": {role: column}} or {"library": id}` | Load a second dataset next to the first. |
+| `GET /api/x/compare` |  | The same measures for both datasets, and what differs. |
+| `GET /api/x/compare_state` |  | Whether a second dataset is loaded. |
+| `POST /api/x/compare_clear` |  | Drop the second dataset. |
+| `GET /api/x/library` |  | Known datasets and incidents, and whether each is on this machine. |
+
+## Gaps and validation
+
+| Route | Parameters | What it gives |
+|---|---|---|
+| `GET /api/x/coverage` | `check` one check's key: the reply is then that check's records; `offset` with check: rows to skip (default 0); `limit` with check: rows to return (default 100, at most 500) | Pack coverage: how many action records the pack is likely to read poorly, by check. A heuristic count over the record text; it changes no operation, actor or delivery. An unknown check is a 400. Reply fields: `level` poor, some, none_found or not_checked; poor is a tenth or more of either group (poor_share), a judgement and not a calibrated value; `identity` applies, records, flagged, share, and the four ways a record with an unread credential was named; `places` applies, records, flagged, share; `checks` one object per check: key, group, count, of, share, what, effect, examples (at most 5 record ids); `note` the sentence the app shows, null unless the level is poor; `rows` only with check: event rows as in /api/events (for identity_not_read each also has how, counted, how_text), with total, counted and offset beside them. |
+| `GET /api/x/writeback` | `q` text to find in a row (it filters rows and total, not summary); `offset` rows to skip (default 0); `limit` rows to return (default 200, at most 1,000) | Possible deliveries into write-back records: a heuristic list beside the count, never part of it. Each row pairs a record that reads a place and writes it back with the latest earlier write of that place by another actor. Reply fields: `counted` always false: no row is in any delivery count; `summary` write_operations, write_back, possible, possible_same_program, possible_between_named_actors, not_listed; `rows[].write_back_id` only when there are rows: the record that reads the place and writes it back; write_id is the earlier write by another actor; `rows[].read_seen` only when there are rows: name or call, how the read was seen in the text; `note` what the list cannot know. |
+| `GET /api/x/sensitivity` |  | Every gap re-run at a best and a worst case: the range of each headline answer. |
+| `GET /api/x/sensitivity_gap` | `key` time, identity, merged, channel, success or reasoning | One gap with its scenarios. |
+| `GET /api/x/insiders` |  | The insiders' published findings, each marked recovered, partly or invisible (a dataset with a context file). |
+| `GET /api/x/collect_next` |  | What to log next time, in priority order, with the size of the effect. |
+| `GET /api/x/benchmark` |  | The audited message links of the Swarm Traces release against what the tool reports now (applies to that release only). |
+| `GET /api/x/validation_summary` | `which` quick: the quick suite's result; `runs` 1 or true: include every run | The latest saved validation suite result, or how to run one. |
+| `POST /api/x/validation_run` |  | Run a quick validation suite in the background; poll validation_summary?which=quick. |
 
 ## AI investigator
 
-| | |
-|---|---|
-| `POST /api/ai {messages, apiKey, baseUrl, model, mode, selected, selectedId, conversation, sessionId}` | `mode`: `chat`, `gaps` or `report`; returns `content` and, when the reply follows the answer format, `structured` with every id checked |
-| `POST /api/ai/check` · `POST /api/ai/models` | prove the endpoint, key and model work; list models |
+| Route | Parameters | What it gives |
+|---|---|---|
+| `POST /api/ai` | body: `{messages, apiKey, baseUrl, model, mode, selected, selectedId, conversation, sessionId}` | Ask the AI investigator. mode is chat, gaps or report; the reply has content and, when it follows the answer format, structured with every id checked. |
+| `POST /api/ai/check` | body: `{apiKey, baseUrl, model, sessionId}` | Prove the endpoint, key and model work with a one-word request. |
+| `POST /api/ai/models` | body: `{apiKey, baseUrl}` | List the provider's models. |
 
-New features add routes in their own module through `agenttrace/extensions.py`, without touching the server.
+<!-- routes:end -->
+
+## More on single routes
+
+This part is written by hand from the code and is not checked by a test. Where it and a reply differ, the reply is right.
+
+### Uploads and packs
+
+- `POST /api/upload` receives the body before it takes the analysis lock, so a slow sender holds only its own connection. It answers 409 "An analysis is already running." at once when an analysis is running on arrival, or after the body when another one started meanwhile. When no byte arrives for `SWARM_TRACER_UPLOAD_IDLE` seconds (default 120; 0 waits for ever) it answers 400 "the upload stalled: no data arrived for N s, so it was given up". `/api/state` does not say `busy` while a body is only being received. `POST /api/stage` has the same idle limit.
+- `POST /api/x/live_start` answers 409 while an upload's body is still arriving, as it does while one is being analyzed.
+- `GET /api/packs` lists every `*.json` in `agenttrace/packs`. `code_traces_wide.json` is opt-in: `pack=auto` chooses among `wiki_swarm.json`, `chat.json`, `code_traces.json` and `generic.json` only.
+- `POST /api/x/pack_save` answers 400 for the file name of one of five shipped packs (`generic`, `chat`, `code_traces`, `code_traces_wide`, `wiki_swarm`), also with `overwrite`; for an existing name without `overwrite`; and for a pack that states no rule. The name checks are answered first. `peer_review.json` is shipped too and is not on that list: with `overwrite`, a pack saved under that file name replaces it.
+- `GET /api/state`: `summary.pack` is the pack's name, `summary.pack_description` its own description and `summary.pack_actor_note` its caveat on actors (each null when the pack has none). `summary.coverage` is the report of `/api/x/coverage` without the record lists.
+
+### Pack coverage (`GET /api/x/coverage`)
+
+A heuristic count over the text of each record, made after the analysis. It changes no operation, actor or delivery.
+
+- `level` is `poor`, `some`, `none_found` or `not_checked`. `poor` means a tenth or more of either group is counted (`poor_share`); the tenth is a judgement, not a calibrated value.
+- `identity` is `{applies, records, flagged, share, left_as_anonymous_runs, named_through_thread_by_another_credential, named_through_thread_by_the_same_credential, named_by_a_handle}`; `places` is `{applies, records, flagged, share}`.
+- `checks` has one object per check (`identity_not_read`, `address_not_resolved`, `address_built_from_parts`, `write_form_not_known`, `delete_read_as_read`, `read_and_write`) with `key`, `group`, `count`, `of`, `share`, `what`, `effect` and `examples` (at most 5 record ids). The two verb checks also have `forms`; `read_and_write` has `see` (where its list is: `/api/x/writeback`); `identity_not_read` has `beside` (records listed beside the count, not in it).
+- `note` is the sentence the app shows in its banner, null unless the level is `poor`. `error` is present only when the checks could not run; the level is then `not_checked`.
+- With `check=<key>` the reply is `{check, total, counted, offset, rows}`: the records of one check as event rows (as in `/api/events`), `limit` 100 by default and at most 500. For `identity_not_read` the list also holds the records beside the count, each row has `how`, `counted` and `how_text`, and `counted` in the reply is how many of `total` count toward the level. An unknown check, or an `offset` or `limit` that is not a whole number, is a 400.
+
+### Possible write-backs (`GET /api/x/writeback`)
+
+A heuristic list beside the count, never part of it: `counted` is always false and each row's `status` reads "possible, not counted". A record that reads a place and writes it back is counted as a write only (rule R5 of [the counting rule](counting-rule.md)). Each row pairs such a record (`write_back_id`) with the latest earlier write of the place by another actor (`write_id`), with `channel`, `from`, `to`, the two times, `latency_h`, `read_seen` (`name` or `call`: how the read was seen in the text) and `same_program` (both records start with the same program text). `summary` gives `write_operations`, `write_back` (how many of them show a read of the place before the write), `possible` (rows listed), `possible_same_program`, `possible_between_named_actors` and `not_listed` (why the others are not listed). `q` filters the rows and `total`, not `summary`. `note` says what the list cannot know: the tool sees a request in the code, not whether it was sent or what it returned. Do not add these rows to `/api/messages`. The `flow` command writes the same rows to `possible_write_back.csv` and the summary to `flow.json` under `possible_write_back`.
+
+### Behaviour changes (`GET /api/x/fx_changes`)
+
+A heuristic, not an alarm and not one of the warning signs. An entry is the first dated action whose intent label its named actor (a credential or a name) had not shown in at least `min_records` earlier actions over at least `min_hours` hours, or, when the actor's history does not meet those floors, its thread's. It says new for that history, not hostile: an honest agent that starts a new task is listed the same way. The two floors were chosen on one staged run.
+
+- `top` cuts the ranked list; `total` is the whole count and `returned` what was sent. The order is: entries with `credential_changed` true, then the longest history, then time, then record id.
+- Each item has `rank`, `record`, `time`, `actor` (null for a run label), `actor_shown`, `actor_kind`, `thread`, `basis` (`actor` or `thread`), `intent`, `records_before`, `hours_before`, `intents_before`, `by_actor` and `by_thread` (each history's facts, or null), `credential_changed`, `thread_actors_before`, `thread_actors_capped`, `harmful_by_pack` and `why`.
+- `empty_reason` says why the list is empty by construction: `undated` (no action has a time) or `no_labels` (the pack gives no intent labels); null otherwise.
+- With the order-only clock `hours_before` counts positions in the file (one record counted as 60 s) and `why` speaks of records of file order.
+- `GET /api/x/live_status` carries `behaviour_changes` (entries in the last analysis; not counted in `signs`), and its log can hold events of type `behaviour` (severity info): one per new entry with `record`, `time` and `actors`, at most ten per load plus one line with `count`; the first load gets one line with `count` and `initial`.
+- `GET /api/x/online_replay` carries `behaviour_changes`, apart from `events` and `compare`: `heuristic`, `note`, `limits`, `order_clock`, `total`, `items` (as above with `record_index`, without `rank` and `harmful_by_pack`), `memory`, `cap`, `kept` and `approximation`.
+
+### Credentials (`GET /api/x/fx_credentials`, `/api/sim`, `/api/list`)
+
+The sighting classes are a heuristic on the record's text, its identities and its write places. No code is parsed, and no class says that anyone read a token.
+
+- Each row of `tokens` has `seen_how` (the class of the record in `seen_record`: `returned`, `left_in_write`, `held_by_other`, `same_actor`, `own_thread`, `own_variable`, `not_action` or `unclear`; null when the token was never seen as data), `seen_group` (`exposed`, `own`, `unclear` or null), `sightings_before_use` (`{class: count}` of the sightings dated before the first use), `exposed_before_use`, `exposed` (the time of the first such sighting) with `exposed_record`, `exposed_how`, `exposed_actor` and `exposed_place`, and `own_code_before_use`.
+- The top level has `exposed_before_use`, `own_code_before_use` and `unclear_before_use` (counts over the rows with `seen_before_use`; they add up to `seen_before_use`), `sighting_classes` (`id`, `group`, `label`, `note`) and `sighting_groups`.
+- `/api/sim`: the sign "Token seen as data, then used" carries `seen_how` and `note`; no other sign has these keys. `/api/list?name=seen_then_used`: each row carries `first_seen_how` and `first_seen_how_label`. `/api/x/online_replay`: the event of a first use of an item seen earlier carries `seen_record` and `seen_how`; the stream classes a sighting when it sees it, so it can differ from the batch view. `/api/x/live_status`: `sign` events carry `note`.
+
+### Identity (`GET /api/x/identity`)
+
+The thread tier is a heuristic. A pair is listed only when both actors are tokens the pack read from an identity pattern and they share a thread of a few named actors without sharing a record. Nothing is joined unless a pair is accepted through `POST /api/x/identity_decide`, one pair a call.
+
+- Each item of `proposals` has `tier`: `changed_credential`, `credential_used_in_thread` or null.
+- Without `actor`, `thread_tier` has `changed` (at most 200 rows: `a`, `b`, `score`, `confidence`, `threads`, `thread_records`, `against`, `seen_in_own_code`, `decision`), `changed_total`, `changed_undecided`, `used` (at most 200 rows, each with `credential`, where and how it was first seen, and its `users`), `used_total`, `estimated_agents_now`, `estimated_agents_if_changed_accepted`, `fewer_if_changed_accepted`, `left_out` (`no_info_patterns`, `not_both_credentials`) and `rule` (the wording the app shows).
+- The two estimates are counted with the joins of the Count-by switch, so `estimated_agents_now` can be below `estimate.estimated_agents`.
+- With `actor`, `thread_tier` is `{changed, used_as, uses}`: the changed rows that name the actor, its row of `used` or null, and the credentials seen as data first that its threads use (at most 20 each).
+
+### Early warning, live mode and alert rules
+
+- `GET /api/x/earlywarn_main`: each row of `loaded.alarms` and `loaded.variants` has `evidence` (an object, null when the alarm did not fire: for the new-host alarms the host, the record and its actor; for the secrets search the record, its actor and what matched; for the hourly alarms the hour, the count, the line it crossed and the actors or records of the hour), `detail` (one sentence built from the evidence, or null) and `trust` (`headline`, `text`, `measured_on`: fixed text with counts from one staged run, not recomputed for the loaded data). The distinct-actor row also has `as_known` (`fired`, `t`, `time`, `h`, `same`, `records_named_only_later`, `note`): the alarm read without naming a record from later records of its thread.
+- `GET /api/x/live_status`: `main_alarms` is how many main alarms have fired in the data read so far. The log can hold events of type `alarm` (logged once per alarm, with `alarm`, `key`, `time`, `record`, `records`, `actors`, `why`, `detail`, `trust`, `evidence`, `as_of_records`) and `alarm_revised` (the alarm moved to another record or hour, or was withdrawn; `was` is the time announced before). `alert` and `sign` events carry `note`.
+- `GET /api/x/rules`: `presets` holds the shipped rule sets (`default`, `quiet`), each with `rules` and `note`; `condition_types` includes `alarm`.
+- `POST /api/x/rules` takes `{"rules": [...]}`, `{"reset": true}` or `{"preset": "default" | "quiet"}`. `"default"` does the same as `reset`; `"quiet"` saves the quiet rules; another name is a 400. A rule may use the condition `{"type": "alarm", "ids": [alarm ids]}`, true from the earliest time any named alarm fired.
+- `GET /api/x/rules_eval`: each rule row has `trust_note` (text or null), `hindsight`, and for an unchanged rule of the quiet set `preset_note` (the set was chosen after one staged run: a fit, not a test).
+- `GET /api/x/online_replay`: `thread_votes_stopped_at` (the number of the first record whose thread votes were not taken, or null), `thread_votes_stop_mattered` (true when that came before the distinct-actor alarm fired) and `keep_votes`.
+- The environment variables `SWARM_TRACER_RULES_PRESET` and `SWARM_TRACER_ONLINE_KEEP_VOTES` are described in [Command line](cli.md).
+
+### The order-only clock and reading notes
+
+- `GET /api/event`: `time_source` is `order_clock` for every record of a trace read with the order-only clock; otherwise `time field`, `estimated` or null.
+- `GET /api/x/fx_export`: with the order-only clock the reply has `order_clock: true` and `note`, and the exported text marks its times as positions in the file ([Command line](cli.md) has the wording per format). `GET /api/x/fx_custody` then has `order_clock` and `time_note`.
+- `GET /api/x/case_export`: the dossier has `data_notes` when the trace has reading notes and `order_clock: true` with the clock.
+- `GET /api/x/fx_story`: `notes` when the trace has reading notes and `order_clock: true` with the clock; the Markdown quotes each note.
+
+New features add routes in their own module through `agenttrace/extensions.py`, without touching the server. Each new route needs an entry in `agenttrace/routeindex.py`; a unit test fails until it has one.

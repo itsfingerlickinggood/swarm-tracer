@@ -444,16 +444,39 @@ function openGlossary(q = "") {
   if (!el) { el = document.createElement("div"); el.id = "glossary"; el.className = "glossary"; document.body.appendChild(el); }
   const from = document.activeElement;
   if (!from || !el.contains(from)) glossaryOpener = from && from !== document.body ? from : null;
+  let routes = null;      // null: the glossary's terms; else the reply of /api/routes (the link under the list)
+  const routeItem = (r) => `<div class="gitem"><b><code>${esc(r.method + " " + r.path)}</code></b><p>${esc(r.about || r.note || "")}`
+    + ((r.params || []).length ? " Parameters: " + r.params.map((p) => `<code>${esc(p.name)}</code> ${esc(p.about)}`).join("; ") + "." : "")
+    + (r.body ? ` Body: <code>${esc(r.body)}</code>.` : "") + "</p></div>";
   const draw = (q) => {
+    if (routes) {
+      const ql = (q || "").toLowerCase(), n = routes.notes || {};
+      const rs = (routes.routes || []).filter((r) => !ql || (r.method + " " + r.path + " " + (r.about || "")).toLowerCase().includes(ql));
+      el.querySelector(".glist").innerHTML = routes.error ? `<p class="muted">The route list could not be read: ${esc(routes.error)}</p>`
+        : `<p class="muted small">${esc(n.paging || "")} ${esc(n.parameters || "")} The same list: <code>python3 -m agenttrace routes</code>.</p>`
+          + (rs.map(routeItem).join("") || '<p class="muted">No route matches.</p>');
+      return;
+    }
     const rows = Object.entries(GLOSSARY).filter(([, [n, d]]) => !q || (n + " " + d).toLowerCase().includes(q.toLowerCase()));
     el.querySelector(".glist").innerHTML = rows.map(([k, [n]]) => `<div class="gitem" id="g-${k}"><b>${esc(n)}</b><p>${esc(glossaryText(k))}</p></div>`).join("") || '<p class="muted">No term matches.</p>';
   };
   el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Glossary");
-  el.innerHTML = `<div class="ghead"><h3>What the words mean</h3><input placeholder="Find a term" aria-label="Find a term" value="${esc(q)}"><button type="button" class="link">Close</button></div><div class="glist"></div>`;
+  // Close stays the first button of the panel (the line below binds it by that); the route list has no server to ask in the static demo
+  el.innerHTML = `<div class="ghead"><h3>What the words mean</h3><input placeholder="Find a term" aria-label="Find a term" value="${esc(q)}"><button type="button" class="link">Close</button></div><div class="glist"></div>${STATIC ? "" : '<p class="gfoot muted small">Working from a script? <button type="button" class="link" id="routesbtn">List the API routes</button></p>'}`;
   el.hidden = false;
   setTimeout(() => el.querySelector("input")?.focus(), 0);
   el.querySelector("button").addEventListener("click", () => closeGlossary(true));
   el.querySelector("input").addEventListener("input", (e) => draw(e.target.value));
+  const rb = el.querySelector("#routesbtn");
+  if (rb) rb.addEventListener("click", async () => {
+    const input = el.querySelector("input"), words = routes ? ["What the words mean", "Find a term", "List the API routes"] : ["API routes", "Find a route", "Back to the glossary"];
+    if (routes) routes = null;
+    else { try { routes = await api("/api/routes"); } catch (e) { routes = { error: e.message }; } }
+    el.querySelector("h3").textContent = words[0];
+    input.placeholder = words[1]; input.setAttribute("aria-label", words[1]); input.value = "";
+    rb.textContent = words[2];
+    draw("");
+  });
   draw(q);
 }
 

@@ -2,30 +2,13 @@
 
     python3 -m agenttrace serve [--input FILE --pack PACK] [--port 8010]
 
-Serves the app from agenttrace/app/ and a JSON API on 127.0.0.1 only:
-    GET  /api/packs                     packs available for analysis
-    GET  /api/state                     summary of the loaded dataset (or {"loaded": false})
-    POST /api/upload?filename=&pack=&map=   raw file body; analyzes it and returns the summary
-    GET  /api/events?q=&kind=&actor=&intent=&tag=&channels=1&offset=&limit=
+Serves the app from agenttrace/app/ and a JSON API on 127.0.0.1 only. GET /api/routes lists every route with
+its parameters (agenttrace/routeindex.py; the same list with no server running: python3 -m agenttrace routes).
+A path under /api/ that no route answers gets a JSON 404 that names /api/routes.
+
+    GET  /api/events?q=&kind=&actor=&intent=&tag=&hour=&channels=1&offset=&limit=
                                         at most 500 rows a call (pairs 500, list 1,000), whatever limit says:
-                                        page with offset until the rows add up to "total"
-    GET  /api/event?id=                 full trace of one record
-    GET  /api/pairs?q=&all=1&offset=&limit=   every sender-receiver pair (named only unless all=1)
-    GET  /api/conversation?a=&b=        all messages between two actors, both directions, with record ids
-    GET  /api/list?name=&q=&offset=&limit=   any full list (identities, channels, content_spread, seen_then_used,
-                                        carried_edges, shared_places, reply_edges, overwrites)
-    GET  /api/actor?a=                  one actor's profile: activity, messages, partners, places, programs, signals
-    GET  /api/place?ch=                 one place: every write and read, and the messages through it
-    GET  /api/places_map                every place, compact
-    GET  /api/lanes                     per-actor activity by hour (swimlanes)
-    GET  /api/messages                  every message, compact, in time order
-    GET  /api/sim                       hour-by-hour replay and every early-warning sign
-    GET  /api/context                   incident context that matches this dataset, with the milestone check
-    GET  /api/spread                    every program run by several actors, with what it does
-    GET  /api/search?q=                 records, actors and places matching q
-    POST /api/ai                        {messages, apiKey, baseUrl, model, selectedId}
-    POST /api/ai/models                 {apiKey, baseUrl}
-    POST /api/ai/check                  {apiKey, baseUrl, model, sessionId}: a one-word request to prove they work
+                                        page with offset until the rows add up to "total" (MAX_ROWS below)
 
 Uploaded files are written to a private temporary folder for analysis and are not sent
 anywhere; a replaced upload's folder is deleted.
@@ -61,7 +44,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import ai, extensions, insight
+from . import ai, extensions, insight, routeindex
 from .session import Session, list_packs
 
 PKG_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -81,6 +64,7 @@ X_BODY_LIMITS = {"pack_suggest": 200 * 1024 ** 2,                  # /api/x rout
                  "groundtruth_truth": 200 * 1024 ** 2,
                  "case": 20 * 1024 ** 2}
 MAX_BATCH_FILES = 5000
+MAX_ROWS = {"events": 500, "pairs": 500, "list": 1000}             # rows a call, whatever limit says (agenttrace/routeindex.py prints these)
 TRACE_EXTS = (".csv", ".jsonl", ".json", ".tsv", ".txt", ".log")
 LOOPBACK = {"127.0.0.1", "localhost", "::1", "[::1]"}
 # 'unsafe-inline' for scripts only because core.js still has two inline onclick handlers (recordDossier's
@@ -312,6 +296,15 @@ VIEWS = {
 }
 
 
+# The routes written out in Handler.do_GET and Handler._post. A unit test compares this with the paths those two
+# methods compare u.path with (agenttrace/tests/test_routeindex.py), so a path added there must be added here, and
+# agenttrace/routeindex.py then asks for its line in the route list.
+CORE_ROUTES = (("GET", "/api/packs"), ("GET", "/api/state"), ("GET", "/api/events"), ("GET", "/api/event"),
+               ("GET", "/api/pairs"), ("GET", "/api/list"), ("GET", "/api/conversation"), ("GET", "/api/routes"),
+               ("POST", "/api/upload"), ("POST", "/api/stage"), ("POST", "/api/analyze"), ("POST", "/api/ai"),
+               ("POST", "/api/ai/models"), ("POST", "/api/ai/check"))
+
+
 XGET, XPOST = extensions.routes()
 
 # One request at a time per route: the first request for a slow view fills a cache, and several at once
@@ -450,7 +443,7 @@ class Handler(BaseHTTPRequestHandler):
                 s = self.need_session()
                 return self.send_json(s.search(q.get("q", ""), q.get("kind", ""), q.get("actor", ""), q.get("intent", ""),
                                                q.get("tag", ""), q.get("channels") == "1",
-                                               _int(q, "offset", 0), _int(q, "limit", 100, 0, 500), q.get("hour", "")))
+                                               _int(q, "offset", 0), _int(q, "limit", 100, 0, MAX_ROWS["events"]), q.get("hour", "")))
             if u.path == "/api/event":
                 s = self.need_session()
                 t = s.trace(q.get("id", ""), text_limit=600 if q.get("lite") else 20000)
@@ -458,14 +451,16 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/pairs":
                 s = self.need_session()
                 return self.send_json(s.pairs(q.get("q", ""), q.get("all") != "1",
-                                              _int(q, "offset", 0), _int(q, "limit", 50, 0, 500)))
+                                              _int(q, "offset", 0), _int(q, "limit", 50, 0, MAX_ROWS["pairs"])))
             if u.path == "/api/list":
                 s = self.need_session()
                 return self.send_json(s.listing(q.get("name", ""), q.get("q", ""), _int(q, "offset", 0),
-                                                _int(q, "limit", 100, 0, 1000)))
+                                                _int(q, "limit", 100, 0, MAX_ROWS["list"])))
             if u.path == "/api/conversation":
                 s = self.need_session()
                 return self.send_json(s.conversation(q.get("a", ""), q.get("b", "")))
+            if u.path == "/api/routes":         # needs no dataset
+                return self.send_json(routeindex.listing(q.get("q", "")))
             if u.path.startswith("/api/x/") and u.path[7:] in XGET:
                 with route_lock("x/" + u.path[7:]):
                     out = XGET[u.path[7:]](STATE, q)
@@ -475,6 +470,8 @@ class Handler(BaseHTTPRequestHandler):
                 with route_lock(u.path[5:]):
                     out = VIEWS[u.path[5:]](s, q)
                 return self.send_json(out)
+            if u.path.startswith("/api/"):      # no such route: say so, and where the list is (it was a 404 with no body)
+                return self.send_json(routeindex.unknown("GET", u.path), 404)
             return self.serve_static(u.path)
         except LookupError as e:
             return self.send_json({"error": str(e)}, 409)
@@ -558,7 +555,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as e:      # provider errors: say what failed, never log or echo the key
                     sys.stderr.write(f"AI provider error: {type(e).__name__}\n")
                     return self.send_json({"error": _scrub(e, key)}, 502)
-            self.send_json({"error": "unknown endpoint"}, 404)
+            self.send_json(routeindex.unknown("POST", u.path), 404)
         except TooLarge as e:
             self.send_json({"error": str(e)}, 413)
         except LookupError as e:
@@ -759,6 +756,12 @@ def _port_free(port):
                              "Another Swarm Tracer may be running there: stop it, or pick another port with --port.") from None
 
 
+def banner(port):
+    """The lines printed when the server is ready: the app's address, and where the route list is."""
+    return (f"Swarm Tracer: http://127.0.0.1:{port}/\n"
+            f"API routes: http://127.0.0.1:{port}/api/routes (or: python3 -m agenttrace routes)")
+
+
 def serve(port=8010, input_path=None, pack="generic.json", mapping=None, allow_paths=()):
     _port_free(port)
     clean_stale_uploads()
@@ -777,7 +780,7 @@ def serve(port=8010, input_path=None, pack="generic.json", mapping=None, allow_p
     # interpreter: the default queue (5) made the browser's parallel requests fail with "connection reset"
     ThreadingHTTPServer.request_queue_size = 128
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"Swarm Tracer: http://127.0.0.1:{port}/", flush=True)
+    print(banner(port), flush=True)
     try:
         httpd.serve_forever()
     finally:

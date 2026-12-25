@@ -7,6 +7,7 @@ A local web app for investigating any agent-swarm trace: who talked to whom, how
 ```bash
 python3 -m agenttrace serve                    # then open http://127.0.0.1:8010 and upload a file
 python3 -m agenttrace serve --input redacted_columns.csv --pack code_traces.json   # preload a file
+python3 -m agenttrace routes                   # every HTTP route of the app, with its parameters (no server needed)
 ```
 
 Everything is drawn from the data: every actor, place and record id anywhere in the app is a chip. Hover it for a card with a small chart; click it to inspect it.

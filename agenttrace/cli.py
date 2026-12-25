@@ -229,6 +229,7 @@ def cmd_serve(a):
 
 
 SAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "samples")
+DOCS_API = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "api.md")   # in a source checkout
 
 
 def demo_input():
@@ -308,6 +309,21 @@ def cmd_library(a):
     from . import compare
     for e in compare.library()["entries"]:
         print(f"{e['id']:16s} {e['title']}\n{'':16s} pack {e.get('pack')}; {'here: ' + e['available'] if e['available'] else 'not on this machine; get it from ' + str(e.get('source_url'))}")
+
+
+def cmd_routes(a):
+    """Every HTTP route of the app, from the server's own tables (agenttrace/routeindex.py). No server is started."""
+    from . import routeindex
+    if a.update_docs is not None:
+        rel = os.path.relpath(a.update_docs)
+        print(f"{a.update_docs if rel.startswith('..') else rel}: "
+              f"{'updated' if routeindex.update_docs(a.update_docs) else 'already up to date'}")
+    elif a.markdown:
+        print(routeindex.markdown())
+    elif a.json:
+        print(json.dumps(routeindex.listing(a.query), indent=1, ensure_ascii=False))
+    else:
+        print(routeindex.text(a.query), end="")
 
 
 def cmd_sample(a):
@@ -434,6 +450,15 @@ def main(argv=None):
 
     lb = sub.add_parser("library", help="known datasets and incidents, and whether each is on this machine")
     lb.set_defaults(fn=cmd_library)
+
+    rt = sub.add_parser("routes", help="list every HTTP route of the app with its parameters (no server needed)")
+    rt.add_argument("query", nargs="?", default="", help="only routes whose path or description contains this text")
+    how = rt.add_mutually_exclusive_group()
+    how.add_argument("--json", action="store_true", help="the list as GET /api/routes gives it")
+    how.add_argument("--markdown", action="store_true", help="the tables of docs/api.md")
+    how.add_argument("--update-docs", nargs="?", metavar="FILE", const=DOCS_API,
+                     help="rewrite the generated tables between the markers of docs/api.md (or of FILE)")
+    rt.set_defaults(fn=cmd_routes)
 
     q = sub.add_parser("precision", help="precision and recall from a filled labels CSV")
     q.add_argument("labels")

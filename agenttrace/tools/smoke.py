@@ -473,7 +473,7 @@ def pick_ids(base, summary):
 def api_paths(ids, xget):
     """Every GET path the tabs use, plus each /api/x/* GET route, with usual parameters filled in from ids."""
     q = urllib.parse.quote
-    paths = ["/api/packs", "/api/state", "/api/events?limit=50", "/api/events?q=a&limit=20", "/api/events?channels=1&limit=20",
+    paths = ["/api/packs", "/api/state", "/api/routes", "/api/events?limit=50", "/api/events?q=a&limit=20", "/api/events?channels=1&limit=20",
              "/api/pairs?limit=50", "/api/pairs?all=1&limit=50", "/api/places_map", "/api/lanes", "/api/messages", "/api/sim",
              "/api/context", "/api/spread", "/api/gaps", "/api/search?q=a"]
     paths += [f"/api/list?name={n}&limit=100" for n in LIST_NAMES]

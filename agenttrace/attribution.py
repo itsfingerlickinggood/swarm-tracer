@@ -1109,7 +1109,11 @@ def _get_run(state, q):
 
 
 def _get_score(state, q):
-    out = dict(score_swarms(q.get("path") or None))
+    path = q.get("path") or None
+    guard = state.get("path_guard")
+    if path and guard:      # a folder the caller names is held to the server's policy, as in live mode and Compare
+        path = guard(path)  # (server.check_data_path: under an allowed folder, no '..', no link out); the default is the tool's own
+    out = dict(score_swarms(path))
     s = state.get("session")
     if s is not None and getattr(s, "loaded", False):
         a = attribution(s)

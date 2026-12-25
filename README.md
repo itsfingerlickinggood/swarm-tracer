@@ -49,6 +49,8 @@ swarm-tracer demo                         # a simulated swarm with known answers
 swarm-tracer serve --input my-swarm.jsonl # then open http://127.0.0.1:8010
 ```
 
+Working from a script: the app's server answers JSON on 127.0.0.1. `swarm-tracer routes` lists every route with its parameters (a running server gives the same list at `/api/routes`); see [docs/api.md](docs/api.md). Lists come in pages: `/api/events` gives at most 500 rows a call, so page with `offset` until you hold `total` rows.
+
 From a clone, `python3 -m agenttrace …` is the same command. Reproduce the report:
 
 ```bash

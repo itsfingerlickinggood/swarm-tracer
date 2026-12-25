@@ -7,6 +7,7 @@ uses (api_paths in smoke.py: the tabs' endpoints and every /api/x/* route, with 
 filled in), and hashes each reply's canonical JSON (sorted keys, timings and file paths removed, floats
 rounded to 6 places). A route whose hash differs between seeds is listed. Exits 1 if any does. Set iteration
 order, dict order built from sets, and sorts that leave ties in set order are the usual causes.
+(To list the routes themselves, with their parameters: python3 -m agenttrace routes.)
 
 A route that answers {"pending": true} is still computing in the background (program evolution on a large trace
 takes several seconds): the reply is asked for again until the answer is there, up to PENDING_WAIT seconds. Before

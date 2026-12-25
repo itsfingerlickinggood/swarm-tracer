@@ -21,7 +21,7 @@ cd swarm-tracer
 python3 -m agenttrace serve
 ```
 
-Open <http://127.0.0.1:8010>. (`swarm-tracer …` and `python3 -m agenttrace …` are the same command.)
+Open <http://127.0.0.1:8010>. (`swarm-tracer …` and `python3 -m agenttrace …` are the same command.) To work from a script instead of the app, `swarm-tracer routes` lists every route of the server with its parameters; a running server gives the same list at `/api/routes` ([HTTP API](api.md)).
 
 ## Try it on the demo swarm
 

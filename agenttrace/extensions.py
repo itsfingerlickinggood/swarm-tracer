@@ -6,6 +6,10 @@ Each module listed in MODULES may define
 state is the server's STATE dict (state["session"] is the loaded Session; it may be unloaded),
 q the query parameters (first value of each), body the raw request bytes. Return a JSON-able object;
 raise LookupError for "not found / not loaded" (HTTP 409) and ValueError for bad input (HTTP 400).
+
+Every route needs an entry in agenttrace/routeindex.py (ROUTES): one line on what it gives and each query parameter it
+reads (read them as q.get("name"), q["name"] or helper(q, "name"), which the unit test's scan can follow). A unit test
+fails until the entry is there; then run `python3 -m agenttrace routes --update-docs` for docs/api.md.
 """
 import importlib
 

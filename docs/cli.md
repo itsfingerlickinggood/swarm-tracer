@@ -8,6 +8,7 @@
 |---|---|
 | `serve [--input PATH] [--pack PACK] [--port 8010] [--map role=field] [--allow-path DIR]` | run the app on 127.0.0.1; preload a file or folder; `--allow-path` lets live mode and Compare read another folder (only the `--input` folder, `SWARM_TRACER_DATA`, `--allow-path` folders and the bundled samples are readable, not the current folder; only `.csv .tsv .json .jsonl .txt .log` files) |
 | `demo [--port] [--no-browser]` | serve the bundled simulated swarm |
+| `routes [TEXT] [--json] [--markdown] [--update-docs [FILE]]` | list every HTTP route of the app with its parameters and row limits, with no server running; TEXT narrows the list; a running server gives the same at `/api/routes` ([HTTP API](api.md)). `--update-docs` rewrites the generated tables of `docs/api.md` |
 | `evaluate PATH --pack PACK --out DIR` | baselines, robustness under time error, counting rules, the external timing check, report figures |
 | `analyze PATH --pack PACK --out DIR` | a static HTML report, `summary.json` and `records.csv` |
 | `flow PATH --pack PACK --out DIR` | message flow: `flow.json` and every message in `deliveries.csv` (its `time_source` column says `order_clock` when the times are positions in the file, not times); and `possible_write_back.csv`: possible deliveries into records that read a place and write it back, a heuristic list that is not counted and never part of `deliveries.csv` (its first column says so; [the counting rule, W1 to W6](counting-rule.md#beside-the-count-possible-deliveries-into-write-back-records)) |
