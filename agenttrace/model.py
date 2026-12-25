@@ -506,16 +506,21 @@ def load(path_or_paths, mapping=None, rows=None):
 # A time field of 0 reads as 1970-01-01 and an unset one as year 1. One such record among thousands dated 2026
 # makes the trace "span" 56 or 2,025 years: every chart and alarm that walks the trace hour by hour then walks
 # half a million or 17 million empty hours (minutes of work and gigabytes of memory for a three-record file), and
-# every share "of the span" is wrong. A few records dated more than STRAY_YEARS from the middle of the trace are
-# therefore read as undated, and the read report says how many and shows examples. They stay in every count.
+# every share "of the span" is wrong. Records dated before 1990 or after 2100 are therefore read as undated when
+# the trace also holds times inside that range, and the read report says how many and shows examples. They stay
+# in every count. A time inside the range is never cleared, however far it lies from the rest: a trace that
+# really spans years keeps every time, and so does a late read of an old write.
 STRAY_YEARS = 5
+STRAY_RANGE = (1990, 2100)
 KEEP_STRAY_ENV = "SWARM_TRACER_KEEP_STRAY_TIMES"
 
 
 def set_aside_stray_times(events, years=STRAY_YEARS):
-    """Clear the time of the few records dated more than `years` from the median time of the trace. Only when they
-    are few (one record, or up to 1% of the dated ones): a trace that really spans a decade is left as it is.
-    Returns {"records": n, "years": years, "examples": [...]} or None. SWARM_TRACER_KEEP_STRAY_TIMES=1 turns it off."""
+    """Clear the time of the records dated before 1990 or after 2100 (a default value, not a moment: 0 reads as
+    1970-01-01, an unset time as year 1) when the trace also holds times inside that range. When every time is
+    outside it, they are kept if they lie within `years` of each other (a clock that counts from zero) and all
+    cleared otherwise. Returns {"records": n, "years": years, "range": [1990, 2100], "examples": [...]} or None.
+    SWARM_TRACER_KEEP_STRAY_TIMES=1 turns it off."""
     if os.environ.get(KEEP_STRAY_ENV, "").strip().lower() not in ("", "0", "no", "false", "off"):
         return None
     dated = []
@@ -525,14 +530,14 @@ def set_aside_stray_times(events, years=STRAY_YEARS):
                 dated.append((e.time.timestamp(), e))
             except (OverflowError, OSError, ValueError):
                 continue
-    if len(dated) < 3:
+    lo = dt.datetime(STRAY_RANGE[0], 1, 1, tzinfo=dt.timezone.utc).timestamp()
+    hi = dt.datetime(STRAY_RANGE[1], 1, 1, tzinfo=dt.timezone.utc).timestamp()
+    far = [(t, e) for t, e in dated if not lo <= t < hi]
+    if not far:
         return None
-    ts = sorted(t for t, _ in dated)
-    mid, lim = ts[len(ts) // 2], years * 365.25 * 86400
-    far = [(t, e) for t, e in dated if abs(t - mid) > lim]
-    if not far or len(far) > max(1, len(dated) // 100):
+    if len(far) == len(dated) and max(t for t, _ in far) - min(t for t, _ in far) <= years * 365.25 * 86400:
         return None
     examples = [f"{e.id}: {e.time.isoformat()}" for _, e in far[:3]]
     for _, e in far:
         e.time = None
-    return {"records": len(far), "years": years, "examples": examples}
+    return {"records": len(far), "years": years, "range": list(STRAY_RANGE), "examples": examples}

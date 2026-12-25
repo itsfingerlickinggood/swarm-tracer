@@ -269,7 +269,8 @@ STRAY_YEARS = 5
 
 def set_aside_note(info):
     """The sentence for records whose time the loader set aside (model.set_aside_stray_times)."""
-    return (f"{info['records']} record(s) carry a time more than {info['years']} years from the rest of the trace (for "
+    lo, hi = info.get("range") or (1990, 2100)
+    return (f"{info['records']} record(s) carry a time before {lo} or after {hi} (for "
             f"example {'; '.join(info['examples'][:2])}). That is usually a default value (a time of 0 reads as 1970-01-01, "
             "an unset one as year 1), not when the record was made, so the tool reads those records as undated: they "
             "stay in every count, and take no part in ordering, the replay or the alarms. Set "

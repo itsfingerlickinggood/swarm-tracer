@@ -201,6 +201,27 @@ class AlarmSpeedTests(TmpCase):
                 self.assertEqual(got2, (start + want[0] + 1) * HOUR)
         self.assertGreater(fired, 50)
 
+    def test_an_exact_tie_is_decided_as_the_plain_loop_decided_it(self):
+        # mean 3.6, sd 2.8, k 3: the threshold is exactly 12 and the next hour holds 12. The plain loop does not fire; the rounding
+        # of the running sums once did (found in the retest of the first fix)
+        hist = [5, 0, 9, 0, 3, 2, 1, 2, 6, 9, 3, 6, 4, 3, 1]
+        counts = Counter({h: c for h, c in enumerate(hist + [12]) if c})
+        self.assertIsNone(reference_alarm_hour(counts))
+        times = [h * HOUR + 1 for h, c in counts.items() for _ in range(c)]
+        self.assertIsNone(evaluate.rate_alarm(times, []))
+        self.assertIsNone(baselines.series_alarm(counts, 0))
+        s1, s2 = sum(hist), sum(x * x for x in hist)
+        self.assertFalse(evaluate.above_threshold(12, len(hist), s1, s2, 3.0, lambda: hist))
+        self.assertTrue(evaluate.above_threshold(13, len(hist), s1, s2, 3.0, lambda: hist))
+
+    def test_small_whole_number_series_where_ties_are_common(self):
+        rng = random.Random(11)
+        for trial in range(4000):
+            hist = [rng.randint(0, 9) for _ in range(rng.randint(12, 30))]
+            c = rng.randint(0, 40)
+            want = c > evaluate.plain_threshold(hist, 3.0)
+            self.assertEqual(evaluate.above_threshold(c, len(hist), sum(hist), sum(x * x for x in hist), 3.0, lambda: hist), want, (hist, c))
+
     def test_half_a_million_empty_hours_take_no_time(self):
         # one record at epoch 0 (1970) and a burst in 2026: about 495,000 hour bins between them
         t2026 = dt.datetime(2026, 7, 3, tzinfo=dt.timezone.utc).timestamp()
@@ -224,7 +245,7 @@ class AlarmSpeedTests(TmpCase):
         s.load(p, "generic.json")
         self.assertEqual(s.summary()["flow"]["deliveries"], 1)
         (note,) = s.summary()["warnings"]                       # the stray time is set aside, and the app says so
-        self.assertIn("1 record(s) carry a time more than 5 years from the rest", note)
+        self.assertIn("1 record(s) carry a time before 1990 or after 2100", note)
         self.assertIn("z0: 1970-01-01", note)
         self.assertIn("reads those records as undated", note)
         self.assertEqual(s.summary()["timed"], 2)
@@ -258,12 +279,65 @@ class StrayTimeTests(TmpCase):
         self.assertIsNone(model.set_aside_stray_times(evs))
         self.assertTrue(all(e.time for e in evs))
 
-    def test_too_many_to_be_strays_or_too_few_to_tell(self):
+    def test_a_time_between_1990_and_2100_is_never_cleared(self):
         ok = [dt.datetime(2026, 7, 3, 10, i, tzinfo=dt.timezone.utc) for i in range(50)]
-        old = [dt.datetime(2001, 1, 1, tzinfo=dt.timezone.utc)] * 2          # 2 of 52 is more than 1%
+        old = [dt.datetime(2001, 1, 1, tzinfo=dt.timezone.utc)] * 2
         self.assertIsNone(model.set_aside_stray_times(self.events(ok + old)))
         self.assertIsNone(model.set_aside_stray_times(self.events([old[0], ok[0]])))
         self.assertIsNone(model.set_aside_stray_times(self.events(ok)))
+        # the three cases the first rule (more than 5 years from the median, up to 1% of the records) got wrong
+        yearly = self.events([dt.datetime(2015 + i, 6, 1, tzinfo=dt.timezone.utc) for i in range(12)])
+        self.assertIsNone(model.set_aside_stray_times(yearly))                       # it cleared the 2015 record
+        late = self.events([dt.datetime(2019, 3, 1, 10, i % 60, i // 60, tzinfo=dt.timezone.utc) for i in range(150)]
+                           + [dt.datetime(2026, 7, 3, tzinfo=dt.timezone.utc)])
+        self.assertIsNone(model.set_aside_stray_times(late))                         # it cleared the one late read
+        self.assertTrue(all(e.time for e in yearly + late))
+
+    def test_default_values_are_set_aside_however_many_there_are(self):
+        real = dt.datetime(2026, 7, 3, 10, tzinfo=dt.timezone.utc)
+        zero, one = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc), dt.datetime(1, 1, 1, tzinfo=dt.timezone.utc)
+        evs = self.events([zero, zero, real])                 # the first rule cleared the real time here: the median was 1970
+        self.assertEqual(model.set_aside_stray_times(evs)["records"], 2)
+        self.assertEqual([e.time for e in evs], [None, None, real])
+        evs = self.events([real + dt.timedelta(minutes=i) for i in range(50)] + [one, one])
+        got = model.set_aside_stray_times(evs)                # 2 of 52 was "too many to be strays": the load then hung
+        self.assertEqual((got["records"], got["range"]), (2, [1990, 2100]))
+        self.assertEqual(sum(1 for e in evs if e.time), 50)
+        evs = self.events([one, real])                        # and two records were "too few to tell"
+        self.assertEqual(model.set_aside_stray_times(evs)["records"], 1)
+        self.assertEqual([e.time for e in evs], [None, real])
+
+    def test_a_clock_that_counts_from_zero_is_kept(self):
+        zero = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)
+        evs = self.events([zero + dt.timedelta(seconds=60 * i) for i in range(30)])
+        self.assertIsNone(model.set_aside_stray_times(evs))
+        self.assertTrue(all(e.time for e in evs))
+        both = self.events([dt.datetime(1, 1, 1, tzinfo=dt.timezone.utc), zero])     # two defaults, nothing real: no clock at all
+        self.assertEqual(model.set_aside_stray_times(both)["records"], 2)
+
+    def test_a_late_read_of_an_old_write_stays_a_delivery(self):
+        rows = [{"id": f"n{i}", "actor": "alice", "time": f"2019-03-01T10:{i % 60:02d}:{i // 60:02d}Z", "kind": "action", "text": "print('work')"}
+                for i in range(150)]
+        rows += [{"id": "w1", "actor": "alice", "time": "2019-03-01T12:00:00Z", "kind": "action", "text": POST},
+                 {"id": "r1", "actor": "bob", "time": "2026-07-03T11:00:00Z", "kind": "action", "text": GET}]
+        s = Session()
+        s.load(write(self.d, "late.jsonl", jsonl(rows)), "generic.json")
+        sm = s.summary()
+        self.assertEqual((sm["timed"], sm["flow"]["deliveries"]), (152, 1))
+        self.assertIsNone(s.read_report["stray_times"])
+
+    def test_two_year_one_rows_among_fifty_load_fast(self):
+        rows = [{"id": f"n{i}", "actor": "alice", "time": f"2026-07-03T10:{i:02d}:00Z", "kind": "action", "text": "print('work')"} for i in range(48)]
+        rows += [{"id": "w1", "actor": "alice", "time": "2026-07-03T11:00:00Z", "kind": "action", "text": POST},
+                 {"id": "r1", "actor": "bob", "time": "2026-07-03T12:00:00Z", "kind": "action", "text": GET}]
+        rows += [{"id": f"z{i}", "actor": "carol", "time": "0001-01-01T00:00:00Z", "kind": "action", "text": "print('boot')"} for i in range(2)]
+        t = time.time()
+        s = Session()
+        s.load(write(self.d, "two.jsonl", jsonl(rows)), "generic.json")
+        sm = s.summary()
+        self.assertLess(time.time() - t, 10)
+        self.assertEqual((sm["records"], sm["timed"], sm["flow"]["deliveries"]), (52, 50, 1))
+        self.assertLess(len(sm["activity_by_hour"]), 50)
 
     def test_switch_keeps_the_times(self):
         ok = [dt.datetime(2026, 7, 3, 10, i, tzinfo=dt.timezone.utc) for i in range(50)]

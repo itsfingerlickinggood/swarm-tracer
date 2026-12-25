@@ -38,6 +38,24 @@ def _parse(s):
 
 # ------------------------------------------------------------------ 1. baselines
 
+def plain_threshold(hist, k):
+    """mean + k * max(sd, 1) of the earlier hours, summed the plain way: the arithmetic every published alarm hour was computed with."""
+    mu = sum(hist) / len(hist)
+    sd = math.sqrt(sum((x - mu) ** 2 for x in hist) / len(hist))
+    return mu + k * max(sd, 1.0)
+
+
+def above_threshold(c, n, s1, s2, k, hist):
+    """Is the count c above mean + k * max(sd, 1) of the n earlier hours? Decided from their running sums (s1, s2), which is one
+    step per hour. The sums round differently from the plain loop, and at an exact tie (count equal to the threshold) that
+    rounding decided the answer: so within a millionth of the threshold the plain loop is asked (hist() gives the earlier hours)."""
+    mu = s1 / n
+    thr = mu + k * max(math.sqrt(max(n * s2 - s1 * s1, 0)) / n, 1.0)
+    if abs(c - thr) > 1e-6 * max(1.0, abs(thr)):
+        return c > thr
+    return c > plain_threshold(hist(), k)
+
+
 def rate_alarm(times, harm_times, k=3.0, min_history=12):
     """First hour whose count exceeds mean + k*sd of all earlier hours (empty hours count as 0)."""
     if not times:
@@ -51,14 +69,11 @@ def rate_alarm(times, harm_times, k=3.0, min_history=12):
     n = s1 = s2 = 0
     for h in range(last + 1):
         c = counts.get(h, 0)
-        if n >= min_history:
-            mu = s1 / n
-            sd = math.sqrt(max(n * s2 - s1 * s1, 0)) / n
-            if c > mu + k * max(sd, 1.0):
-                t_alarm = (start + h + 1) * HOUR      # known at the end of the hour
-                after = sum(1 for x in harm_times if x > t_alarm)
-                return {"hour": reconstruct.iso((start + h) * HOUR), "count": c, "threshold": round(mu + k * max(sd, 1.0), 1),
-                        "harm_share_after": round(after / len(harm_times), 3) if harm_times else None}
+        if n >= min_history and above_threshold(c, n, s1, s2, k, lambda: [counts.get(i, 0) for i in range(h)]):
+            t_alarm = (start + h + 1) * HOUR      # known at the end of the hour
+            after = sum(1 for x in harm_times if x > t_alarm)
+            return {"hour": reconstruct.iso((start + h) * HOUR), "count": c, "threshold": round(plain_threshold([counts.get(i, 0) for i in range(h)], k), 1),
+                    "harm_share_after": round(after / len(harm_times), 3) if harm_times else None}
         n, s1, s2 = n + 1, s1 + c, s2 + c * c
     return None
 

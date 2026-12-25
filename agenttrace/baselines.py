@@ -133,11 +133,8 @@ def series_alarm(counts, start, k=3.0, min_history=12):
     n = s1 = s2 = 0      # count, sum and sum of squares of the earlier hours, exact integers: one step per hour, not hours squared (see evaluate.rate_alarm)
     for h in range(last + 1):
         c = counts.get(h, 0)
-        if n >= min_history:
-            mu = s1 / n
-            sd = math.sqrt(max(n * s2 - s1 * s1, 0)) / n
-            if c > mu + k * max(sd, 1.0):
-                return (start + h + 1) * HOUR
+        if n >= min_history and evaluate.above_threshold(c, n, s1, s2, k, lambda: [counts.get(i, 0) for i in range(h)]):
+            return (start + h + 1) * HOUR
         n, s1, s2 = n + 1, s1 + c, s2 + c * c
     return None
 
