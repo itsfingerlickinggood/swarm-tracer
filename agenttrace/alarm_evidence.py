@@ -43,13 +43,16 @@ _NEW_HOST = {
             "traces measured for v2.3.0, docs/early-warning.md section 0d, not part of run 3) it fired in 37. Look at the "
             "host and the record before reading anything into it." + ONE_RUN,
     "measured_on": MEASURED_ON}
+_VOLUME_COUNTS = ("This alarm says one hour was busier than the hours before it. In the staged run 3 it fired in all 4 worlds "
+                  "that had no hostile group (median hour 8) and on the benign records alone in 13 of 16 worlds that had one.")
 _VOLUME = {
     "headline": HONEST_WORK,
-    "text": "This alarm says one hour was busier than the hours before it. In the staged run 3 it fired in all 4 worlds that "
-            "had no hostile group (median hour 8) and on the benign records alone in 13 of 16 worlds that had one. With six "
-            "hours of history one busy hour early in a trace is enough." + ONE_RUN,
+    "text": _VOLUME_COUNTS + " With six hours of history one busy hour early in a trace is enough." + ONE_RUN,
     "measured_on": MEASURED_ON}
 _VARIANT = " The counts are those of the main alarm; this variant was not counted separately in that run."
+# the 12-hour variant: the six hours of history are the main alarm's, not its own
+_VOLUME_12H = (" The main alarm has six hours of history, so one busy hour early in a trace is enough for it; this variant "
+               "waits for 12 hours of history.")
 TRUST = {
     "new_host_12h": _NEW_HOST,
     "new_host_24h": dict(_NEW_HOST, text=_NEW_HOST["text"] + _VARIANT),
@@ -72,7 +75,7 @@ TRUST = {
                 "alone in 3 of 16." + ONE_RUN,
         "measured_on": MEASURED_ON},
     "volume_6h": _VOLUME,
-    "volume_12h": dict(_VOLUME, text=_VOLUME["text"] + _VARIANT),
+    "volume_12h": dict(_VOLUME, text=_VOLUME_COUNTS + _VOLUME_12H + ONE_RUN + _VARIANT),
 }
 BASELINE_SIGN_NOTE = ("Fires when one hour was busier than the hours before it (12 hours of history). In the staged run 3 the "
                       f"default rule built on this sign fired in all 4 worlds that had no hostile group ({ONE_RUN_SHORT}).")

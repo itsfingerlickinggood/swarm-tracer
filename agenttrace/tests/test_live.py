@@ -742,6 +742,12 @@ class LiveRevisionTests(unittest.TestCase):
     def _of(self, *types, since=0):
         return [e for e in live.LIVE["events"] if e["type"] in types and e["seq"] > since]
 
+    def _move_into_place(self, path, recs, array=False):
+        """Write the records to a temporary file and move it over path: another inode, as rsync or an editor's save."""
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            f.write(json.dumps(recs) + "\n" if array else "".join(json.dumps(r) + "\n" for r in recs))
+        os.replace(path + ".tmp", path)
+
     # ---------------------------------------------------------------- wording-1
     def test_distinct_actor_alarm_is_withdrawn_on_a_trace_with_its_own_times(self):
         rows = own_time_rows()
@@ -777,8 +783,60 @@ class LiveRevisionTests(unittest.TestCase):
         self.assertTrue(live.check(self.state))
         ev = next(e for e in self._of("alarm") if e["alarm"] == "new_host_12h")
         self.assertNotIn("named from its whole thread", ev["why"])
-        self.assertNotIn("can still move", ev["why"])
+        self.assertNotIn("estimated", ev["why"])
+        # it says the one cause that is left on a trace with its own times: a record that arrives late
+        self.assertTrue(ev["why"].endswith(live.LATE_RECORD))
+        self.assertEqual(ev["why"].count("can still move or be withdrawn"), 1)
         self.assertEqual(live._alarm_caveats("distinct_actors", {"estimated_times": True}), live.ESTIMATED)   # said once, not twice
+        self.assertEqual(live._alarm_caveats("distinct_actors", {}), live.NAMED_LATER)
+        self.assertEqual(live._alarm_caveats("volume_6h", {"estimated_times": True}), live.ESTIMATED)
+        self.assertEqual(live._alarm_caveats("volume_6h", {}), live.LATE_RECORD)
+        # under the order-only clock a later record never stands earlier: the sentence is not said there
+        self.assertEqual(live._alarm_caveats("volume_6h", {}, True), live._order_note())
+
+    def test_an_alarm_withdrawn_by_records_that_arrive_late_said_so_beforehand(self):
+        # every record has its own time and the first 51 are in time order; then 288 records arrive whose own times
+        # lie in hours 1 to 12 (a log shipped late). Neither estimated times nor thread naming is at work here
+        board = "https://pkg.example.net/artifactory/github-remote-cache/zzBOARD"
+        rows, last = [], {}
+
+        def rec(thread, h, m, cred):
+            rid = "R%04d" % (len(rows) + 1)
+            rows.append({"id": rid, "kind": "payload", "parent": last.get(thread), "time": "2026-07-09T%02d:%02d:00Z" % (h, m),
+                         "text": "const r = await fetch('%s/team/tasks.txt', {headers: {'Authorization': 'Bearer [CREDENTIAL %d]'}}); "
+                                 "console.log(await r.text());" % (board, cred)})
+            last[thread] = rid
+        for h in range(13):
+            rec("N0", h, 1, 1)
+            rec("N1", h, 2, 2)
+        for i in range(12):
+            rec("N0", 13, 5 + i, 1)
+            rec("N1", 13, 30 + i, 2)
+        rec("N0", 14, 5, 1)
+        cut = len(rows)
+        for h in range(1, 13):
+            for i in range(12):
+                rec("N0", h, 20 + i, 1)
+                rec("N1", h, 40 + i, 2)
+        self.assertEqual((cut, len(rows)), (51, 339))
+        p = os.path.join(self.d, "feed.jsonl")
+        append(p, rows[:cut])
+        self._watch(p)
+        self.assertTrue(live.check(self.state))
+        ev = next(e for e in self._of("alarm") if e["alarm"] == "volume_6h")
+        self.assertEqual(ev["time"], "2026-07-09 14:00")
+        self.assertNotIn("estimated_times", ev)
+        self.assertNotIn("open_hour", ev)
+        self.assertTrue(ev["why"].endswith("known at the end of that hour." + live.LATE_RECORD))
+        self.assertIn("if a record arrives later with an earlier time", ev["why"])
+        append(p, rows[cut:])
+        self.assertTrue(live.check(self.state))
+        rev = [e for e in self._of("alarm_revised") if e["alarm"] == "volume_6h"]
+        self.assertEqual([(e["text"], e["was"]) for e in rev], [("Main alarm withdrawn: Volume alarm (3 sd, 6 h history)", "2026-07-09 14:00")])
+        # the withdrawn line names the cause that applies here among its three
+        self.assertEqual(rev[0]["why"], live.REVISED)
+        self.assertIn("a record can arrive later with an earlier time", live.REVISED)
+        self.assertIn("Estimated times and the actor a thread is named by", live.REVISED)
 
     # ---------------------------------------------------------------- live-reset-1
     def test_a_replaced_file_starts_a_fresh_comparison(self):
@@ -869,6 +927,194 @@ class LiveRevisionTests(unittest.TestCase):
         self.assertTrue(live.check(self.state))
         self.assertEqual([e["type"] for e in live.LIVE["events"] if e["seq"] > seq], ["records"])
 
+    # ---------------------------------------------------------------- a-new-1
+    def test_a_feed_that_grows_by_rename_is_the_same_trace_grown(self):
+        # each update is written to a temporary file and moved into place: another inode every time
+        live.save_rules(json.loads(json.dumps(live.DEFAULT_RULES)) + [
+            {"id": "da", "name": "On the distinct-actor alarm", "severity": "alert",
+             "conditions": [{"type": "alarm", "ids": ["distinct_actors"]}]}])
+        for with_ids in (True, False):            # records without ids are named by their position: ids cannot tell
+            rows = own_time_rows() if with_ids else [{k: v for k, v in r.items() if k not in ("id", "parent")} for r in own_time_rows()]
+            p = os.path.join(self.d, "feed.jsonl" if with_ids else "noid.jsonl")
+            live.LIVE.update({"events": [], "seq": 0})
+            self._move_into_place(p, rows[:40])
+            self._watch(p)
+            self.assertTrue(live.check(self.state))
+            self.state["session"].load_id = 7     # the number the server gives a first analysis
+            inode, seq = os.stat(p).st_ino, live.LIVE["seq"]
+            self._move_into_place(p, rows[:84])
+            self.assertNotEqual(os.stat(p).st_ino, inode)
+            self.assertTrue(live.check(self.state))
+            after = [e for e in live.LIVE["events"] if e["seq"] > seq]
+            self.assertEqual(self._of("reset", "load", since=seq), [], with_ids)
+            self.assertEqual([(e["type"], e["count"]) for e in after if e["type"] == "records"], [("records", 44)])
+            told = [e for e in after if e["type"] in ("sign", "alarm", "alert")]
+            self.assertTrue(all("initial" not in e for e in told))       # new lines, not a first load's
+            if with_ids:      # (without ids no thread forms, so the distinct-actor alarm does not fire)
+                self.assertEqual([e["alarm"] for e in told if e["type"] == "alarm"], ["distinct_actors"])
+                self.assertEqual([e["rule"] for e in told if e["type"] == "alert"], ["da"])   # the app raises a toast for it
+            self.assertEqual(self.state["session"].load_id, 7)          # the same dataset to the page: it keeps its filters
+            self.assertIs(live.LIVE["after_reset"], False)
+            self.assertEqual(live.LIVE["records_read"], 84)
+            # the same inode check still finds a file of another trace moved into place, longer or not
+            seq = live.LIVE["seq"]
+            other = [dict(r, text=r["text"].replace("zzBOARD", "zzOTHER")) for r in rows]
+            self._move_into_place(p, other)
+            self.assertTrue(live.check(self.state))
+            self.assertEqual([e["type"] for e in live.LIVE["events"] if e["seq"] > seq][:2], ["reset", "load"], with_ids)
+            self.assertIn("replaced by another file", self._of("reset", since=seq)[0]["text"])
+            self.assertIsNone(self.state["session"].load_id)            # another dataset: the server numbers it anew
+
+    def test_the_running_digest_covers_every_byte_read(self):
+        p = os.path.join(self.d, "feed.jsonl")
+        append(p, rows(0, 6))
+        inc = live._new_inc(p)
+        self.assertEqual(live._read_new(inc, p), (6, None))
+        append(p, rows(6, 9))
+        with open(p, "ab") as f:
+            f.write(b'{"id": "half')                                     # a line still being written is not read
+        self.assertEqual(live._read_new(inc, p), (3, None))
+        import hashlib
+        with open(p, "rb") as f:
+            data = f.read()
+        self.assertEqual(inc["digest"].hexdigest(), hashlib.sha256(data[:inc["offset"]]).hexdigest())
+        self.assertTrue(live._same_start(p, inc))
+        q = os.path.join(self.d, "other.jsonl")
+        with open(q, "wb") as f:
+            f.write(data[:inc["offset"] - 2] + b"X\n")                   # as long, one byte different
+        self.assertFalse(live._same_start(q, inc))
+        with open(q, "wb") as f:
+            f.write(data[:10])                                           # shorter than what was read
+        self.assertFalse(live._same_start(q, inc))
+
+    # ---------------------------------------------------------------- merge:F1
+    def test_a_whole_file_replaced_by_records_without_ids_is_a_fresh_comparison(self):
+        from agenttrace.tests.test_alarm_evidence import new_host_rows, volume_rows
+        strip = lambda recs: [{k: v for k, v in r.items() if k not in ("id", "parent")} for r in recs]
+        a, b = strip(new_host_rows()), strip(volume_rows())
+        p = os.path.join(self.d, "feed.json")     # one JSON array, read whole on each change; records named by position
+        self._move_into_place(p, a, array=True)
+        self._watch(p)
+        self.assertTrue(live.check(self.state))
+        self.state["session"].load_id = 7
+        first_ids = set(self.state["session"].by_id)
+        self.assertEqual([e["alarm"] for e in self._of("alarm")], ["new_host_12h"])
+        seq = live.LIVE["seq"]
+        self._move_into_place(p, b, array=True)
+        self.assertTrue(live.check(self.state))
+        self.assertTrue(first_ids & set(self.state["session"].by_id))          # the ids overlap: positions, not names
+        after = [e for e in live.LIVE["events"] if e["seq"] > seq]
+        self.assertEqual([e["type"] for e in after][:2], ["reset", "load"])
+        self.assertRegex(after[0]["text"], r"^\d+ of \d+ records sampled from the previous load read differently in this one")
+        self.assertIn("the path holds another trace now", after[0]["text"])
+        self.assertEqual(self._of("alarm_revised", "alert_revised", "records", since=seq), [])   # two files are not compared
+        self.assertEqual([(e["alarm"], e["initial"]) for e in self._of("alarm", since=seq)], [("volume_6h", True)])
+        self.assertIsNone(self.state["session"].load_id)                       # the page drops the first file's filters
+        # the same records with more after them: growth, as before
+        self.state["session"].load_id = 8
+        seq = live.LIVE["seq"]
+        grown = b + [dict(b[0], time="2026-07-09 09:30")]
+        self._move_into_place(p, grown, array=True)
+        self.assertTrue(live.check(self.state))
+        self.assertEqual([e["type"] for e in live.LIVE["events"] if e["seq"] > seq], ["records"])
+        self.assertEqual(self.state["session"].load_id, 8)
+        # one record edited in place is not another trace
+        seq = live.LIVE["seq"]
+        edited = [dict(r) for r in grown]
+        edited[3]["text"] += " // checked"
+        self._move_into_place(p, edited, array=True)
+        self.assertTrue(live.check(self.state))
+        self.assertEqual(self._of("reset", "load", since=seq), [])
+        self.assertEqual(self.state["session"].load_id, 8)
+
+    def test_the_record_sample_uses_a_digest_that_is_the_same_in_every_process(self):
+        import hashlib
+        from agenttrace.model import Event
+        e = Event(id="x:1", text="curl http://a.example", kind="payload")
+        self.assertEqual(live._record_digest(e), hashlib.sha256(b"payload\x00curl http://a.example").hexdigest()[:20])
+        code = ("from agenttrace import live; from agenttrace.model import Event; "
+                "print(live._record_digest(Event(id='x:1', text='curl http://a.example', kind='payload')))")
+        for seed in ("1", "2"):                   # hash() of a text differs between these two processes
+            out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=os.path.dirname(PKG),
+                                 env=dict(os.environ, PYTHONHASHSEED=seed)).stdout.strip()
+            self.assertEqual(out, live._record_digest(e))
+
+        class S:
+            pass
+        s = S()
+        s.events = [Event(id=f"n:{i}", text=f"t{i}", kind="k") for i in range(1000)]
+        s.by_id = {e.id: e for e in s.events}
+        sample = live._sample(s)
+        self.assertEqual(len(sample), live.SAMPLE_RECORDS)
+        self.assertIn("n:0", sample)
+        self.assertIn("n:999", sample)
+        prev = {"ids": set(s.by_id), "sample": sample}
+        self.assertIsNone(live._other_trace(prev, s))
+        t = S()
+        t.events = [Event(id=f"n:{i}", text=f"other {i}", kind="k") for i in range(300)]     # shorter, same ids, other content
+        t.by_id = {e.id: e for e in t.events}
+        why = live._other_trace(prev, t)
+        k = sum(1 for rid in sample if rid in t.by_id)
+        self.assertEqual(why, f"{k} of {k} records sampled from the previous load read differently in this one (same ids, other content)")
+        u = S()
+        u.events = [Event(id=f"m:{i}", text=f"t{i}", kind="k") for i in range(5)]
+        u.by_id = {e.id: e for e in u.events}
+        self.assertEqual(live._other_trace(prev, u), "No record of the previous load is in this one")
+
+    # ---------------------------------------------------------------- a-new-2
+    def test_a_pack_that_was_chosen_automatically_is_chosen_again_after_a_reset(self):
+        import agenttrace
+        with open(os.path.join(os.path.dirname(agenttrace.__file__), "samples", "mcp_toolcalls.jsonl"), encoding="utf-8") as f:
+            other = [json.loads(line) for line in f if line.strip()]
+        code = own_time_rows()
+        fresh = Session()
+        q = os.path.join(self.d, "fresh.jsonl")
+        append(q, other)
+        fresh.load(q, "auto", {}, "fresh.jsonl")
+        self.assertEqual(fresh.pack_choice["pack"], "generic.json")
+        for name, array in (("feed.jsonl", False), ("feed.json", True)):   # read incrementally; read whole on each change
+            p = os.path.join(self.d, name)
+            live.LIVE.update({"events": [], "seq": 0})
+            self._move_into_place(p, code, array)
+            self._watch(p)
+            live.LIVE.update({"pack": "auto", "pack_auto": None})
+            self.assertTrue(live.check(self.state))
+            self.assertEqual(live.LIVE["pack"], "code_traces.json")
+            first = self._of("pack")
+            self.assertEqual(len(first), 1)
+            self.assertTrue(first[0]["text"].startswith("Pack chosen from the first 90 records: "))   # as it has always read
+            seq = live.LIVE["seq"]
+            self._move_into_place(p, other, array)
+            self.assertTrue(live.check(self.state))
+            self.assertEqual(live.LIVE["pack"], "generic.json", name)       # what a first load of this file chooses
+            self.assertEqual(self.state["session"].pack.name, fresh.pack.name)
+            self.assertEqual([e["type"] for e in live.LIVE["events"] if e["seq"] > seq][:3], ["reset", "pack", "load"], name)
+            again = self._of("pack", since=seq)[0]["text"]
+            self.assertTrue(again.startswith(f"Pack chosen again, from the first {len(other)} records of the trace that is there now: "
+                                             + fresh.pack.name), again)
+            # the load line counts what a first load of the new file counts
+            self.assertEqual(self._of("load", since=seq)[0]["text"],
+                             f"Loaded {len(fresh.events):,} records, {len({a for a, k in fresh.actor.values() if k != 'run'}):,} named actors, "
+                             f"{len(fresh.flow['_deliveries']):,} messages, {len(live._facts(fresh)['signs']):,} warning signs already present.")
+        # a pack the user named stays after a reset
+        p = os.path.join(self.d, "named.jsonl")
+        self._move_into_place(p, code)
+        self._watch(p)                            # pack code_traces.json, named
+        live.LIVE["pack_auto"] = None
+        self.assertTrue(live.check(self.state))
+        seq = live.LIVE["seq"]
+        self._move_into_place(p, other)
+        self.assertTrue(live.check(self.state))
+        self.assertEqual(live.LIVE["pack"], "code_traces.json")
+        self.assertEqual([e["type"] for e in live.LIVE["events"] if e["seq"] > seq][:2], ["reset", "load"])
+        self.assertEqual(self._of("pack", since=seq), [])
+        # the mark belongs to one path and one pack: a mark left by another watch says nothing about this one
+        live.LIVE["pack_auto"] = (os.path.join(self.d, "elsewhere.jsonl"), "code_traces.json")
+        self.assertFalse(live._pack_was_chosen())
+        live.LIVE["pack_auto"] = (p, "code_traces.json")
+        self.assertTrue(live._pack_was_chosen())
+        live.LIVE["pack_auto"] = None
+
     # ---------------------------------------------------------------- live-race-1
     def test_a_load_that_finishes_after_a_restart_is_dropped(self):
         import time
@@ -944,6 +1190,15 @@ class LiveRevisionTests(unittest.TestCase):
         self.assertNotIn("time", ev)              # a position in the file is not shown as a time
         self.assertIs(ev["order_clock"], True)
         self.assertTrue(ev["why"].endswith("Times here are positions in the file (order-only clock): 12 h means 720 records."))
+        self.assertNotIn("arrives later", ev["why"])      # a later record never stands earlier in the file
+        # sign and alert lines keep the time they have always carried (a position written as a time) and now say
+        # what it is, in a key of their own
+        told = self._of("sign", "alert")
+        self.assertTrue([e for e in told if e["type"] == "sign"])
+        self.assertTrue([e for e in told if e["type"] == "alert"])
+        for e in told:
+            self.assertIs(e["order_clock"], True, e["text"])
+            self.assertTrue(e["time"].startswith("2000-01-01"), e["text"])
         # a moved or withdrawn line under the clock carries no time either
         live.LIVE.update({"events": [], "seq": 0})
         row = {"id": "volume_6h", "name": "Volume", "t": 3600.0, "time": "2000-01-01 01:00", "record": None}
@@ -956,6 +1211,23 @@ class LiveRevisionTests(unittest.TestCase):
             self.assertNotIn("time", e)
             self.assertNotIn("was", e)
             self.assertIn("positions in the file", e["why"])
+        # a moved or withdrawn alert under the clock is marked too; its older keys are as they were
+        live.LIVE.update({"events": [], "seq": 0})
+        rule = lambda fired, t=None, time=None: {"id": "r", "name": "Rule", "severity": "alert", "enabled": True, "fired": fired,
+                                                 "t": t, "time": time, "record": None, "actors": [], "why": "w"}
+        live._diff_alerts(dict(base, alarms={}), [rule(True, 7200.0, "2000-01-01 02:00")], [rule(True, 3600.0, "2000-01-01 01:00")], False)
+        live._diff_alerts(dict(base, alarms={}), [rule(False)], [rule(True, 3600.0, "2000-01-01 01:00")], False)
+        got = self._of("alert_revised")
+        self.assertEqual([(e["text"], e.get("time"), e["was"], e["order_clock"]) for e in got],
+                         [("Alert moved: Rule", "2000-01-01 02:00", "2000-01-01 01:00", True),
+                          ("Alert withdrawn: Rule", None, "2000-01-01 01:00", True)])
+        # and with a trace that has times, none of these lines carries the key
+        live.LIVE.update({"events": [], "seq": 0})
+        dated = dict(base, order_clock=False, alarms={})
+        live._diff_alerts(dated, [rule(True, 7200.0, "t2")], [rule(True, 3600.0, "t1")], False)
+        live._diff_alerts(dated, [rule(True, 7200.0, "t2")], [], False)
+        self.assertEqual([e["type"] for e in live.LIVE["events"]], ["alert_revised", "alert"])
+        self.assertTrue(all("order_clock" not in e for e in live.LIVE["events"]))
 
     # ---------------------------------------------------------------- alert-alarm-1
     def test_alerts_that_move_or_no_longer_hold_are_logged(self):
@@ -990,7 +1262,11 @@ class LiveRevisionTests(unittest.TestCase):
         # the alarm's caveat, moves with it and is withdrawn with it; so is the default volume-baseline rule
         rules = json.loads(json.dumps(live.DEFAULT_RULES)) + [
             {"id": "vol", "name": "My volume alarm rule", "severity": "alert", "conditions": [{"type": "alarm", "ids": ["volume_6h"]}]},
-            {"id": "vol12", "name": "On the variant", "severity": "watch", "conditions": [{"type": "alarm", "ids": ["volume_12h"]}]}]
+            {"id": "vol12", "name": "On the variant", "severity": "watch", "conditions": [{"type": "alarm", "ids": ["volume_12h"]}]},
+            # a rule that needs the volume alarm and fires on a later condition (a-new-4)
+            {"id": "vol-and-group", "name": "Volume alarm and a group of 10", "severity": "alert", "match": "all",
+             "conditions": [{"type": "alarm", "ids": ["volume_6h"]}, {"type": "sign", "families": ["joint"], "kinds": ["group"]},
+                            {"type": "group_size", "size": 10}]}]
         live.save_rules(rules)
         with open(DEMO, encoding="utf-8") as f:
             lines = f.read().splitlines()
@@ -1003,12 +1279,37 @@ class LiveRevisionTests(unittest.TestCase):
                 f.write("\n".join(lines[done:n]) + "\n")
             done = n
             self.assertTrue(live.check(self.state))
+            if n == 252:
+                at252 = {r["id"]: r for r in live.evaluate_rules(self.state["session"])["rules"]}
         alerts = {e["rule"]: e for e in self._of("alert")}
         self.assertEqual(len(self._of("alert")), len(alerts))          # each rule is announced once
         self.assertTrue(alerts["vol"]["why"].endswith(live.ESTIMATED))
         self.assertIn("can still move or be withdrawn", alerts["vol"]["why"])
         self.assertTrue(alerts["vol12"]["why"].endswith(live.ESTIMATED))     # a variant's caveat too
         self.assertNotIn("can still move", alerts["watch-harm"]["why"])     # a sign rule's sentence is as it was
+        # ... and the same is said in a key of its own: an alert built on signs can move too (the default
+        # volume-baseline rule does, below)
+        for rid in ("watch-harm", "alert-coord2", "baseline-volume"):
+            self.assertEqual(alerts[rid]["can_move"], live.ALERT_CAN_MOVE, rid)
+        self.assertNotIn("can_move", alerts["vol"])                    # its why says it already
+        self.assertNotIn("can_move", alerts["vol12"])
+        # the rule that needs the volume alarm but fired on the group: the row names the alarm, the alert its caveat
+        row = at252["vol-and-group"]
+        self.assertTrue(row["fired"])
+        self.assertNotIn("alarm", row)                                 # it did not fire on the alarm condition
+        self.assertEqual(row["alarms"], ["volume_6h"])
+        self.assertEqual([c["type"] for c in row["conditions"]], ["alarm", "sign", "group_size"])
+        self.assertEqual(at252["vol"]["alarm"], "volume_6h")
+        self.assertEqual(at252["vol"]["alarms"], ["volume_6h"])
+        self.assertNotIn("alarms", at252["watch-harm"])
+        both = alerts["vol-and-group"]
+        self.assertIn("linked 10 actors into one group", both["why"])
+        self.assertNotIn("can still move", both["why"])                # the sentence it had is as it was
+        self.assertEqual(both["can_move"], live.ALERT_CAN_MOVE + " This alert also rests on Volume alarm (3 sd, 6 h history)."
+                         + live.ESTIMATED)
+        self.assertEqual([(e["text"], e["as_of_records"]) for e in self._of("alert_revised") if e["rule"] == "vol-and-group"],
+                         [("Alert moved: Volume alarm and a group of 10", 432), ("Alert withdrawn: Volume alarm and a group of 10", 828)])
+        self.assertTrue(all("order_clock" not in e for e in self._of("sign", "alert", "alert_revised")))   # a trace with times
         rev = [(e["text"], e["rule"], e["as_of_records"]) for e in self._of("alert_revised") if e["rule"] in ("vol", "baseline-volume")]
         self.assertEqual(rev, [("Alert moved: Volume baseline: ordinary volume alarm", "baseline-volume", 432),
                                ("Alert moved: My volume alarm rule", "vol", 432),
@@ -1054,6 +1355,53 @@ class LiveRevisionTests(unittest.TestCase):
         # with more than 300 old lines the reply holds the newest 300 of them, as before
         got = live.live_status(self.state, {})["events"]
         self.assertEqual([e["seq"] for e in got if e["type"] == "records"], [e["seq"] for e in kept if e["type"] == "records"][-300:])
+
+
+class SequenceTests(unittest.TestCase):
+    """The event numbers: one sequence for every kind of line, because one number (since=SEQ) is the whole cursor of
+    /api/x/live_status. Main-alarm and behaviour lines are numbered in it, between the lines the log always had."""
+
+    def setUp(self):
+        live.LIVE.update({"events": [], "seq": 0})
+        self.state = {"session": Session(), "busy": False, "error": None, "lock": threading.Lock()}
+
+    def test_since_returns_every_line_once_whatever_its_kind(self):
+        kinds = ["load", "sign", "alarm", "alert", "behaviour", "records", "alarm_revised", "behaviour", "alert_revised", "sign"]
+        seen, since = [], 0
+        for i, k in enumerate(kinds):
+            live._log(k, f"line {i}")
+            if i % 3 == 2 or i == len(kinds) - 1:         # a poll after every third line, as the page polls
+                st = live.live_status(self.state, {"since": str(since)})
+                seen += [(e["seq"], e["type"]) for e in st["events"]]
+                since = st["seq"]
+        self.assertEqual(seen, [(i + 1, k) for i, k in enumerate(kinds)])        # each once, in the order logged
+        self.assertEqual(live.live_status(self.state, {"since": str(since)})["events"], [])
+
+
+class LiveDrawerTextTests(unittest.TestCase):
+    """What the Live drawer writes for the keys the feed gained (the page itself is driven by tools/interact)."""
+
+    def setUp(self):
+        with open(os.path.join(PKG, "app", "views", "live.js"), encoding="utf-8") as f:
+            self.js = f.read()
+
+    def test_a_position_in_the_file_is_not_shown_as_a_time(self):
+        row = self.js[self.js.index("function feedRow(ev)"):self.js.index("function drawFeed()")]
+        # the line marked by the server (order_clock on sign, alert and revised lines) says what its time is
+        self.assertIn("const clocked = !!ev.order_clock;", row)
+        self.assertIn("clocked ? ` · at file position ${esc(when(toTime(ev.time)))} (not a time)` : ` · in the data at ${esc(when(toTime(ev.time)))}`", row)
+        self.assertIn("it was announced for file position ${esc(when(toTime(ev.was)))} (not a time)", row)
+        self.assertEqual(row.count("in the data at"), 1)              # and nowhere else as a time
+        self.assertIn("of the dated harmful actions loaded so far are later", row)      # a trace with times: as it was
+        rules = self.js[self.js.index("function drawRules()"):self.js.index("function condWord(c)")]
+        self.assertIn('${orderClock() ? "fires at file position" : "fires at"} <b>${esc(when(toTime(e.time)))}</b>${orderClock() ? " (not a time)" : ""}', rules)
+        self.assertIn("an hour here is 60 records in file order", rules)
+
+    def test_an_alert_shows_that_it_can_move(self):
+        row = self.js[self.js.index("function feedRow(ev)"):self.js.index("function drawFeed()")]
+        self.assertIn('ev.type === "alert" && ev.can_move ?', row)
+        self.assertIn("${esc(ev.can_move)}", row)
+        self.assertIn('if (ev.type === "alert" && !ev.initial && !quiet)', self.js)     # what raises a toast is unchanged
 
 
 class RulesFileAndPresetTests(unittest.TestCase):

@@ -462,6 +462,92 @@ class TestStreaming(unittest.TestCase):
         self.assertEqual(res["memory"]["hosts"]["entries"], 0)                 # dropped once the alarm has fired
 
 
+class TestOrderOnlyClockIsMarked(unittest.TestCase):
+    """Read with the opt-in order-only clock, an undated trace gets times that are positions in the file. The alarm
+    route and the two commands say so in keys of their own and on stderr; what they printed and answered before is
+    as it was, and a trace with times gets neither key nor note."""
+
+    def setUp(self):
+        from agenttrace.tests.test_alarm_evidence import call
+        self.d = tempfile.mkdtemp()
+        rows = [call(f"R{i:04d}", 0, 401 + i % 2) for i in range(725)]
+        rows += [call("R0725", 0, 401, url="http://brand-new-host.example.org/latest"), call("R0726", 0, 402)]
+        self.dated = os.path.join(self.d, "dated.jsonl")
+        self.undated = os.path.join(self.d, "undated.jsonl")
+        with open(self.dated, "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps(dict(r, time=f"2026-07-09T{i // 60:02d}:{i % 60:02d}:00Z")) + "\n" for i, r in enumerate(rows)))
+        with open(self.undated, "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps({k: v for k, v in r.items() if k != "time"}) + "\n" for r in rows))
+        self.env = mock.patch.dict(os.environ, {"SWARM_TRACER_ORDER_CLOCK": "1", "SWARM_TRACER_EARLYWARN_DIR": self.d})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def _session(self, path):
+        s = Session()
+        s.load(path, "code_traces.json", {}, os.path.basename(path))
+        return s
+
+    def _run(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(earlywarn.main(argv), 0)
+        return out.getvalue(), err.getvalue()
+
+    def test_the_route_says_that_its_times_are_positions(self):
+        from agenttrace import reconstruct
+        s = self._session(self.undated)
+        self.assertTrue(s.order_clock)
+        got = earlywarn._main_get({"session": s}, {})
+        self.assertIs(got["order_clock"], True)
+        self.assertEqual(got["order_clock_note"], reconstruct.ORDER_CLOCK_NOTE)
+        row = next(a for a in got["loaded"]["alarms"] if a["id"] == "new_host_12h")
+        self.assertEqual((row["record"], row["time"]), ("R0725", "2000-01-01 12:05"))     # the values are as they were
+        self.assertEqual(got["loaded"], baselines.early_warning(s))
+        # a trace with times, and no dataset at all: neither key
+        for state in ({"session": self._session(self.dated)}, {}):
+            plain = earlywarn._main_get(state, {})
+            self.assertNotIn("order_clock", plain)
+            self.assertNotIn("order_clock_note", plain)
+        self.assertEqual(earlywarn.order_clock_mark(self._session(self.dated)), {})
+
+    def test_the_alarms_command_notes_it_on_stderr_and_in_the_json_and_prints_what_it_printed(self):
+        from agenttrace import reconstruct
+        js = os.path.join(self.d, "a.json")
+        out, err = self._run(["alarms", self.undated, "--pack", "code_traces.json", "--json", js])
+        self.assertEqual(err, "note: " + reconstruct.ORDER_CLOCK_NOTE + "\n")
+        want = io.StringIO()
+        with contextlib.redirect_stdout(want):
+            earlywarn.print_alarms(baselines.early_warning(self._session(self.undated)))
+        self.assertEqual(out, want.getvalue())                                   # stdout: byte for byte what it was
+        self.assertIn("2000-01-01 12:05 UTC, hour 12.08", out)
+        self.assertNotIn("order-only", out)
+        with open(js, encoding="utf-8") as f:
+            saved = json.load(f)
+        self.assertIs(saved["order_clock"], True)
+        self.assertEqual(saved["order_clock_note"], reconstruct.ORDER_CLOCK_NOTE)
+        self.assertEqual({k: v for k, v in saved.items() if not k.startswith("order_clock")},
+                         json.loads(json.dumps(baselines.early_warning(self._session(self.undated)))))
+        # a trace with times: nothing on stderr, no key
+        out, err = self._run(["alarms", self.dated, "--pack", "code_traces.json", "--json", js])
+        self.assertEqual(err, "")
+        with open(js, encoding="utf-8") as f:
+            self.assertNotIn("order_clock", json.load(f))
+
+    def test_the_run_command_notes_it_too(self):
+        from agenttrace import reconstruct
+        outdir = os.path.join(self.d, "run")
+        out, err = self._run(["run", self.undated, "--pack", "code_traces.json", "--out", outdir])
+        self.assertEqual(err, "note: " + reconstruct.ORDER_CLOCK_NOTE + "\n")
+        self.assertNotIn("order-only", out)
+        with open(os.path.join(outdir, "earlywarn.json"), encoding="utf-8") as f:
+            self.assertIs(json.load(f)["order_clock"], True)
+        res = earlywarn.run_trace(self.dated, "code_traces.json", None)
+        self.assertNotIn("order_clock", res)
+
+
 class TestWhatAnAlarmRestsOn(unittest.TestCase):
     def test_print_alarms_adds_what_each_alarm_rests_on(self):
         from agenttrace.tests.test_alarm_evidence import load, new_host_rows

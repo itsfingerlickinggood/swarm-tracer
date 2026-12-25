@@ -46,7 +46,7 @@ import threading
 import time
 from collections import defaultdict
 
-from . import baselines, evaluate, groundtruth, indepgen, insight, live, validation
+from . import baselines, evaluate, groundtruth, indepgen, insight, live, reconstruct, validation
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -1409,6 +1409,7 @@ def run_trace(path, pack="auto", out=None, log=print):
     res["note"] = ("These rows are false alarms only if the trace really is benign: you decide that, the tool cannot. "
                    "One trace gives wide intervals; the exposure above says how much was observed.")
     res["declared_benign"] = benign
+    res.update(order_clock_mark(s))
     if out:
         os.makedirs(out, exist_ok=True)
         with open(os.path.join(out, "earlywarn.json"), "w", encoding="utf-8") as f:
@@ -1481,6 +1482,15 @@ def _run_post(state, q, body):
     return {"running": True, "quick": quick}
 
 
+def order_clock_mark(s):
+    """Two keys more, only for a session read with the opt-in order-only clock: order_clock true and the note that
+    says what its times are. Every time, hour and "h" of the alarms is then a position in the file (one record
+    counted as 60 s from 2000-01-01), not a time. A trace with times gets no key, so its output is as it was."""
+    if not getattr(s, "order_clock", False):
+        return {}
+    return {"order_clock": True, "order_clock_note": reconstruct.ORDER_CLOCK_NOTE}
+
+
 def _main_get(state, q):
     """The main early-warning answer: the four simple alarms on the loaded dataset (when one is loaded), the signs of
     shared control as context, and the saved evidence (pre-registration, forward test, benign false alarms)."""
@@ -1493,9 +1503,12 @@ def _main_get(state, q):
             cached = (key, baselines.early_warning(s))
             s._earlywarn_main = cached
         loaded = cached[1]
-    return {"loaded": loaded, "alarms": baselines.frozen_params(), "alarms_sha256": baselines.params_sha256(),
-            "main_ids": list(baselines.MAIN_IDS), "post_hoc": baselines.POST_HOC,
-            "context_label": baselines.CONTEXT_LABEL, "context_note": baselines.CONTEXT_NOTE, "evidence": evidence()}
+    out = {"loaded": loaded, "alarms": baselines.frozen_params(), "alarms_sha256": baselines.params_sha256(),
+           "main_ids": list(baselines.MAIN_IDS), "post_hoc": baselines.POST_HOC,
+           "context_label": baselines.CONTEXT_LABEL, "context_note": baselines.CONTEXT_NOTE, "evidence": evidence()}
+    if loaded is not None:
+        out.update(order_clock_mark(s))     # under the order-only clock: every time and hour under "loaded" is a position
+    return out
 
 
 GET = {"earlywarn_main": _main_get, "earlywarn_summary": _summary, "earlywarn_frozen": _frozen, "earlywarn_release": _release}
@@ -1548,6 +1561,12 @@ def main(argv=None):
         sess.load(a.trace, a.pack, {}, os.path.basename(a.trace))
         ew = baselines.early_warning(sess)
         print_alarms(ew)
+        mark = order_clock_mark(sess)
+        if mark:
+            # what the command prints stays as it was (a script may read it by position); the note that the times
+            # printed are positions in the file goes to stderr, as the analyze and flow commands write theirs
+            print("note: " + mark["order_clock_note"], file=sys.stderr)
+            ew = dict(ew, **mark)
         if a.json:
             with open(a.json, "w", encoding="utf-8") as f:
                 json.dump(ew, f, indent=1)
@@ -1597,6 +1616,8 @@ def main(argv=None):
         sm = summarize_and_print(run_forward(a.out, tuple(a.seeds), wiki=not a.no_wiki))
     elif a.cmd == "run":
         res = run_trace(a.trace, a.pack, a.out)
+        if res.get("order_clock"):      # on stderr, so that the printed lines stay as they were
+            print("note: " + res["order_clock_note"], file=sys.stderr)
         print_alarms(res["main"], rests=False)
         print()
         print(json.dumps({"rules_fired": res["rules_fired"], "agent_hours": res["agent_hours"],

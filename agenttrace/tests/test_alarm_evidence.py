@@ -262,6 +262,14 @@ class TestEvidence(unittest.TestCase):
         # the two readings are told apart in the right order: the finished-trace reading is the silent one
         self.assertIn("the finished-trace reading is silent and the record-by-record reading fired", T["distinct_actors"]["text"])
         self.assertIn("not counted separately", T["volume_12h"]["text"])
+        # the variant's note does not give the main alarm's six hours of history as its own
+        self.assertIn("With six hours of history one busy hour early in a trace is enough.", T["volume_6h"]["text"])
+        self.assertNotIn("With six hours of history", T["volume_12h"]["text"])
+        self.assertIn("The main alarm has six hours of history, so one busy hour early in a trace is enough for it; this variant "
+                      "waits for 12 hours of history.", T["volume_12h"]["text"])
+        self.assertEqual(baselines.VARIANTS[0]["params"]["min_history_h"], 12)
+        self.assertTrue(T["volume_12h"]["text"].startswith(T["volume_6h"]["text"].split(" With six hours")[0]))   # the same counts
+        self.assertEqual(T["new_host_24h"]["text"], T["new_host_12h"]["text"] + alarm_evidence._VARIANT)
         # rows of alarms that did not fire carry the note too
         ew = baselines.early_warning(load(self.d, new_host_rows()))
         for r in ew["alarms"] + ew["variants"]:
@@ -303,6 +311,7 @@ class TestEvidence(unittest.TestCase):
             t = alarm_evidence.TRUST[aid]
             self.assertIn(f"*{t['headline']}.* {t['text']} |", text, aid)      # the table says "the note, in full"
         self.assertIn(alarm_evidence._VARIANT.strip(), text)
+        self.assertIn(alarm_evidence._VOLUME_12H.strip(), text)               # the variant's own sentence on its history
         self.assertIn(alarm_evidence.MEASURED_ON, text)
         self.assertIn("docs/early-warning.md section 0d", alarm_evidence.TRUST["new_host_12h"]["text"])
         self.assertIn("### 0d.", text)                                         # the section the note points to
