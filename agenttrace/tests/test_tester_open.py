@@ -724,6 +724,22 @@ class OrderClockExportTests(Base):
         self.assertEqual(re.findall(r"\bdated\b", page), [])
         self.assertIn("ORDER-ONLY CLOCK (read this before using any time below): " + note, ai.brief(s))
 
+    def test_the_html_report_of_the_analyze_command_does_not_say_utc_beside_a_position(self):
+        out = os.path.join(self.d, "out")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertFalse(cli.main(["analyze", self.trace(rows(dated=False)), "--pack", "code_traces.json", "--order-clock", "--out", out]))
+        with open(os.path.join(out, "report.html"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn("Times in this report are not real.", page)
+        self.assertIn("Span 2000-01-01 00:00 to 2000-01-01 00:03 (positions in the file, not times).", page)
+        self.assertNotRegex(page, r"2000-01-01 00:0\d UTC")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertFalse(cli.main(["analyze", self.trace(rows(dated=True), "dated.jsonl"), "--pack", "code_traces.json", "--out", out + "2"]))
+        with open(os.path.join(out + "2", "report.html"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn("Span 2026-07-09 12:00 to 2026-07-09 12:30 UTC.", page)
+        self.assertNotIn("positions in the file", page)
+
     def test_the_same_exports_of_a_trace_with_times_are_unchanged(self):
         s = self.demo(clock=False)
         from agenttrace import fx_lineage
