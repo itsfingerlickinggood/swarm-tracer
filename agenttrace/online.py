@@ -54,6 +54,13 @@ Where a sign needs global knowledge, the approximation (all measured against the
 - logged direct messages (record.to) are paired with the recipient's next record in the same channel within 60 records,
   as the replay does, but the thread/children shortcut is not used.
 - wiki-style whole-page edits (pack full_body_posts) are not tested for kept lines, so an overwrite may count as a message.
+
+Behaviour changes (agenttrace/behavior_change.py) are kept apart from all of the above, in `changes_out`: a heuristic
+list of the first action with an intent its actor's history, or its thread's, had not shown. It is no sign: it never
+goes through _emit, is not in `events`, not in the comparison with the replay and not in CAPS or memory(). Its own
+tables are bounded (behavior_change.CAP histories each, the newest behavior_change.KEEP entries kept). The actor is
+the record's token, else the thread's most used token so far, and records come in file order, so the list can differ
+from the batch route /api/x/fx_changes. `python3 -m agenttrace.online run TRACE --changes` prints it.
 """
 import argparse
 import hashlib
@@ -67,7 +74,7 @@ import threading
 import time
 from collections import Counter, defaultdict, deque
 
-from . import baselines, insight, messages, model, packs, reconstruct, sightings
+from . import baselines, behavior_change, insight, messages, model, packs, reconstruct, sightings
 from .reconstruct import iso
 
 HOUR = 3600.0
@@ -242,6 +249,11 @@ class OnlineMonitor:
         da, v6 = prm["distinct_actors"], prm["volume_6h"]
         self.actor_alarm = HourAlarm(da["k_sigma"], da["min_history_h"], da["min_sd"])
         self.vol6_alarm = HourAlarm(v6["k_sigma"], v6["min_history_h"], v6["min_sd"])
+        # behaviour changes: a heuristic list kept apart from the sign events (never through _emit)
+        self.behaviour = behavior_change.Watch()
+        self.changes_out = []             # the newest behavior_change.KEEP entries
+        self.changes_total = 0
+        self.order_clock = False          # set by the caller when the times are positions in the file
 
     # ------------------------------------------------------------------ output
     def _emit(self, key, name, family, kind, t, rid, actors, why, evidence_t=None, extra=None):
@@ -352,6 +364,9 @@ class OnlineMonitor:
                 self._places(e, t, ids)
         # (5) messages, groups, two-way
         self._messages(e, t, ids, root, is_act)
+        # behaviour changes (after the messages step, so the thread's token vote has seen this record)
+        if t is not None and is_act:
+            self._behaviour(e, t, ids, root, intent)
         # (6) programs
         if t is not None and is_act:
             self._programs(e, t, ids, intent)
@@ -711,6 +726,18 @@ class OnlineMonitor:
         inh = self.thread_ident.get(root)
         return (inh, "token_via_thread") if inh else ("run:" + root, "run")
 
+    def _behaviour(self, e, t, ids, root, intent):
+        """The behaviour-change heuristic: appends to changes_out and touches nothing the signs use."""
+        a, ak = self._actor_simple(e, ids)
+        ch = self.behaviour.add(e.id, t, a if ak != "run" else None, root, intent)
+        if ch:
+            ch.update(time=iso(t), record_index=self.n, actor_shown=a, actor_kind=ak)
+            ch["why"] = behavior_change.why(ch, self.order_clock)
+            self.changes_total += 1
+            self.changes_out.append(ch)
+            if len(self.changes_out) > behavior_change.KEEP:
+                del self.changes_out[0]
+
     # ------------------------------------------------------------------ end
     def finish(self):
         """End of the stream: judge the last hour of the volume rule, as the replay does."""
@@ -805,10 +832,12 @@ def peak_mb():
     return round(r / 1048576 if sys.platform == "darwin" else r / 1024, 1)
 
 
-def stream(records, pack, limit=None, caps=None, progress=None, keep_votes=None):
+def stream(records, pack, limit=None, caps=None, progress=None, keep_votes=None, order_clock=False):
     """Run records through a monitor. Returns {events, records, seconds, records_per_s, memory, peak_mb,
-    thread_votes_stopped_at, keep_votes}."""
+    thread_votes_stopped_at, keep_votes, changes}. changes: the behaviour-change heuristic's entries, apart from
+    the events. order_clock: the records' times are positions in the file (its sentences then give no hours)."""
     mon = OnlineMonitor(pack, caps, keep_votes=keep_votes)
+    mon.order_clock = bool(order_clock)
     t0 = time.time()
     n = 0
     for rec in records:
@@ -825,7 +854,19 @@ def stream(records, pack, limit=None, caps=None, progress=None, keep_votes=None)
     return {"events": mon.events_out, "records": n, "seconds": round(dur, 2), "records_per_s": round(n / dur) if dur else None,
             "memory": mon.memory(), "peak_mb": peak_mb(), "monitor": mon,
             "thread_votes_stopped_at": mon.votes_stopped_at, "thread_votes_stop_mattered": mon.votes_stop_mattered,
-            "keep_votes": mon.keep_votes}
+            "keep_votes": mon.keep_votes, "changes": mon.changes_out}
+
+
+def changes_block(mon):
+    """The behaviour-change entries of a monitor as the route and the --json file give them."""
+    return {"heuristic": True, "note": behavior_change.NOTE.format(n=behavior_change.MIN_RECORDS, h=behavior_change.MIN_HOURS)
+            if not mon.order_clock else behavior_change.NOTE_ORDER.format(
+                n=behavior_change.MIN_RECORDS, m=behavior_change.file_records(behavior_change.MIN_HOURS)),
+            "limits": ([behavior_change.LIMIT_ORDER] if mon.order_clock else []) + behavior_change.LIMITS,
+            "order_clock": mon.order_clock, "total": mon.changes_total,
+            "items": [{k: v for k, v in x.items() if k != "t"} for x in mon.changes_out],
+            "memory": mon.behaviour.memory(), "cap": behavior_change.CAP, "kept": behavior_change.KEEP,
+            "approximation": behavior_change.ONLINE_APPROXIMATION}
 
 
 # ------------------------------------------------------------------ against the replay
@@ -888,7 +929,7 @@ _LOCK = threading.Lock()
 def replay_session(s, tolerance_h=0.25):
     """Stream a loaded session's events through a monitor and compare with its replay."""
     pack = s.pack
-    out = stream(iter(s.events), pack)
+    out = stream(iter(s.events), pack, order_clock=bool(getattr(s, "order_clock", False)))
     cmp = compare(out["events"], s, tolerance_h)
     res = {"dataset": s.name, "pack": pack.name, "records": out["records"], "seconds": out["seconds"],
            "records_per_s": out["records_per_s"], "memory": out["memory"],
@@ -897,7 +938,9 @@ def replay_session(s, tolerance_h=0.25):
            # the first record whose thread votes were not taken (None: they never stopped), and whether the
            # distinct-actor alarm was still open then; see the last entry of APPROXIMATIONS
            "thread_votes_stopped_at": out["thread_votes_stopped_at"],
-           "thread_votes_stop_mattered": out["thread_votes_stop_mattered"], "keep_votes": out["keep_votes"]}
+           "thread_votes_stop_mattered": out["thread_votes_stop_mattered"], "keep_votes": out["keep_votes"],
+           # a heuristic list, apart from "events" and from "compare" (agenttrace/behavior_change.py)
+           "behaviour_changes": changes_block(out["monitor"])}
     return res
 
 
@@ -956,6 +999,8 @@ def main(argv=None):
     r.add_argument("--limit", type=int, default=None)
     r.add_argument("--compare", action="store_true", help="also load the whole trace and compare with the replay (needs more memory and time)")
     r.add_argument("--json", default=None, help="write the result to this file")
+    r.add_argument("--changes", action="store_true",
+                   help="also print the behaviour-change entries: a heuristic list (new for a history, not shown to be hostile), kept apart from the signs")
     a = ap.parse_args(argv)
     pack_name = a.pack
     if pack_name == "auto":
@@ -987,10 +1032,17 @@ def main(argv=None):
     print("context rows say who shares control; they are not an early warning (docs/early-warning.md)")
     big = {k: v for k, v in out["memory"].items() if v["evicted"]}
     print("evictions: " + (", ".join(f"{k} {v['evicted']:,}" for k, v in big.items()) if big else "none (no cap was reached)"))
+    if a.changes:
+        bc = out["monitor"]
+        print(f"behaviour changes (a heuristic, not signs: new for a history, not shown to be hostile): {bc.changes_total:,}"
+              + (f", the newest {len(out['changes']):,} listed" if bc.changes_total > len(out["changes"]) else ""))
+        for x in out["changes"]:
+            print(f"  heuristic  record {x['record_index']:>8,}  {x['time']}  behaviour change  {x['why']}")
     res = {"records": out["records"], "seconds": out["seconds"], "records_per_s": out["records_per_s"], "peak_mb": peak,
            "thread_votes_stopped_at": out["thread_votes_stopped_at"],
            "thread_votes_stop_mattered": out["thread_votes_stop_mattered"], "keep_votes": out["keep_votes"],
-           "memory": out["memory"], "events": [{k: v for k, v in e.items() if k not in ("evidence_t", "t")} for e in out["events"]]}
+           "memory": out["memory"], "events": [{k: v for k, v in e.items() if k not in ("evidence_t", "t")} for e in out["events"]],
+           "behaviour_changes": changes_block(out["monitor"])}
     if a.compare:
         from .session import Session
         s = Session()

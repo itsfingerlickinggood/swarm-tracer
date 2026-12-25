@@ -61,6 +61,8 @@ python3 -m agenttrace.online run TRACE [--pack PACK] [--compare] [--json out.jso
 
 `online run` prints one more line when the monitor stopped taking a thread's token votes: at which record, and whether the distinct-actor alarm was still open then.
 
+`online run --changes` also prints the behaviour-change entries, one line each, marked `heuristic`: the first action with an intent label its actor's history, or its thread's, had not shown (at least 3 earlier actions over at least 6 hours). They are not signs or alarms and say "new for this history", not "hostile". Without the flag the printed output is as before; the `--json` file always carries them under `behaviour_changes`.
+
 Two opt-in variables, both off by default:
 
 - `SWARM_TRACER_RULES_PRESET=quiet`: when no rules file is saved, live mode and `/api/x/rules_eval` use the quiet rule set instead of the default rules (a first secrets search, one identity holding another's credential, and both together). The set was chosen after run 3 of the staged incident replica and is a fit to that run, not a tested detector: it stayed silent on that run's honest work and fired in the 14 worlds where a credential was taken, each time on a record a script wrote from one template, and it does not fire on the bundled demo swarm. A saved rules file wins over the variable; an unknown name gives the default rules. The default rules themselves are unchanged.

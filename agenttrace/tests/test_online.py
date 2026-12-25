@@ -301,5 +301,112 @@ class TestTokenSighting(unittest.TestCase):
             self.assertEqual(set(e), self.KEYS, e["key"])
 
 
+class TestBehaviourChanges(unittest.TestCase):
+    """The behaviour-change heuristic rides along in the monitor, apart from the sign events."""
+    REPRO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                         "reports", "harness", "incident-replica", "repro")
+    A = "actor_changes_behaviour_and_nothing_names_it.jsonl"
+    B = "thread_changes_behaviour_under_another_credential.jsonl"
+    MEMORY = {"ids_roots", "thread_idents", "tokens_first_use", "tokens_seen_as_data", "tokens_carried", "places", "channels",
+              "got", "actors", "pairs", "families", "written", "hosts"}
+
+    def test_changes_are_kept_apart_from_the_signs(self):
+        from agenttrace import behavior_change
+        for name, basis, changed in ((self.A, "actor", False), (self.B, "thread", True)):
+            out = online.stream(online.iter_records(os.path.join(self.REPRO, name)), pack())
+            self.assertEqual(len(out["changes"]), 1)
+            ch = out["changes"][0]
+            self.assertEqual((ch["record"], ch["record_index"], ch["basis"], ch["credential_changed"], ch["time"]),
+                             ("R0007", 7, basis, changed, "2026-07-09 06:50"))
+            self.assertEqual((ch["records_before"], ch["hours_before"], ch["actor_kind"]), (4, 6.5, "token"))
+            self.assertEqual(ch["why"], behavior_change.why(ch))
+            # the sign events are the two the monitor gave before, and none of them is on the record of the change
+            self.assertEqual([e["key"] for e in out["events"]], ["replay:first: hf_dataset_write", "replay:first: registry_board"])
+            self.assertTrue(all(e["record"] != "R0007" for e in out["events"]))
+            mon = out["monitor"]
+            self.assertEqual(set(mon.memory()), self.MEMORY)
+            self.assertEqual(set(out["memory"]), self.MEMORY)
+            self.assertFalse(any("behaviour" in k or "change" in k for k in mon.fired))
+            self.assertEqual(mon.behaviour.memory(), {"actors": 2 if basis == "actor" else 3, "threads": 2, "evicted": 0})
+
+    def test_replay_session_adds_one_key(self):
+        s = Session()
+        s.load(os.path.join(self.REPRO, self.A), "code_traces.json")
+        r = online.replay_session(s)
+        bc = r["behaviour_changes"]
+        self.assertIs(bc["heuristic"], True)
+        self.assertIn("not shown to be hostile", bc["note"])
+        self.assertEqual((bc["total"], len(bc["items"]), bc["order_clock"]), (1, 1, False))
+        self.assertEqual(bc["items"][0]["record"], "R0007")
+        self.assertNotIn("t", bc["items"][0])
+        self.assertEqual(bc["memory"], {"actors": 2, "threads": 2, "evicted": 0})
+        self.assertIn("file order", bc["approximation"])
+        self.assertTrue(any("chosen on one staged run" in x for x in bc["limits"]))
+        self.assertEqual(r["caps"], online.CAPS)
+        for row in r["compare"]["rows"]:
+            self.assertFalse(any(str(k).startswith("behaviour") for k in row), row)
+            self.assertNotIn("behaviour", row["key"])
+        self.assertEqual(len(r["approximations"]), 7)
+        json.dumps(r)
+
+    def test_the_demo_swarms_events_do_not_move(self):
+        # the same stream with the watch replaced by one that never lists anything gives the same events
+        from agenttrace import behavior_change
+
+        class Silent(behavior_change.Watch):
+            def add(self, *a):
+                return None
+        with_watch = online.stream(online.iter_records(DEMO), pack())
+        orig = behavior_change.Watch
+        behavior_change.Watch = Silent
+        try:
+            without = online.stream(online.iter_records(DEMO), pack())
+        finally:
+            behavior_change.Watch = orig
+        self.assertEqual(with_watch["events"], without["events"])
+        self.assertEqual(with_watch["memory"], without["memory"])
+        self.assertEqual(without["changes"], [])
+        self.assertTrue(with_watch["changes"])
+        self.assertEqual([x["record_index"] for x in with_watch["changes"]], sorted(x["record_index"] for x in with_watch["changes"]))
+
+    def test_the_list_a_monitor_keeps_is_bounded(self):
+        from agenttrace import behavior_change
+        old = behavior_change.KEEP
+        behavior_change.KEEP = 3
+        try:
+            out = online.stream(online.iter_records(DEMO), pack())
+        finally:
+            behavior_change.KEEP = old
+        mon = out["monitor"]
+        self.assertEqual(len(out["changes"]), 3)
+        self.assertGreater(mon.changes_total, 3)
+        self.assertEqual(online.changes_block(mon)["total"], mon.changes_total)
+
+    def test_cli_prints_the_list_only_when_asked(self):
+        import contextlib
+        import io
+        path = os.path.join(self.REPRO, self.A)
+        d = tempfile.mkdtemp()
+        try:
+            plain, asked = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(plain), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(online.main(["run", path, "--pack", "code_traces.json", "--json", os.path.join(d, "o.json")]), 0)
+            with contextlib.redirect_stdout(asked), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(online.main(["run", path, "--pack", "code_traces.json", "--changes"]), 0)
+            self.assertNotIn("behaviour", plain.getvalue())
+            lines = asked.getvalue().splitlines()
+            self.assertIn("behaviour changes (a heuristic, not signs: new for a history, not shown to be hostile): 1", lines)
+            self.assertIn("  heuristic  record        7  2026-07-09 06:50  behaviour change  first hf_dataset_write from [CREDENTIAL 602] "
+                          "after 4 earlier actions over 6.5 h (until then: registry_board)", lines)
+            # without the flag the printed lines are the ones the flag leaves alone (the first line holds the speed)
+            self.assertEqual(plain.getvalue().splitlines()[1:], [x for x in lines if "behaviour change" not in x][1:])
+            with open(os.path.join(d, "o.json")) as f:
+                j = json.load(f)
+            self.assertEqual([x["record"] for x in j["behaviour_changes"]["items"]], ["R0007"])
+            self.assertIs(j["behaviour_changes"]["heuristic"], True)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

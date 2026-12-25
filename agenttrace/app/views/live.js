@@ -55,7 +55,7 @@
       <section class="lvsec">
         <h4>What changed, newest first <span id="lvCount" class="muted"></span><button type="button" class="link" id="lvClear">clear</button></h4>
         <label class="chk small"><input type="checkbox" id="lvAll"> also show new records, actors and messages</label>
-        <div id="lvFeed" class="lvfeed"><p class="small muted">New records, actors, messages, warning signs, main alarms and alerts appear here while live mode runs.</p></div>
+        <div id="lvFeed" class="lvfeed"><p class="small muted">New records, actors, messages, warning signs, main alarms, alerts and (marked heuristic) behaviour changes appear here while live mode runs.</p></div>
       </section>
       <section class="lvsec">
         <h4>${term("alert_rule", "Alert rules")}</h4>
@@ -159,14 +159,14 @@
 
   function feedRow(ev) {
     const s = SEV[ev.severity] || null;
-    const icon = { sign: "⚑", alert: "!", alarm: "▲", alarm_revised: "↻", pack: "◆", records: "+", actors: "◉", messages: "↔", load: "▤", started: "▶", stopped: "■", error: "×" }[ev.type] || "·";
+    const icon = { sign: "⚑", alert: "!", alarm: "▲", alarm_revised: "↻", behaviour: "Δ", pack: "◆", records: "+", actors: "◉", messages: "↔", load: "▤", started: "▶", stopped: "■", error: "×" }[ev.type] || "·";
     const chips = [ev.record ? ent.rec(ev.record) : "", ...(Array.isArray(ev.records) ? ev.records.slice(0, 6).map((r) => ent.rec(r)) : []),
       ...(ev.actors || []).slice(0, 6).map((a) => ent.actor(a))].filter(Boolean).join(" ");
     const more = Array.isArray(ev.records) && ev.count > ev.records.length ? ` <span class="small muted">+${fmt(ev.count - Math.min(6, ev.records.length))} more</span>` : "";
     return `<div class="lvev lv-${esc(ev.type)}${ev.initial ? " lvinit" : ""}" style="${s ? `--sev:${s.color};--sevbg:${s.bg}` : ""}">
       <span class="lvicon" aria-hidden="true">${icon}</span>
       <div class="lvevb">
-        <div>${s && (ev.type === "alert" || ev.type === "sign" || ev.type === "alarm") ? `<span class="lvsev">${esc(ev.type === "alert" ? s.label : ev.type === "alarm" ? "main alarm" : FAMILY[ev.family]?.label || "sign")}</span> ` : ""}<b>${esc(ev.text)}</b>${ev.initial ? ' <span class="small muted">(already in the first load)</span>' : ""}</div>
+        <div>${s && (ev.type === "alert" || ev.type === "sign" || ev.type === "alarm") ? `<span class="lvsev">${esc(ev.type === "alert" ? s.label : ev.type === "alarm" ? "main alarm" : FAMILY[ev.family]?.label || "sign")}</span> ` : ""}${ev.type === "behaviour" ? '<span class="lvsev">heuristic</span> ' : ""}<b>${esc(ev.text)}</b>${ev.initial ? ' <span class="small muted">(already in the first load)</span>' : ""}</div>
         ${ev.why ? `<div class="small muted">${esc(ev.why)}</div>` : ""}
         ${ev.detail ? `<div class="small lvdetail">${esc(ev.detail)}</div>` : ""}
         ${ev.type === "alarm" && ev.trust ? `<div class="small lvtrust">How far to trust it: ${esc(ev.trust)}</div>` : ""}

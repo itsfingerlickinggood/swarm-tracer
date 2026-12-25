@@ -29,6 +29,9 @@ alarms are computed again over all records at each analysis, so on a trace whose
 estimated an alarm that was announced can move to another record or hour, or be withdrawn; that is
 logged as an event of type "alarm_revised". A new estimate of the time of the same record is not
 an event. Main alarms do not raise a toast in the app; a rule with the condition type "alarm" does.
+The log also holds events of type "behaviour" (severity info): entries of the behaviour-change heuristic
+(agenttrace/behavior_change.py) that are new in a load, each record announced once and never withdrawn. They are
+no sign, no alarm and no rule input; the first load gets one summary line instead of one line per entry.
 
 Alert rules
     GET  /api/x/rules            the saved rules (or the defaults)
@@ -53,7 +56,7 @@ import time
 import traceback
 from collections import Counter
 
-from . import alarm_evidence, baselines, insight, model, packs, reconstruct
+from . import alarm_evidence, baselines, behavior_change, insight, model, packs, reconstruct
 from .session import PACK_DIR, Session
 
 iso = reconstruct.iso
@@ -414,8 +417,10 @@ LIVE = {"thread": None, "stop": None, "path": None, "pack": "auto", "mapping": {
         # incremental reading (single JSON-lines files)
         "inc": None, "incremental": None, "reanalyze_s": None, "reanalyze_auto": True, "pending_records": 0,
         "records_read": 0, "read_offset": 0, "last_analysis": 0.0, "analysis_s": None,
-        "facts": None, "rules_now": None, "rules_fp": None}
+        "facts": None, "rules_now": None, "rules_fp": None,
+        "changes": 0}      # entries of the behaviour-change heuristic in the last analysis (not signs)
 MAX_EVENTS = 2000
+BEHAVIOUR_PER_LOAD = 10    # at most this many "behaviour" lines per load; the rest is one summary line
 
 
 def _now():
@@ -478,13 +483,24 @@ def _alarm_facts(s):
             for r in ew.get("alarms", []) if r["fired"]}
 
 
+def _change_facts(s):
+    """{record id: entry} of the behaviour-change heuristic (behavior_change.changes), in rank order."""
+    try:
+        out = behavior_change.changes(s)
+    except Exception:      # a heuristic must not stop live mode; the fault is printed, not hidden
+        traceback.print_exc()
+        return {}
+    return {x["record"]: x for x in out["items"]}
+
+
 def _facts(s):
     named = {a for a, ak in s.actor.values() if ak != "run"}
     sigs = insight.simulate(s)["signals"]
     return {"ids": set(s.by_id), "actors": named, "messages": len(s.flow["_deliveries"]),
             "pairs": {(d["from"], d["to"]) for d in s.flow["_deliveries"]},
             "signs": {g["key"]: g for g in sigs},
-            "records": len(s.events), "alarms": _alarm_facts(s)}
+            "records": len(s.events), "alarms": _alarm_facts(s),
+            "changes": _change_facts(s), "order_clock": bool(getattr(s, "order_clock", False))}
 
 
 REVISED = ("The alarms are computed again over all records at each analysis. Estimated times and the actor a thread is "
@@ -567,6 +583,33 @@ def _diff(prev, new, s, rules_now, rules_before):
             _log("alert", r["name"], severity=r["severity"], rule=r["id"], time=r["time"], record=r["record"],
                  actors=r["actors"], why=r["why"], harm_share_after=r.get("harm_share_after"), initial=first or None,
                  note=r.get("trust_note"))
+    _diff_changes(prev, new, first)
+
+
+def _diff_changes(prev, new, first):
+    """Log the entries of the behaviour-change heuristic that are new in this load (after the signs, alarms and
+    alerts, whose order is untouched). Keyed by record id and remembered across loads, so a record is announced
+    once even when a later analysis drops and lists it again; nothing is withdrawn."""
+    now = new.get("changes") or {}
+    told = set() if first else set(prev.get("changes_told") or prev.get("changes") or ())
+    fresh = [x for rid, x in now.items() if rid not in told]          # in rank order
+    new["changes_told"] = told | set(now)
+    if not fresh:
+        return
+    if first:
+        n = len(fresh)
+        _log("behaviour", f"{n:,} behaviour change{'s' if n != 1 else ''} already present "
+                          "(heuristic; Forensics > Behaviour changes lists them)", severity="info", count=n, initial=True)
+        return
+    for x in fresh[:BEHAVIOUR_PER_LOAD]:
+        # under the order-only clock the times are positions in the file: the line then carries no time
+        _log("behaviour", "Behaviour change (heuristic): " + x["why"], severity="info",
+             time=None if new.get("order_clock") else x["time"], record=x["record"],
+             actors=[x["actor"]] if x["actor"] else None, why=behavior_change.FEED_WHY)
+    k = len(fresh) - BEHAVIOUR_PER_LOAD
+    if k > 0:
+        _log("behaviour", f"{k:,} more behaviour change{'s' if k != 1 else ''} in this load "
+                          "(heuristic; Forensics > Behaviour changes lists them)", severity="info", count=k)
 
 
 def _load_once(state, rows=None):
@@ -613,6 +656,7 @@ def _load_once(state, rows=None):
             took = round(time.time() - t0, 2)
             LIVE.update({"records": sess.summary()["records"], "actors": len(f["actors"]), "messages": f["messages"],
                          "signs": len(f["signs"]), "alarms": len(f["alarms"]), "loads": LIVE["loads"] + 1, "last_load": _now(),
+                         "changes": len(f["changes"]),
                          "load_s": took, "analysis_s": took, "error": None, "note": None,
                          "facts": f, "rules_now": now, "rules_fp": fp})
         except ValueError as e:
@@ -881,7 +925,7 @@ def live_start(state, q, body):
                  "actors": 0, "messages": 0, "signs": 0, "alarms": 0, "last_load": None, "load_s": None,
                  "inc": None, "incremental": None, "reanalyze_s": reanalyze, "reanalyze_auto": reanalyze is None,
                  "pending_records": 0, "records_read": 0, "read_offset": 0, "last_analysis": 0.0, "analysis_s": None,
-                 "facts": None, "rules_now": None, "rules_fp": None})
+                 "facts": None, "rules_now": None, "rules_fp": None, "changes": 0})
     _log("started", f"Watching {path} every {interval:g} s.")
     th = threading.Thread(target=_run, args=(state, stop), name="swarmtracer-live", daemon=True)
     LIVE["thread"] = th
@@ -913,6 +957,8 @@ def live_status(state, q):
             "load_s": LIVE["load_s"], "loading": LIVE["loading"], "loads": LIVE["loads"], "records": LIVE["records"],
             "actors": LIVE["actors"], "messages": LIVE["messages"], "signs": LIVE["signs"],
             "main_alarms": LIVE.get("alarms", 0),      # how many of the four main alarms have fired in the data read so far
+            # entries of the behaviour-change heuristic in the last analysis; they are not among "signs"
+            "behaviour_changes": LIVE.get("changes", 0),
             "error": LIVE["error"], "note": LIVE["note"], "seq": LIVE["seq"], "events": evs,
             "dataset_is_live": bool(LIVE["session"] is not None and s is LIVE["session"]),
             # incremental reading: whether it is on, rows read so far, and new rows waiting for the

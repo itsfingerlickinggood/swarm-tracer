@@ -47,6 +47,8 @@ A token is not an agent. This tab proposes identities that are probably one agen
 
 Deeper analyses in a side menu: trace any string, credential lifecycles, command and control, dead drops, search, program evolution, the stage ladder, lead–lag, anomalies, a story written from the data, what-if decisions, a reference comparison, chain of custody, SOC exports and the tool's measured accuracy. See [Forensics](forensics.md).
 
+**Behaviour changes** (under "How agents behaved") lists actors that start doing something new: the first action with an intent a named actor, or a thread, had not shown in its earlier history (at least 3 earlier actions over at least 6 hours; buttons raise the floor). It is a heuristic for where to look, not a sign: new is not hostile, and the thresholds were chosen on one staged run.
+
 ## Compare
 
 Load a second swarm, from a path or from the library of past incidents, and compare them measure by measure: size, dated share, groups, message speed, spread, which signs fired first and with how much harm still to come.
@@ -80,6 +82,8 @@ python3 -m agenttrace.tools.replay_feed redacted.jsonl /tmp/feed.jsonl --rate 20
 ```
 
 then start live mode on `/tmp/feed.jsonl`.
+
+**Behaviour changes in the feed.** A record that becomes an entry of the behaviour-change list (Forensics, Behaviour changes) appears in the feed once, marked "heuristic", at severity info: new for its history, not shown to be hostile. It is not counted among the signs, raises no toast and no rule reads it. Entries already present at the first load get one summary line; a load with more than ten new entries lists ten and counts the rest.
 
 
 **Main alarms in the feed.** Each of the four main alarms (new host, secrets search, distinct actors, volume) appears in the feed once, the first time it fires, marked "main alarm": with the record or the hour's actors it rests on, one line of evidence (the host and the record; the matched text; the hour's count against its line), and a line "How far to trust it". Two of the four (new host, volume) fired on honest work in every control world of the one staged run they were checked on, and the feed says so beside them. The count above the feed reads "(N signs, K main alarms, M alerts)".
