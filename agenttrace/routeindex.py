@@ -188,11 +188,13 @@ ROUTES = {
         "Watch a growing trace file or folder under an allowed folder. 409 while an upload is being received or analyzed.",
         '{"path": text, "pack": text, "interval_s": number, "map": {role: column}, "reanalyze_s": number | "auto"}'),
     ("GET", "/api/x/live_status"): ("Live mode and alert rules", {"since": "only events after this seq (not a number: taken as 0)"},
-        "What live mode is watching, its counts, and its latest events (at most 300).", None),
+        "What live mode is watching, its counts, and its latest events (at most 300 of the types the log always had, and beside "
+        "them at most 100 main-alarm lines and 100 behaviour lines).", None),
     ("POST", "/api/x/live_stop"): ("Live mode and alert rules", {}, "Stop live mode; answers as live_status.", None),
-    ("GET", "/api/x/rules"): ("Live mode and alert rules", {}, "The alert rules in force, the defaults, the shipped rule sets, and where rules are saved.", None),
+    ("GET", "/api/x/rules"): ("Live mode and alert rules", {}, "The alert rules in force and where they come from, the defaults, the shipped rule sets, and where rules are saved.", None),
     ("POST", "/api/x/rules"): ("Live mode and alert rules", {},
-        "Save the alert rules, take a shipped rule set, or go back to the defaults; answers as GET rules.",
+        "Save the alert rules, take a shipped rule set, or go back to the defaults (reset deletes the saved file; preset default "
+        "saves the default rules instead when SWARM_TRACER_RULES_PRESET names another set); answers as GET rules.",
         '{"rules": [...]} or {"reset": true} or {"preset": "default" | "quiet"}'),
     ("GET", "/api/x/rules_eval"): ("Live mode and alert rules", {}, "Every rule evaluated on the loaded dataset: whether and on which records it fires, and what its conditions rest on.", None),
     # ---------------------------------------------------------------- Case file, labels and ground truth
@@ -315,7 +317,8 @@ FIELDS = {
     ("GET", "/api/x/online_replay"): {
         "thread_votes_stopped_at": "number of the first record whose thread votes were not taken, or null",
         "thread_votes_stop_mattered": "true when that came before the distinct-actor alarm fired",
-        "keep_votes": "false unless SWARM_TRACER_ONLINE_KEEP_VOTES=1",
+        "keep_votes": "false unless SWARM_TRACER_ONLINE_KEEP_VOTES is switched on (anything but empty, 0, no, false, off)",
+        "behaviour_changes.memory.thread_votes": "threads in the vote table the behaviour-change list keeps for itself after the signs' votes stopped; 0 when they never stopped",
         "approximations": "where the stream differs from the batch replay, as sentences",
         "behaviour_changes": "the behaviour-change heuristic run in file order: heuristic, note, limits, total, items, memory, cap, kept, approximation",
         "events[].seen_how": "only on the event of a first use of an item seen earlier: the class of that sighting, with seen_record",
@@ -323,14 +326,20 @@ FIELDS = {
     ("GET", "/api/x/live_status"): {
         "main_alarms": "how many main alarms have fired in the data read so far",
         "behaviour_changes": "entries of the behaviour-change heuristic in the last analysis; not counted in signs",
-        "events[].type": "only when the log holds events: among others alarm (a main alarm, logged once), alarm_revised (it moved or was withdrawn) and behaviour (a behaviour-change entry, severity info)",
+        "events": "the newest 300 events of the types the log always had, and beside them the newest 100 of alarm, alarm_revised and alert_revised together and the newest 100 of behaviour, in the order logged",
+        "events[].type": "only when the log holds events: among others alarm (a main alarm, logged once), alarm_revised (it moved or was withdrawn), alert_revised (an alert announced before fires elsewhere now, or no longer) and behaviour (a behaviour-change entry, severity info)",
+        "events[].order_clock": "only on alarm and alarm_revised events under the order-only clock: true; the event then has no time and no was",
+        "events[].was": "only on alarm_revised and alert_revised events: the time announced before",
+        "events[].initial": "only on events of a first load, which is also the load after the watched file was replaced or truncated: true",
         "events[].note": "only on alert and sign events: what the rule's conditions or the sign rest on, or null",
     },
     ("GET", "/api/x/rules"): {
         "presets": "the shipped rule sets default and quiet, each with rules and note",
         "condition_types": "the condition types a rule may use, with alarm among them",
+        "in_force": "where the rules in force come from: saved (a rules file), else the set SWARM_TRACER_RULES_PRESET names (quiet), else default",
     },
     ("GET", "/api/x/rules_eval"): {
+        "rules[].alarm": "only when the rule fired on an alarm condition: the id of the alarm that fired first",
         "rules[].trust_note": "what the rule's conditions rest on, or null",
         "rules[].preset_note": "only on an unchanged rule of the quiet set: that the set was chosen after one staged run (a fit, not a test)",
         "rules[].hindsight": "true for a default rule under a pack the defaults were written on, and for a rule written or changed while this dataset was loaded: its timing is then hindsight, not a test (hindsight_note)",

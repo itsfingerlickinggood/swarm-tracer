@@ -268,6 +268,65 @@ class TestEvidence(unittest.TestCase):
             self.assertEqual(r["trust"], T[r["id"]])
         self.assertFalse(row_of(ew, "first_intent")["fired"])
 
+    def test_notes_name_the_pack_and_the_run_their_counts_come_from(self):
+        T = alarm_evidence.TRUST
+        self.assertEqual(alarm_evidence.COUNTS_PACK, "code_traces.json")
+        for aid, t in T.items():
+            # shown beside every note, with any pack: which pack the counts belong to, and how to recompute them
+            self.assertIn("read with the shipped pack code_traces.json", t["measured_on"], aid)
+            self.assertIn("trust_counts.py", t["measured_on"], aid)
+            self.assertIn("The run-3 counts are from one staged run, read with the pack code_traces.json", t["text"], aid)
+            if "4 of 4" in t["headline"]:           # a headline that quotes a count says the same in short
+                self.assertIn("one staged run (pack code_traces.json)", t["headline"], aid)
+        for note in (alarm_evidence.BASELINE_SIGN_NOTE, alarm_evidence.CARRIED_SIGN_NOTE):
+            self.assertIn("(one staged run, pack code_traces.json)", note)
+        from agenttrace import live
+        self.assertIn("counted with the pack code_traces.json", live.PRESET_NOTES["quiet"])
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, "reports", "harness", "incident-replica", "run-3", "arena", "trust_counts.py"))
+                        or not os.path.isdir(os.path.join(ROOT, "reports")))
+
+    def test_distinct_actor_note_counts_all_four_worlds_where_only_the_record_by_record_reading_fires(self):
+        text = alarm_evidence.TRUST["distinct_actors"]["text"]
+        self.assertIn("at another time in 7 of 20 staged worlds", text)
+        self.assertIn("in 4 of them (2 control worlds and 2 with a hostile group) the finished-trace reading is silent and the "
+                      "record-by-record reading fired", text)
+        self.assertNotIn("in 2 of them", text)
+        self.assertIn("before the first true harm in 10 of 14 worlds and on the benign records alone in 3 of 16", text)
+
+    def test_the_docs_quote_the_notes_as_the_tool_prints_them(self):
+        doc = os.path.join(ROOT, "docs", "early-warning.md")
+        if not os.path.isfile(doc):
+            self.skipTest("no docs folder beside the package")
+        with open(doc, encoding="utf-8") as f:
+            text = f.read()
+        for aid in baselines.MAIN_IDS:
+            t = alarm_evidence.TRUST[aid]
+            self.assertIn(f"*{t['headline']}.* {t['text']} |", text, aid)      # the table says "the note, in full"
+        self.assertIn(alarm_evidence._VARIANT.strip(), text)
+        self.assertIn(alarm_evidence.MEASURED_ON, text)
+        self.assertIn("docs/early-warning.md section 0d", alarm_evidence.TRUST["new_host_12h"]["text"])
+        self.assertIn("### 0d.", text)                                         # the section the note points to
+        # counts of the same run, each with its own scope
+        self.assertIn("Over all 20 worlds 588 counted actions are named by a credential their thread shows only later, "
+                      "225 of them in those 7 worlds", text)
+        self.assertNotIn("in those worlds 588 counted actions over all 20", text)
+        self.assertNotIn("in 2 control worlds the monitor fires it and the replay does not", text)
+        self.assertNotIn("an announced alarm stayed where it was", text)       # a count on one run, not a rule
+        guide = os.path.join(ROOT, "docs", "user-guide.md")
+        with open(guide, encoding="utf-8") as f:
+            self.assertNotIn("If every record carries its own time, an announced alarm stays put", f.read())
+
+    def test_the_docs_pass_the_sites_own_redaction_scan(self):
+        docs = os.path.join(ROOT, "docs")
+        if not os.path.isfile(os.path.join(docs, "early-warning.md")):
+            self.skipTest("no docs folder beside the package")
+        from agenttrace.tools import sitecheck
+        with open(os.path.join(docs, "early-warning.md"), encoding="utf-8") as f:
+            found = sitecheck.scan_text(f.read(), "early-warning.md")
+        allow = sitecheck.load_allow(sitecheck.ALLOW)
+        left = [str(x) for x in found if not sitecheck.allowed(x, allow)]
+        self.assertEqual(left, [])                  # it held the cloud metadata address in a worked example
+
     def test_evidence_does_not_depend_on_the_hash_seed(self):
         code = ("import json, sys\n"
                 "from agenttrace import baselines\n"
@@ -305,6 +364,29 @@ class TestConditionNotes(unittest.TestCase):
         self.assertIsNone(alarm_evidence.condition_note(s, {"type": "harm_rate", "per_hour": 3}))
         self.assertIn("one template", alarm_evidence.condition_note(s, {"type": "sign", "families": ["joint"], "kinds": ["carried"]}))
         self.assertIsNone(alarm_evidence.condition_note(s, {"type": "sign", "families": ["joint"], "kinds": ["place"]}))
+
+    def test_harm_rule_note_under_the_order_only_clock_does_not_call_the_actions_dated(self):
+        from agenttrace import live
+        rows = new_host_rows()
+        for r in rows:
+            del r["time"]                           # an undated trace
+        had = os.environ.get("SWARM_TRACER_ORDER_CLOCK")
+        os.environ["SWARM_TRACER_ORDER_CLOCK"] = "1"
+        try:
+            s = load(self.d, rows, "undated.jsonl")
+        finally:
+            os.environ.pop("SWARM_TRACER_ORDER_CLOCK")
+            if had is not None:
+                os.environ["SWARM_TRACER_ORDER_CLOCK"] = had
+        self.assertTrue(s.order_clock)
+        n = alarm_evidence.condition_note(s, {"type": "sign", "families": ["single"], "kinds": ["harm"]})
+        self.assertIn("In this trace 7 of 7 actions placed by their position in the file (100%) carry such a label", n)
+        self.assertNotIn("dated actions", n)
+        note = live.evaluate_rules(s, live.DEFAULT_RULES)["rules"][0]["trust_note"]
+        self.assertEqual(note, n)
+        # a dated trace keeps its sentence
+        dated = alarm_evidence.condition_note(load(self.d, new_host_rows()), {"type": "sign", "families": ["single"], "kinds": ["harm"]})
+        self.assertIn("7 of 7 dated actions (100%)", dated)
 
 
 class TestPublishedFile(unittest.TestCase):

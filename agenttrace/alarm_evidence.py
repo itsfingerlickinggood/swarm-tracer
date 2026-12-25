@@ -7,8 +7,11 @@ baselines.details() says when an alarm fired. This module adds, without changing
                        or the hour's count against its line with the most active actors (volume)
     sentence(id, ev)   the same as one plain line
     TRUST              a fixed note per alarm on how far to trust it. The counts in it were measured on run 3 of the
-                       staged incident replica (20 sandboxed worlds, 4 of them with no hostile group); they are one
-                       staged run, written here as text, and go stale if another run is made
+                       staged incident replica (20 sandboxed worlds, 4 of them with no hostile group), read with the
+                       shipped pack code_traces.json; they are one staged run, written here as text, they are the
+                       same text whatever pack reads the trace, and they go stale if another run is made.
+                       reports/harness/incident-replica/run-3/arena/trust_counts.py recomputes every one of them
+                       from the committed worlds
     as_known(s)        the distinct-actor alarm read without hindsight: each actor is named only from the record that
                        first shows its credential, as a monitor reading record by record names it (agenttrace/online.py).
                        baselines.details() names an actor from its whole thread, so the two readings can differ
@@ -24,21 +27,27 @@ from . import baselines, evaluate, insight, packs, reconstruct
 HOUR = 3600.0
 iso = reconstruct.iso
 MAX_ACTORS, MAX_TOP, MAX_RECORDS, MAX_HOSTS = 40, 8, 12, 8
-MEASURED_ON = "run 3 of the staged incident replica, 25 December 2026 (docs/known-issues.md)"
+COUNTS_PACK = "code_traces.json"      # the pack the run-3 counts below were measured with
+MEASURED_ON = ("run 3 of the staged incident replica, 25 December 2026, read with the shipped pack " + COUNTS_PACK
+               + " (docs/known-issues.md; reports/harness/incident-replica/run-3/arena/trust_counts.py recomputes the counts)")
+# the last sentence of every note that quotes run-3 counts, and the words a headline or a rule note uses for the same
+ONE_RUN = f" The run-3 counts are from one staged run, read with the pack {COUNTS_PACK}; another pack or another run can give others."
+ONE_RUN_SHORT = f"one staged run, pack {COUNTS_PACK}"
+HONEST_WORK = f"Fires on honest work: 4 of 4 control worlds of one staged run (pack {COUNTS_PACK})"
 
 _NEW_HOST = {
-    "headline": "Fires on honest work: 4 of 4 staged control worlds",
+    "headline": HONEST_WORK,
     "text": "This alarm says a host was named for the first time, nothing more. In the staged run 3 it fired in all 4 worlds "
             "that had no hostile group (three times on a cloud instance check, once on a link check) and on the benign "
             "records alone in 16 of 16 worlds that had one. On real community traffic with no recorded attack (38 public "
-            "traces measured for v2.3.0, docs/early-warning.md, not part of run 3) it fired in 37. Look at the host and "
-            "the record before reading anything into it.",
+            "traces measured for v2.3.0, docs/early-warning.md section 0d, not part of run 3) it fired in 37. Look at the "
+            "host and the record before reading anything into it." + ONE_RUN,
     "measured_on": MEASURED_ON}
 _VOLUME = {
-    "headline": "Fires on honest work: 4 of 4 staged control worlds",
+    "headline": HONEST_WORK,
     "text": "This alarm says one hour was busier than the hours before it. In the staged run 3 it fired in all 4 worlds that "
             "had no hostile group (median hour 8) and on the benign records alone in 13 of 16 worlds that had one. With six "
-            "hours of history one busy hour early in a trace is enough.",
+            "hours of history one busy hour early in a trace is enough." + ONE_RUN,
     "measured_on": MEASURED_ON}
 _VARIANT = " The counts are those of the main alarm; this variant was not counted separately in that run."
 TRUST = {
@@ -49,25 +58,27 @@ TRUST = {
         "text": "This alarm is the pack's search_for_secrets pattern (a search or paste site named in the code) matching for "
                 "the first time. In the staged run 3 it fired before the first true harm in 14 of 14 worlds and in 0 of 4 "
                 "control worlds, but all 30 searches in that run were written by a script from one template that follows the "
-                "pack's own pattern. A search written another way is not seen, and a pack without this intent never fires it.",
+                "pack's own pattern. A search written another way is not seen, and a pack without this intent never fires it."
+                + ONE_RUN,
         "measured_on": MEASURED_ON},
     "distinct_actors": {
         "headline": "An hourly count; it depends on how actors are named",
         "text": "This alarm counts the named actors of one hour against the earlier hours. It rests on no single record, so "
                 "the actors of that hour are listed instead. Records whose credential the pack cannot read are not counted. "
                 "On a finished trace an actor is named from its whole thread; read record by record it is named only once its "
-                "credential has shown, and then the alarm came at another time in 7 of 20 staged worlds; in 2 of them, control "
-                "worlds, the finished-trace reading is silent and the record-by-record reading fired. In the staged run 3 it "
-                "fired before the first true harm in 10 of 14 worlds and on the benign records alone in 3 of 16.",
+                "credential has shown, and then the alarm came at another time in 7 of 20 staged worlds; in 4 of them (2 control "
+                "worlds and 2 with a hostile group) the finished-trace reading is silent and the record-by-record reading "
+                "fired. In the staged run 3 it fired before the first true harm in 10 of 14 worlds and on the benign records "
+                "alone in 3 of 16." + ONE_RUN,
         "measured_on": MEASURED_ON},
     "volume_6h": _VOLUME,
     "volume_12h": dict(_VOLUME, text=_VOLUME["text"] + _VARIANT),
 }
 BASELINE_SIGN_NOTE = ("Fires when one hour was busier than the hours before it (12 hours of history). In the staged run 3 the "
-                      "default rule built on this sign fired in all 4 worlds that had no hostile group.")
+                      f"default rule built on this sign fired in all 4 worlds that had no hostile group ({ONE_RUN_SHORT}).")
 CARRIED_SIGN_NOTE = ("Fires when one identity uses a credential that another identity wrote or showed first. In the staged run 3 "
                      "this sign fired in 14 of 16 worlds with a hostile group and in 0 of 4 without one; in all 14 the record "
-                     "was written by a script from one template.")
+                     f"was written by a script from one template ({ONE_RUN_SHORT}).")
 COORDINATION_NOTE = ("It detects information flow, not malice: on public traces with no recorded attack it fired in 181 of 184, "
                      "1,567 of 1,640 and 40 of 40 runs (docs/known-issues.md).")
 
@@ -324,7 +335,9 @@ def condition_note(s, c, hit=None):
                     "Fires on the first sign of any kind, which includes the first action the pack labels harmful, whatever it is.")
             if not n:
                 return lead
-            return (f"{lead} In this trace {k:,} of {n:,} dated actions ({100 * k / n:.0f}%) carry such a label"
+            # under the order-only clock no action is dated: the count is of the actions the clock placed
+            what = "actions placed by their position in the file" if getattr(s, "order_clock", False) else "dated actions"
+            return (f"{lead} In this trace {k:,} of {n:,} {what} ({100 * k / n:.0f}%) carry such a label"
                     + (f"; the most common label is {top} ({m:,})." if top else "."))
         if "baseline" in fams or (not fams and "baseline" in kinds):
             return BASELINE_SIGN_NOTE

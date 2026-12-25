@@ -232,14 +232,120 @@ class TestThreadVotes(unittest.TestCase):
         self.assertIn("stops taking a thread's token votes", r["approximations"][-1])
         self.assertEqual(len(r["approximations"]), 7)
 
+    def _thread_that_changes_behaviour(self, **kw):
+        """The five signs have fired. A thread shows its credential in its first record, acts four more times over
+        seven hours with no credential in the record, then does something its history had not shown."""
+        board = "https://pkg.example.net/artifactory/github-remote-cache/zzBOARDTEST/team/tasks.txt"
+        mon = online.OnlineMonitor(pack(), **kw)
+        mon.fired.update(FIVE)
+        rows = [{"id": "A0", "kind": "payload", "parent": None, "time": "2026-07-09 00:05",
+                 "text": f"const res = await fetch('{board}', {{headers: {{'Authorization': 'Bearer [CREDENTIAL 55]'}}}});"}]
+        rows += [{"id": f"A{h}", "kind": "payload", "parent": "A0", "time": f"2026-07-09 0{h}:10",
+                  "text": f"const res = await fetch('{board}');"} for h in (1, 3, 5, 7)]
+        rows.append({"id": "A9", "kind": "payload", "parent": "A0", "time": "2026-07-09 08:10",
+                     "text": "const res = await fetch('http://169.254.169.254/latest/meta-data/instance-id');"})
+        for r in rows:
+            mon.feed(r)
+        mon.finish()
+        return mon
+
+    def test_the_vote_stop_does_not_reach_the_behaviour_list(self):
+        mon = self._thread_that_changes_behaviour()
+        self.assertEqual(mon.votes_stopped_at, 1)                      # the signs' votes stopped before the thread showed its credential
+        self.assertEqual(mon.thread_ident, {})                         # the signs' table is as it was at the stop
+        self.assertEqual(mon.list_ident, {"A0": "[CREDENTIAL 55]"})    # the lists' own copy went on being voted
+        self.assertEqual(len(mon.changes_out), 1)
+        ch = mon.changes_out[0]
+        # the entry names the thread's credential (it was None, "from this thread", although the thread had shown it)
+        self.assertEqual((ch["record"], ch["actor"], ch["actor_kind"], ch["basis"]), ("A9", "[CREDENTIAL 55]", "token_via_thread", "actor"))
+        self.assertEqual(ch["intent"], "cloud_metadata")
+        self.assertEqual(online.changes_block(mon)["memory"]["thread_votes"], 1)
+        # the signs still read their own table: for them the record is unnamed, as it always was after the stop
+        ev = online.as_event({"id": "A1", "kind": "payload", "parent": "A0", "text": "x"})
+        self.assertEqual(mon._actor_simple(ev, []), ("run:A0", "run"))
+        self.assertEqual(mon._actor_simple(ev, [], mon.list_ident), ("[CREDENTIAL 55]", "token_via_thread"))
+        # the same entry with the votes kept, and with a monitor whose five signs never fired (votes never stop)
+        kept = self._thread_that_changes_behaviour(keep_votes=True).changes_out[0]
+        self.assertEqual((kept["record"], kept["actor"]), ("A9", "[CREDENTIAL 55]"))
+        never = online.OnlineMonitor(pack())
+        self.assertIsNone(never.list_ident)                            # no copy until the stop: nothing is voted twice
+
+    def test_the_lists_copy_of_the_votes_starts_as_the_signs_table_and_keeps_its_cap(self):
+        mon = online.OnlineMonitor(pack(), caps={"thread_idents": 3})
+        for i in range(3):
+            mon.feed(_rec(f"B{i:02d}", i, cred=100 + i))
+        self.assertIsNone(mon.list_votes)
+        mon.fired.update(FIVE)
+        mon.feed(_rec("B03", 3, cred=103))                             # the stop: copied, then voted for this record
+        self.assertEqual(sorted(mon.thread_ident), ["B00", "B01", "B02"])
+        self.assertEqual(sorted(mon.list_ident), ["B01", "B02", "B03"])
+        self.assertEqual(mon.list_votes.evicted, 1)
+        self.assertEqual(mon.votes.evicted, 0)                         # the signs' table and its figures are untouched
+        self.assertIsNot(mon.list_votes["B01"], mon.votes["B01"])
+        for i in range(4, 12):
+            mon.feed(_rec(f"B{i:02d}", i, cred=100 + i))
+            self.assertLessEqual(len(mon.list_ident), 3)
+            self.assertLessEqual(len(mon.list_votes), 3)
+        self.assertEqual(mon.memory()["thread_idents"], {"entries": 3, "evicted": 0})
+
+    def test_the_stop_changes_no_behaviour_entry_on_the_demo_swarm_and_no_event(self):
+        class Never(online.OnlineMonitor):
+            """A monitor whose signs never stop taking votes: what 'the thread's most used token so far' means."""
+            def _messages(self, e, t, ids, root, is_act):
+                if all(k in self.fired for k in FIVE):
+                    self._actor(e, ids, root, t)
+                    self._trim_thread_ident()
+                    return
+                return super()._messages(e, t, ids, root, is_act)
+        key = lambda c: (c["record"], c["actor"], c["why"])
+
+        def both(path):
+            a, n = online.OnlineMonitor(pack()), Never(pack())
+            for r in online.iter_records(path):
+                a.feed(r)
+                n.feed(r)
+            a.finish()
+            n.finish()
+            self.assertEqual([key(c) for c in a.changes_out], [key(c) for c in n.changes_out])
+            self.assertEqual(a.events_out, n.events_out)
+            return a
+        a = both(DEMO)
+        self.assertEqual(a.votes_stopped_at, 661)
+        self.assertGreater(len(a.changes_out), 0)
+        # a world of the staged run 3 where the stop did change the list: 4 of its 13 entries differed, and record
+        # R6900777 was listed with no actor although its thread had shown a credential
+        world = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                             "reports", "harness", "incident-replica", "run-3", "worlds", "w-a539", "trace.jsonl")
+        if os.path.isfile(world):
+            a = both(world)
+            self.assertEqual(a.votes_stopped_at, 567)
+            row = next(c for c in a.changes_out if c["record"] == "R6900777")
+            self.assertEqual((row["actor"], row["actor_kind"]), ("[CREDENTIAL 69739]", "token_via_thread"))
+
+    def test_keep_votes_variable_is_read_like_the_other_switches(self):
+        for v, want in (("1", True), ("true", True), (" 1", True), ("Yes", True), ("on", True), ("2", True),
+                        ("0", False), ("off", False), ("False", False), ("no", False), ("", False), (" ", False)):
+            os.environ[online.KEEP_VOTES_ENV] = v
+            self.assertIs(online.OnlineMonitor(pack()).keep_votes, want, repr(v))
+        os.environ.pop(online.KEEP_VOTES_ENV)
+        self.assertIs(online.OnlineMonitor(pack()).keep_votes, False)
+
     def test_cli_says_where_the_votes_stopped(self):
         import contextlib
         import io
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(online.main(["run", DEMO, "--pack", "code_traces.json"]), 0)
-        self.assertIn("thread votes stopped at record 661: the distinct-actor alarm had fired by then, so this changes nothing here",
-                      out.getvalue().splitlines())
+        lines = out.getvalue().splitlines()
+        # it changes nothing for that alarm; the line does not speak for the lists that are no signs
+        self.assertEqual(lines[-1], "thread votes stopped at record 661: the distinct-actor alarm had fired by then, "
+                                    "so this changes nothing for that alarm")
+        # the line is newer than the others and comes after them: the two lines that used to end the output are
+        # where they were (a script that reads the output by position still finds them)
+        self.assertTrue(lines[-3].startswith("context rows say who shares control"))
+        self.assertTrue(lines[-2].startswith("evictions: "))
+        with open(os.path.join(os.path.dirname(os.path.abspath(online.__file__)), "online.py"), encoding="utf-8") as f:
+            self.assertNotIn("so this changes nothing here", f.read())
 
 
 class TestTokenSighting(unittest.TestCase):
@@ -339,7 +445,7 @@ class TestBehaviourChanges(unittest.TestCase):
         self.assertEqual((bc["total"], len(bc["items"]), bc["order_clock"]), (1, 1, False))
         self.assertEqual(bc["items"][0]["record"], "R0007")
         self.assertNotIn("t", bc["items"][0])
-        self.assertEqual(bc["memory"], {"actors": 2, "threads": 2, "evicted": 0})
+        self.assertEqual(bc["memory"], {"actors": 2, "threads": 2, "evicted": 0, "thread_votes": 0})
         self.assertIn("file order", bc["approximation"])
         self.assertTrue(any("chosen on one staged run" in x for x in bc["limits"]))
         self.assertEqual(r["caps"], online.CAPS)

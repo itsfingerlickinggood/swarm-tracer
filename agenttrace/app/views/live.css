@@ -54,7 +54,7 @@
 @keyframes lvin{from{transform:translateY(12px);opacity:0}}
 /* main alarms in the feed (the green of the main-alarm tiles), and the notes on how far to trust an alarm or a rule */
 .lvev.lv-alarm{border-left-color:#0f766e;background:#f6fbfa} .lvev.lv-alarm .lvsev{background:#0f766e}
-.lvev.lv-alarm_revised{background:#fff}
+.lvev.lv-alarm_revised,.lvev.lv-alert_revised{background:#fff}
 .lvdetail{margin-top:2px;overflow-wrap:anywhere}
 .lvtrust{color:var(--muted);font-size:12px;margin-top:3px}
 .lvquiet{margin:6px 0 0}

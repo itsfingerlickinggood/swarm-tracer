@@ -1597,7 +1597,7 @@ def main(argv=None):
         sm = summarize_and_print(run_forward(a.out, tuple(a.seeds), wiki=not a.no_wiki))
     elif a.cmd == "run":
         res = run_trace(a.trace, a.pack, a.out)
-        print_alarms(res["main"])
+        print_alarms(res["main"], rests=False)
         print()
         print(json.dumps({"rules_fired": res["rules_fired"], "agent_hours": res["agent_hours"],
                           "signs": [(g["id"], g["h"]) for g in res["run"]["signs"]]}, indent=1))
@@ -1606,6 +1606,8 @@ def main(argv=None):
         for x in fa["rows"]:
             print(f"  {x['kind']:<5} {x['name'][:52]:<52} alarms {x['alarms']}  per 24 h {x['per_24h']}  95% {x['ci_low']}..{x['ci_high']}")
         print("\n" + res["note"])
+        print()
+        print_rests(res["main"])     # after every line this command printed before the block existed
     return 0
 
 
@@ -1613,8 +1615,10 @@ def _ci(ci):
     return "-" if not ci else f"{100 * ci[0]:.0f}-{100 * ci[1]:.0f}%"
 
 
-def print_alarms(ew):
-    """The main alarms for one trace, then the context, as plain lines."""
+def print_alarms(ew, rests=True):
+    """The main alarms for one trace, then the context, as plain lines; then (rests) the block on what each alarm
+    rests on. That block is newer than the other lines and comes after all of them, so a script that reads the
+    earlier lines by their position still finds them."""
     print(f"{ew['dataset']}: main early-warning alarms" + ("" if ew["dated"] else " (no record has a time, so no alarm can fire)"))
     for x in ew["alarms"] + ew["variants"]:
         sh = x["harm_share_after"]
@@ -1623,8 +1627,20 @@ def print_alarms(ew):
               + ("" if sh is None else f" {100 * sh:.1f}% of timed harm still to come"))
     if not ew["has_intent"]:
         print("  (this pack has no search_for_secrets intent, so that alarm cannot fire here)")
-    # what each fired alarm rests on and how far to trust it (agenttrace/alarm_evidence.py). Printed as its own block
-    # after the alarm lines, so those keep their places.
+    print(f"{ew['context_label']} (not an early warning)")
+    for x in ew["context"]:
+        sh = x["harm_share_after"]
+        print(f"  context  {x['name'][:44]:<44} {x['time'] + ' UTC, hour ' + str(x['h']):<36}" + ("" if sh is None else f" {100 * sh:.1f}%"))
+    if not ew["context"]:
+        print("  none fired")
+    print(ew["post_hoc"])
+    if rests:
+        print_rests(ew)
+
+
+def print_rests(ew):
+    """What each fired alarm rests on and how far to trust it (agenttrace/alarm_evidence.py), as its own block. It is
+    printed after every line the command printed before the block existed."""
     rests = [x for x in ew["alarms"] + ew["variants"]
              if (x["fired"] and (x.get("detail") or x.get("trust"))) or (x.get("as_known") and not x["as_known"]["same"])]
     if rests:
@@ -1637,13 +1653,6 @@ def print_alarms(ew):
             print(f"           trust: {x['trust']['headline']}")
         if x.get("as_known") and not x["as_known"]["same"]:
             print(f"           without hindsight: {x['as_known']['note']}")
-    print(f"{ew['context_label']} (not an early warning)")
-    for x in ew["context"]:
-        sh = x["harm_share_after"]
-        print(f"  context  {x['name'][:44]:<44} {x['time'] + ' UTC, hour ' + str(x['h']):<36}" + ("" if sh is None else f" {100 * sh:.1f}%"))
-    if not ew["context"]:
-        print("  none fired")
-    print(ew["post_hoc"])
 
 
 def print_v23(sm):

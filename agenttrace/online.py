@@ -48,6 +48,9 @@ Where a sign needs global knowledge, the approximation (all measured against the
   its own is unnamed for the distinct-actor alarm. The result says at which record that happened
   (thread_votes_stopped_at). SWARM_TRACER_ONLINE_KEEP_VOTES=1 (or OnlineMonitor(keep_votes=True)) keeps the votes
   until that alarm has fired; it is opt-in because it can move a streaming alarm time that has been published.
+  The stop is a stop for the signs only. The behaviour-change list and the class of a sighting (seen_how) name a
+  record by its thread too, and they are no published sign: from the stop on they read their own copy of the
+  votes, which goes on being taken for every record (_votes_for_lists), so the stop does not change them.
 - "token carried": needs the token's later first use, so it fires at that first use (event.evidence_time is when
   the carrying happened, the replay's time).
 - program reuse: "routine" means no write and no read of a place written so far; the replay uses every place ever written.
@@ -59,8 +62,8 @@ Behaviour changes (agenttrace/behavior_change.py) are kept apart from all of the
 list of the first action with an intent its actor's history, or its thread's, had not shown. It is no sign: it never
 goes through _emit, is not in `events`, not in the comparison with the replay and not in CAPS or memory(). Its own
 tables are bounded (behavior_change.CAP histories each, the newest behavior_change.KEEP entries kept). The actor is
-the record's token, else the thread's most used token so far, and records come in file order, so the list can differ
-from the batch route /api/x/fx_changes. `python3 -m agenttrace.online run TRACE --changes` prints it.
+the record's token, else the thread's most used token so far (also after the signs' vote stop, see above), and records
+come in file order, so the list can differ from the batch route /api/x/fx_changes. `python3 -m agenttrace.online run TRACE --changes` prints it.
 """
 import argparse
 import hashlib
@@ -183,11 +186,17 @@ def role_of(key, family, kind):
 KEEP_VOTES_ENV = "SWARM_TRACER_ONLINE_KEEP_VOTES"
 
 
+def keep_votes_on():
+    """True when SWARM_TRACER_ONLINE_KEEP_VOTES is set to anything but an empty text, 0, no, false or off (read as
+    model.order_clock_on reads its variable: without regard to case or spaces around it)."""
+    return os.environ.get(KEEP_VOTES_ENV, "").strip().lower() not in ("", "0", "no", "false", "off")
+
+
 class OnlineMonitor:
     def __init__(self, pack, caps=None, keep_votes=None):
         self.pack = pack
         # opt-in: keep taking a thread's token votes after the five signs that need them have fired (see _messages)
-        self.keep_votes = os.environ.get(KEEP_VOTES_ENV) == "1" if keep_votes is None else bool(keep_votes)
+        self.keep_votes = keep_votes_on() if keep_votes is None else bool(keep_votes)
         self.votes_stopped_at = None      # index (from 1) of the first record whose token votes were not taken
         self.votes_stop_mattered = None   # False when the distinct-actor alarm had already fired by then (the stop changes nothing)
         self.caps = dict(CAPS, **(caps or {}))
@@ -220,6 +229,10 @@ class OnlineMonitor:
         self.chan_n = Bounded(c["channels"])
         self.votes = Bounded(c["thread_idents"])
         self.thread_ident = {}
+        # the same two tables for the behaviour-change list and the class of a sighting, from the record at which
+        # the signs stop taking votes (None until then: they read the tables above). See _votes_for_lists.
+        self.list_votes = None
+        self.list_ident = None
         self.first_use = Bounded(c["tokens"])
         self.seen_data = Bounded(c["tokens"])       # item -> (t, rid, class of the sighting, the record's other identities)
         self.seen_carried = Bounded(c["tokens"])    # item -> (t, rid, carrier)
@@ -518,24 +531,43 @@ class OnlineMonitor:
                     return
 
     # ------------------------------------------------------------------ messages
-    def _actor(self, e, ids, root, t):
-        toks = [x for x in ids if x not in self.shared]
-        for x in toks:
-            v = self.votes.get(root)
+    def _vote(self, votes, ident, ids, root):
+        """Add a record's tokens to its thread's votes; the thread is named by its most used token so far."""
+        for x in ids:
+            if x in self.shared:
+                continue
+            v = votes.get(root)
             if v is None:
                 v = Counter()
-                self.votes[root] = v
+                votes[root] = v
             v[x] += 1
-            cur = self.thread_ident.get(root)
+            cur = ident.get(root)
             if cur is None or v[x] > v[cur]:
-                self.thread_ident[root] = x
+                ident[root] = x
+
+    def _actor(self, e, ids, root, t):
+        self._vote(self.votes, self.thread_ident, ids, root)
         rec = {"_times": {e.id: t}, "_ids": {e.id: ids}, "_thread_ident": self.thread_ident}
         res = {"_root": {e.id: root}}
         return rec, res
 
-    def _trim_thread_ident(self):
-        if len(self.thread_ident) > self.caps["thread_idents"]:
-            self.thread_ident.pop(next(iter(self.thread_ident)))
+    def _trim_thread_ident(self, ident=None):
+        ident = self.thread_ident if ident is None else ident
+        if len(ident) > self.caps["thread_idents"]:
+            ident.pop(next(iter(ident)))
+
+    def _votes_for_lists(self, ids, root):
+        """The signs have stopped taking thread votes (see _messages). The behaviour-change list and the class of a
+        sighting are no signs and still name a record by its thread's most used token so far, so from here on they
+        get their own tables: a copy of the signs' tables as they stand at the stop (same entries, same order, same
+        cap), voted for every later record by the same rule. The signs never read them, so no event can move."""
+        if self.list_votes is None:
+            self.list_votes = Bounded(self.caps["thread_idents"])
+            for k, v in self.votes.items():
+                dict.__setitem__(self.list_votes, k, Counter(v))
+            self.list_ident = dict(self.thread_ident)
+        self._vote(self.list_votes, self.list_ident, ids, root)
+        self._trim_thread_ident(self.list_ident)
 
     def _messages(self, e, t, ids, root, is_act):
         if all(k in self.fired for k in ("message", "two_way", "group20", "program2", "program3")):
@@ -545,9 +577,11 @@ class OnlineMonitor:
             if self.keep_votes and ALARM_KEY["distinct_actors"] not in self.fired:
                 self._actor(e, ids, root, t)
                 self._trim_thread_ident()
-            elif self.votes_stopped_at is None:
-                self.votes_stopped_at = self.n
-                self.votes_stop_mattered = ALARM_KEY["distinct_actors"] not in self.fired
+            else:
+                if self.votes_stopped_at is None:
+                    self.votes_stopped_at = self.n
+                    self.votes_stop_mattered = ALARM_KEY["distinct_actors"] not in self.fired
+                self._votes_for_lists(ids, root)
             return
         rec, res = self._actor(e, ids, root, t)
         self._trim_thread_ident()
@@ -707,12 +741,14 @@ class OnlineMonitor:
         places (operations are found later in feed, so 'left_in_write' never comes out here) and the thread's
         identity so far (sightings.ONLINE_NOTE)."""
         other = tuple(a for a in ids if a != item and a not in self.shared)
-        actor, ak = self._actor_simple(e, ids)
+        actor, ak = self._actor_simple(e, ids, self.list_ident)
         how = sightings.classify(e.text, item, reconstruct.is_action(e, self.pack),
                                  e.kind in (self.pack.raw.get("reply_kinds") or ()), other, actor, ak, n_items)[0]
         return how, other
 
-    def _actor_simple(self, e, ids):
+    def _actor_simple(self, e, ids, ident=None):
+        """(actor, kind) of a record with what the stream knows now. ident: the thread table to read, for the lists
+        that are no signs (None: the signs' own table)."""
         toks = [x for x in ids if x not in self.shared]
         if e.actor and e.actor in toks:
             return e.actor, "named"
@@ -723,12 +759,12 @@ class OnlineMonitor:
             if m:
                 return packs.family_of(m.group(1), self.pack), "handle"
         root = self.root.get(e.id, e.id)
-        inh = self.thread_ident.get(root)
+        inh = (self.thread_ident if ident is None else ident).get(root)
         return (inh, "token_via_thread") if inh else ("run:" + root, "run")
 
     def _behaviour(self, e, t, ids, root, intent):
         """The behaviour-change heuristic: appends to changes_out and touches nothing the signs use."""
-        a, ak = self._actor_simple(e, ids)
+        a, ak = self._actor_simple(e, ids, self.list_ident)
         ch = self.behaviour.add(e.id, t, a if ak != "run" else None, root, intent)
         if ch:
             ch.update(time=iso(t), record_index=self.n, actor_shown=a, actor_kind=ak)
@@ -865,7 +901,8 @@ def changes_block(mon):
             "limits": ([behavior_change.LIMIT_ORDER] if mon.order_clock else []) + behavior_change.LIMITS,
             "order_clock": mon.order_clock, "total": mon.changes_total,
             "items": [{k: v for k, v in x.items() if k != "t"} for x in mon.changes_out],
-            "memory": mon.behaviour.memory(), "cap": behavior_change.CAP, "kept": behavior_change.KEEP,
+            # thread_votes: threads in the lists' own copy of the vote table (0 until the signs' votes stop)
+            "memory": dict(mon.behaviour.memory(), thread_votes=len(mon.list_votes or ())), "cap": behavior_change.CAP, "kept": behavior_change.KEEP,
             "approximation": behavior_change.ONLINE_APPROXIMATION}
 
 
@@ -951,7 +988,7 @@ APPROXIMATIONS = [
     "A carried token can only be known at its first use; the event says when the carrying happened (the replay's time) and when it was known.",
     "A reused program counts as routine against the places written so far; the replay uses every place ever written.",
     "Whole-page wiki edits are not tested for kept lines, so an overwrite can count as a message.",
-    "Once the first message, the first two-way exchange, the group of 20, and both program signs have fired, the monitor stops taking a thread's token votes, so a later record with no credential of its own is unnamed for the distinct-actor alarm. The reply says at which record that happened and whether that alarm was still open then; SWARM_TRACER_ONLINE_KEEP_VOTES=1 keeps the votes until it has fired.",
+    "Once the first message, the first two-way exchange, the group of 20, and both program signs have fired, the monitor stops taking a thread's token votes, so a later record with no credential of its own is unnamed for the distinct-actor alarm. The reply says at which record that happened and whether that alarm was still open then; SWARM_TRACER_ONLINE_KEEP_VOTES=1 keeps the votes until it has fired. The behaviour-change list and the class of a sighting (seen_how) are no signs: they go on naming a record by its thread's votes after that record.",
 ]
 
 
@@ -1022,22 +1059,9 @@ def main(argv=None):
           + ("" if main else " (none of: " + ", ".join(baselines.SHORT[i].lower() for i in baselines.MAIN_IDS) + ")"))
     for e in sorted(out["events"], key=lambda e: (e["role"] != "main", e["record_index"])):
         print(f"  {label[e['role']]:<10} record {e['record_index']:>8,}  {e['time']}  {e['key']:<52} {e['why'][:80]}")
-    if out["thread_votes_stopped_at"] is not None:
-        if out["thread_votes_stop_mattered"]:
-            print(f"thread votes stopped at record {out['thread_votes_stopped_at']:,}: from there a record with no credential of its own "
-                  f"is counted as unnamed by the distinct-actor alarm ({KEEP_VOTES_ENV}=1 keeps them)")
-        else:
-            print(f"thread votes stopped at record {out['thread_votes_stopped_at']:,}: the distinct-actor alarm had fired by then, "
-                  "so this changes nothing here")
     print("context rows say who shares control; they are not an early warning (docs/early-warning.md)")
     big = {k: v for k, v in out["memory"].items() if v["evicted"]}
     print("evictions: " + (", ".join(f"{k} {v['evicted']:,}" for k, v in big.items()) if big else "none (no cap was reached)"))
-    if a.changes:
-        bc = out["monitor"]
-        print(f"behaviour changes (a heuristic, not signs: new for a history, not shown to be hostile): {bc.changes_total:,}"
-              + (f", the newest {len(out['changes']):,} listed" if bc.changes_total > len(out["changes"]) else ""))
-        for x in out["changes"]:
-            print(f"  heuristic  record {x['record_index']:>8,}  {x['time']}  behaviour change  {x['why']}")
     res = {"records": out["records"], "seconds": out["seconds"], "records_per_s": out["records_per_s"], "peak_mb": peak,
            "thread_votes_stopped_at": out["thread_votes_stopped_at"],
            "thread_votes_stop_mattered": out["thread_votes_stop_mattered"], "keep_votes": out["keep_votes"],
@@ -1054,6 +1078,21 @@ def main(argv=None):
         for x in cmp["rows"]:
             d = "" if x["diff_h"] is None else f"{x['diff_h']:+.2f} h"
             print(f"  {label[x['role']]:<10} {x['key'][:50]:<50} online {x['online_time'] or '-':<17} replay {x['replay_time'] or '-':<17} {d:>9}  {x['status']}")
+    # The lines added later (the vote stop, the behaviour changes) come last, after every line this command printed before, so a script that reads the
+    # earlier lines by their position still finds them.
+    if out["thread_votes_stopped_at"] is not None:
+        if out["thread_votes_stop_mattered"]:
+            print(f"thread votes stopped at record {out['thread_votes_stopped_at']:,}: from there a record with no credential of its own "
+                  f"is counted as unnamed by the distinct-actor alarm ({KEEP_VOTES_ENV}=1 keeps them)")
+        else:
+            print(f"thread votes stopped at record {out['thread_votes_stopped_at']:,}: the distinct-actor alarm had fired by then, "
+                  "so this changes nothing for that alarm")
+    if a.changes:
+        bc = out["monitor"]
+        print(f"behaviour changes (a heuristic, not signs: new for a history, not shown to be hostile): {bc.changes_total:,}"
+              + (f", the newest {len(out['changes']):,} listed" if bc.changes_total > len(out["changes"]) else ""))
+        for x in out["changes"]:
+            print(f"  heuristic  record {x['record_index']:>8,}  {x['time']}  behaviour change  {x['why']}")
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(res, f, indent=1)

@@ -248,6 +248,13 @@ class FieldTests(Clean):
         check(s, "/api/x/online_replay", {}, ["events[].seen_how"])
         s = self.load(os.path.join(REPRO, "read_then_write_back_counted_as_write_only.jsonl"))
         check(s, "/api/x/writeback", {}, ["rows[].write_back_id", "rows[].read_seen"])
+        s = self.load(os.path.join(REPRO, "new_host_alarm_on_an_honest_instance_check.jsonl"))
+        rules = os.path.join(self.tmp.name, "rules_alarm.json")
+        with open(rules, "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "rules": [{"id": "on-alarm", "name": "On the new-host alarm", "severity": "watch",
+                                                "conditions": [{"type": "alarm", "ids": ["new_host_12h"]}]}]}, f)
+        with mock.patch.dict(os.environ, {"SWARM_TRACER_RULES": rules}):
+            check(s, "/api/x/rules_eval", {}, ["rules[].alarm"])
         os.environ[model.ORDER_CLOCK_ENV] = "1"
         s = self.load(self.write("untimed.jsonl", [{"id": f"u{i}", "actor": f"a{i % 3}", "kind": "action", "text": "print('work')"} for i in range(30)]),
                       "generic.json")
@@ -260,8 +267,9 @@ class FieldTests(Clean):
         self.assertEqual(reply(s, "GET", "/api/event", {"id": "u0"})["time_source"], "order_clock")
         with mock.patch.dict(os.environ, {"SWARM_TRACER_RULES_PRESET": "quiet"}):      # no rules file is saved in the scratch home
             check(s, "/api/x/rules_eval", {}, ["rules[].preset_note"])
-        # not looked up by any test: the two fields of live mode's events, which exist only while live mode has logged some
-        checked.update({("/api/x/live_status", "events[].type"), ("/api/x/live_status", "events[].note")})
+        # not looked up here: the fields of live mode's events, which exist only while live mode has logged some
+        # (agenttrace/tests/test_live.py reads them from the log)
+        checked.update(("/api/x/live_status", "events[]." + k) for k in ("type", "note", "order_clock", "was", "initial"))
         self.assertEqual(checked, {(k[1], n) for k, f in routeindex.FIELDS.items() for n, a in f.items() if routeindex.conditional(a)},
                          "a new field whose line says 'only' needs a lookup under its condition here")
 

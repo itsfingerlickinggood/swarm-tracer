@@ -1,6 +1,7 @@
 // Live mode and alert rules: a drawer opened from the top bar's Live button.
 // Follows a growing trace on this machine (agenttrace/live.py), shows each new warning sign, each main alarm and
-// each alert as it fires, refreshes every tab when the dataset grows, and edits the saved alert rules.
+// each alert as it fires (and a line when a later analysis moves or withdraws one), refreshes every tab when the
+// dataset grows, and edits the saved alert rules.
 (() => {
   "use strict";
   GLOSSARY.live = ["Live mode", "The app watches a trace file or folder on this machine and analyzes it again each time it grows, so warning signs and alerts show up as the records arrive."];
@@ -22,7 +23,7 @@
   const ALARMS = [["new_host_12h", "New host"], ["first_intent", "Secrets search"], ["distinct_actors", "Distinct actors"],
     ["volume_6h", "Volume"], ["volume_12h", "Volume, 12 h history"], ["new_host_24h", "New host, 24 h"]];
   const alarmWord = (id) => (ALARMS.find((a) => a[0] === id) || [id, id])[1].toLowerCase();
-  const QUIET_NOTE = "Quiet set: three rules that stayed silent on honest board work in the staged run 3 (a first secrets search, one identity holding another's credential, and both together). They were chosen after that run, fired there on records a script wrote from one template, and do not fire on the bundled demo swarm. The default rules are kept as they are so that their published figures stay comparable.";
+  const QUIET_NOTE = "Quiet set: three rules that stayed silent on honest board work in the staged run 3, read with the pack code_traces.json (a first secrets search, one identity holding another's credential, and both together). They were chosen after that run, fired there on records a script wrote from one template, and do not fire on the bundled demo swarm. The default rules are kept as they are so that their published figures stay comparable.";
   const KINDS = ["harm", "token", "carried", "place", "message", "two_way", "group", "program", "baseline"];
   const KIND_WORD = { harm: "first harmful action of a kind", token: "token seen as data, then used", carried: "one identity carries another's token",
     place: "two identities share a place", message: "first message between named actors", two_way: "first two-way exchange",
@@ -159,7 +160,7 @@
 
   function feedRow(ev) {
     const s = SEV[ev.severity] || null;
-    const icon = { sign: "⚑", alert: "!", alarm: "▲", alarm_revised: "↻", behaviour: "Δ", pack: "◆", records: "+", actors: "◉", messages: "↔", load: "▤", started: "▶", stopped: "■", error: "×" }[ev.type] || "·";
+    const icon = { sign: "⚑", alert: "!", alarm: "▲", alarm_revised: "↻", alert_revised: "↻", behaviour: "Δ", pack: "◆", records: "+", actors: "◉", messages: "↔", load: "▤", started: "▶", stopped: "■", error: "×" }[ev.type] || "·";
     const chips = [ev.record ? ent.rec(ev.record) : "", ...(Array.isArray(ev.records) ? ev.records.slice(0, 6).map((r) => ent.rec(r)) : []),
       ...(ev.actors || []).slice(0, 6).map((a) => ent.actor(a))].filter(Boolean).join(" ");
     const more = Array.isArray(ev.records) && ev.count > ev.records.length ? ` <span class="small muted">+${fmt(ev.count - Math.min(6, ev.records.length))} more</span>` : "";
@@ -172,7 +173,7 @@
         ${ev.type === "alarm" && ev.trust ? `<div class="small lvtrust">How far to trust it: ${esc(ev.trust)}</div>` : ""}
         ${ev.type === "alert" && ev.note ? `<div class="small lvtrust">${esc(ev.note)}</div>` : ""}
         ${ev.type === "sign" && ev.note ? `<div class="small muted">${esc(ev.note)}</div>` : ""}
-        ${ev.type === "alarm_revised" && ev.was ? `<div class="small faint">it was announced for ${esc(when(toTime(ev.was)))}</div>` : ""}
+        ${(ev.type === "alarm_revised" || ev.type === "alert_revised") && ev.was ? `<div class="small faint">it was announced for ${esc(when(toTime(ev.was)))}</div>` : ""}
         ${chips ? `<div class="lvchips">${chips}${more}</div>` : ""}
         <div class="small faint">seen ${esc(ev.at.slice(11, 19))} UTC${ev.time ? ` · in the data at ${esc(when(toTime(ev.time)))}` : ""}${ev.harm_share_after != null ? ` · ${pct(ev.harm_share_after)} of the dated harmful actions loaded so far are later` : ""}</div>
       </div></div>`;
@@ -224,7 +225,11 @@
   function drawRules() {
     const R = L.rules, E = L.evalr;
     const by = new Map((E?.rules || []).map((r) => [r.id, r]));
-    $("lvRuleNote").innerHTML = `${R.saved ? `Saved at <code>${esc(R.path)}</code>.` : "The default rules (nothing saved yet); saving writes them to <code>" + esc(R.path) + "</code>."}
+    // R.in_force says which rules these are: the saved file, or with nothing saved the shipped set that the
+    // variable SWARM_TRACER_RULES_PRESET names, or the defaults
+    const unsaved = R.in_force && R.in_force !== "default" && R.in_force !== "saved"
+      ? `The ${esc(R.in_force)} set, named by SWARM_TRACER_RULES_PRESET (nothing saved yet)` : "The default rules (nothing saved yet)";
+    $("lvRuleNote").innerHTML = `${R.saved ? `Saved at <code>${esc(R.path)}</code>.` : unsaved + "; saving writes them to <code>" + esc(R.path) + "</code>."}
       ${E ? ` Timing on <b>${esc(E.dataset)}</b>: ${plural(E.signals, "warning sign")}, ${fmt(E.harm_total)} dated harmful actions.${E.note ? " " + esc(E.note) : ""}` : " Load a dataset to see when each rule fires."}`;
     $("lvRules").innerHTML = R.rules.map((r, i) => {
       const e = by.get(r.id), s = SEV[r.severity] || SEV.info;
@@ -376,7 +381,9 @@
   });
   $("lvReset").addEventListener("click", async () => {
     if (!confirm("Replace the saved rules with the defaults?")) return;
-    L.rules = await api("/api/x/rules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reset: true }) });
+    // the default set by name: with SWARM_TRACER_RULES_PRESET naming another set, deleting the saved file ({reset: true})
+    // would bring that set back, so the server then saves the defaults instead
+    L.rules = await api("/api/x/rules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preset: "default" }) });
     L.evalr = S.summary ? await api("/api/x/rules_eval").catch(() => null) : null;
     drawRules();
   });

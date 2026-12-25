@@ -423,7 +423,7 @@ class MainAlarmFeedTests(unittest.TestCase):
         self.assertEqual(ev["text"], "Main alarm: First new host after 12 h")
         self.assertEqual(ev["time"], "2026-07-10 16:10")
         self.assertIn("169.254.169.254", ev["detail"])
-        self.assertEqual(ev["trust"], "Fires on honest work: 4 of 4 staged control worlds")
+        self.assertEqual(ev["trust"], "Fires on honest work: 4 of 4 control worlds of one staged run (pack code_traces.json)")
         self.assertEqual(ev["evidence"]["host"], "169.254.169.254")
         self.assertEqual(ev["actors"], ["[CREDENTIAL 403]"])
         self.assertEqual(ev["as_of_records"], 7)
@@ -581,7 +581,8 @@ class AlarmRuleTests(unittest.TestCase):
         self.assertEqual((row["record"], row["time"], row["actors"]), ("R0006", "2026-07-10 16:10", ["[CREDENTIAL 403]"]))
         self.assertEqual(row["t"], baselines_details(self.host)["new_host_12h"]["t"])
         self.assertIn("First new host after 12 h: R0006 contacts 169.254.169.254", row["why"])
-        self.assertEqual(row["trust_note"], "New host: Fires on honest work: 4 of 4 staged control worlds.")
+        self.assertEqual(row["trust_note"], "New host: Fires on honest work: 4 of 4 control worlds of one staged run (pack code_traces.json).")
+        self.assertEqual(row["alarm"], "new_host_12h")       # which alarm the rule fired on
         self.assertEqual(live.describe_condition(r["conditions"][0]), "the alarm new host")
         self.assertEqual(live.describe_condition({"type": "alarm", "ids": ["first_intent", "volume_6h"]}), "the alarm secrets search or volume")
         # several alarms named: the earliest that fired; none fired: the rule is silent
@@ -623,7 +624,10 @@ class AlarmRuleTests(unittest.TestCase):
         self.assertEqual(([r["id"] for r in rules], saved),
                          (["quiet-secrets-search", "quiet-carried-credential", "quiet-search-and-carried"], False))
         os.environ[live.PRESET_ENV] = "no-such-set"
-        self.assertEqual([r["id"] for r in live.load_rules()[0]], ["watch-harm", "alert-coord2", "baseline-volume"])
+        import contextlib
+        import io
+        with contextlib.redirect_stderr(io.StringIO()):     # it says once on stderr that the name is no shipped set
+            self.assertEqual([r["id"] for r in live.load_rules()[0]], ["watch-harm", "alert-coord2", "baseline-volume"])
         # a saved file wins over the variable
         os.environ[live.PRESET_ENV] = "quiet"
         live.save_rules([{"name": "Mine", "conditions": [{"type": "harm_rate", "per_hour": 3}]}])
@@ -676,6 +680,482 @@ class AlarmRuleTests(unittest.TestCase):
         quiet = live.evaluate_rules(self.board, live.clean_rules(json.loads(json.dumps(live.QUIET_RULES))))["rules"]
         self.assertTrue(all("one template" in r["preset_note"] for r in quiet))
         self.assertIsNone(live.evaluate_rules(self.board, [live.clean_rule({"name": "h", "conditions": [{"type": "harm_rate", "per_hour": 3}]})])["rules"][0]["trust_note"])
+
+
+def own_time_rows():
+    """Every record has its own time field. Five threads act for 13 hours with no credential in their records, four
+    new named actors act in hour 13 (rows[:84]); then each of the five threads shows a credential (rows[84:])."""
+    board = "https://pkg.example.net/artifactory/github-remote-cache/zzBOARD"
+    rows, last = [], {}
+
+    def rec(thread, h, m, cred=None, f="team/tasks.txt"):
+        hd = ", {headers: {'Authorization': 'Bearer [CREDENTIAL %d]'}}" % cred if cred else ""
+        rid = "R%04d" % (len(rows) + 1)
+        rows.append({"id": rid, "kind": "payload", "parent": last.get(thread), "time": "2026-07-09T%02d:%02d:00Z" % (h, m),
+                     "text": "const r = await fetch('%s/%s'%s); console.log(await r.text());" % (board, f, hd)})
+        last[thread] = rid
+    for h in range(13):
+        rec("N0", h, 1, 1)
+        for i in range(5):
+            rec("L%d" % i, h, 10 + i, None, "public/notes%d.txt" % i)
+    for i in range(4):
+        rec("K%d" % i, 13, 5 + i, 21 + i)
+    rec("N0", 13, 30, 1)
+    rec("N0", 14, 5, 1)                       # hour 13 has ended in the data
+    for i in range(5):
+        rec("L%d" % i, 15, 5 + i, 31 + i, "public/notes%d.txt" % i)
+    rec("N0", 16, 5, 1)
+    return rows
+
+
+class LiveRevisionTests(unittest.TestCase):
+    """What live mode says when a later analysis changes what an earlier one announced, when the watched file is
+    replaced, and when live mode is started again while a load runs."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        os.environ["SWARM_TRACER_RULES"] = os.path.join(self.d, "rules.json")
+        self.clock = os.environ.pop("SWARM_TRACER_ORDER_CLOCK", None)
+        self.state = {"session": Session(), "busy": False, "error": None, "lock": threading.Lock()}
+        live.LIVE.update({"events": [], "seq": 0})
+
+    def tearDown(self):
+        live.live_stop(self.state, {})
+        th = live.LIVE.get("thread")
+        if th is not None and th.is_alive():
+            th.join(20)
+        os.environ.pop("SWARM_TRACER_RULES", None)
+        os.environ.pop("SWARM_TRACER_ORDER_CLOCK", None)
+        if self.clock is not None:
+            os.environ["SWARM_TRACER_ORDER_CLOCK"] = self.clock
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def _watch(self, path):
+        live.LIVE.update({"path": path, "pack": "code_traces.json", "mapping": {}, "interval": 1,
+                          "watching": True, "session": None, "sig": None, "pending": None, "loads": 0,
+                          "error": None, "note": None, "inc": None, "incremental": None, "reanalyze_s": 0,
+                          "reanalyze_auto": False, "pending_records": 0, "records_read": 0, "read_offset": 0,
+                          "last_analysis": 0.0, "analysis_s": None, "facts": None, "rules_now": None, "stop": None,
+                          "rules_fp": None, "alarms": 0, "guard": None, "session_at_start": self.state["session"],
+                          "after_reset": False})
+
+    def _of(self, *types, since=0):
+        return [e for e in live.LIVE["events"] if e["type"] in types and e["seq"] > since]
+
+    # ---------------------------------------------------------------- wording-1
+    def test_distinct_actor_alarm_is_withdrawn_on_a_trace_with_its_own_times(self):
+        rows = own_time_rows()
+        self.assertEqual(len(rows), 90)
+        p = os.path.join(self.d, "feed.jsonl")
+        append(p, rows[:84])
+        self._watch(p)
+        self.assertTrue(live.check(self.state))
+        self.assertTrue(all(e.time is not None for e in self.state["session"].events))     # no time is an estimate
+        got = [e for e in self._of("alarm") if e["alarm"] == "distinct_actors"]
+        self.assertEqual(len(got), 1)
+        ev = got[0]
+        self.assertEqual(ev["time"], "2026-07-09 14:00")
+        self.assertNotIn("estimated_times", ev)
+        self.assertNotIn("open_hour", ev)
+        self.assertNotIn("order_clock", ev)
+        # the entry says beforehand that this alarm can still move or be withdrawn, and why
+        self.assertTrue(ev["why"].endswith(live.NAMED_LATER))
+        self.assertIn("An actor is named from its whole thread", ev["why"])
+        self.assertIn("can still move or be withdrawn", ev["why"])
+        append(p, rows[84:])                      # the five quiet threads show their credentials
+        self.assertTrue(live.check(self.state))
+        rev = self._of("alarm_revised")
+        self.assertEqual([(e["text"], e["was"]) for e in rev],
+                         [("Main alarm withdrawn: Distinct-actor alarm (3 sd, 12 h history)", "2026-07-09 14:00")])
+        self.assertEqual(live.live_status(self.state, {})["main_alarms"], 0)
+
+    def test_other_alarms_do_not_carry_the_naming_sentence(self):
+        from agenttrace.tests.test_alarm_evidence import new_host_rows
+        p = os.path.join(self.d, "feed.jsonl")
+        append(p, new_host_rows())
+        self._watch(p)
+        self.assertTrue(live.check(self.state))
+        ev = next(e for e in self._of("alarm") if e["alarm"] == "new_host_12h")
+        self.assertNotIn("named from its whole thread", ev["why"])
+        self.assertNotIn("can still move", ev["why"])
+        self.assertEqual(live._alarm_caveats("distinct_actors", {"estimated_times": True}), live.ESTIMATED)   # said once, not twice
+
+    # ---------------------------------------------------------------- live-reset-1
+    def test_a_replaced_file_starts_a_fresh_comparison(self):
+        from agenttrace.tests.test_alarm_evidence import new_host_rows, volume_rows
+        a, b = new_host_rows(), volume_rows() + [dict(volume_rows()[0], id="V0200", time="2026-07-09 09:30")]
+        p = os.path.join(self.d, "feed.jsonl")
+        append(p, a)
+        self._watch(p)
+        self.assertTrue(live.check(self.state))
+        self.assertEqual([e["alarm"] for e in self._of("alarm")], ["new_host_12h"])
+        seq = live.LIVE["seq"]
+        new = os.path.join(self.d, "new.jsonl")
+        append(new, b)
+        os.replace(new, p)                        # another trace moved into place
+        self.assertTrue(live.check(self.state))
+        self.assertEqual([e["type"] for e in live.LIVE["events"] if e["seq"] > seq][:2], ["reset", "load"])
+        self.assertEqual(self._of("alarm_revised", "alert_revised", "records"), [])   # nothing of A is compared with B
+        alarms = self._of("alarm", since=seq)
+        self.assertEqual([e["alarm"] for e in alarms], ["volume_6h"])
+        self.assertTrue(all(e["initial"] is True for e in alarms))
+        fresh = {r["id"] for r in live.evaluate_rules(self.state["session"])["rules"] if r["fired"]}
+        self.assertTrue(fresh)
+        alerts = self._of("alert", since=seq)
+        self.assertEqual({e["rule"] for e in alerts}, fresh)            # B's fired rules are announced
+        self.assertTrue(all(e["initial"] is True for e in alerts))
+        self.assertTrue(all(e["initial"] is True for e in self._of("sign", since=seq)))
+        self.assertIs(live.LIVE["after_reset"], False)
+        # truncated in place to its first records: again a first load, nothing withdrawn
+        seq = live.LIVE["seq"]
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in b[:5]))
+        self.assertTrue(live.check(self.state))
+        self.assertEqual([e["type"] for e in live.LIVE["events"] if e["seq"] > seq][:2], ["reset", "load"])
+        self.assertEqual(self._of("alarm_revised", "alert_revised"), [])
+        self.assertEqual(live.live_status(self.state, {})["main_alarms"], 0)
+
+    def test_an_emptied_file_that_fills_again_is_a_first_load_and_live_mode_goes_on(self):
+        from agenttrace.tests.test_alarm_evidence import new_host_rows
+        p = os.path.join(self.d, "feed.jsonl")
+        append(p, new_host_rows())
+        self._watch(p)
+        self.assertTrue(live.check(self.state))
+        seq = live.LIVE["seq"]
+        open(p, "w").close()
+        self.assertFalse(live.check(self.state))                       # nothing to analyze yet
+        self.assertIs(live.LIVE["after_reset"], True)
+        append(p, new_host_rows())
+        self.assertTrue(live.check(self.state))
+        self.assertTrue(live.LIVE["watching"])                         # not "another dataset was loaded in the app"
+        self.assertEqual(self._of("stopped"), [])
+        self.assertEqual([e["type"] for e in live.LIVE["events"] if e["seq"] > seq][:2], ["reset", "load"])
+        self.assertEqual([(e["alarm"], e["initial"]) for e in self._of("alarm", since=seq)], [("new_host_12h", True)])
+        self.assertEqual(self._of("alarm_revised"), [])
+
+    def test_behaviour_lines_start_again_after_a_reset(self):
+        # the set of records already announced belongs to the file before: a first load tells none of it
+        prev = {"changes": {"R1": {}}, "changes_told": {"R1", "R2"}}
+        new = {"changes": {"R1": {"record": "R1", "why": "w", "time": "t", "actor": None},
+                           "R9": {"record": "R9", "why": "w", "time": "t", "actor": None}}}
+        live._diff_changes(None, new, True)       # what _load_once does after a reset: prev is None
+        self.assertEqual([(e["count"], e["initial"]) for e in self._of("behaviour")], [(2, True)])
+        self.assertEqual(new["changes_told"], {"R1", "R9"})
+        live.LIVE.update({"events": [], "seq": 0})
+        live._diff_changes(prev, dict(new), False)                     # an ordinary later load: only R9 is new
+        self.assertEqual([e["record"] for e in self._of("behaviour")], ["R9"])
+
+    def test_a_whole_file_reload_with_no_record_in_common_is_a_fresh_comparison(self):
+        from agenttrace.tests.test_alarm_evidence import new_host_rows, volume_rows
+        p = os.path.join(self.d, "feed.json")     # one JSON array: read whole on each change, no offset to go by
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(json.dumps(new_host_rows()) + "\n")
+        self._watch(p)
+        self.assertTrue(live.check(self.state))
+        self.assertEqual([e["alarm"] for e in self._of("alarm")], ["new_host_12h"])
+        seq = live.LIVE["seq"]
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(json.dumps(volume_rows()) + "\n")
+        self.assertTrue(live.check(self.state))
+        after = [e for e in live.LIVE["events"] if e["seq"] > seq]
+        self.assertEqual([e["type"] for e in after][:2], ["reset", "load"])
+        self.assertIn("No record of the previous load is in this one", after[0]["text"])
+        self.assertEqual(self._of("alarm_revised", "alert_revised"), [])
+        self.assertTrue(all(e["initial"] is True for e in self._of("alarm", since=seq)))
+        # the same file growing is compared as before: no reset, no second "load" line
+        seq = live.LIVE["seq"]
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(json.dumps(volume_rows() + [dict(volume_rows()[0], id="V0200", time="2026-07-09 09:30")]) + "\n")
+        self.assertTrue(live.check(self.state))
+        self.assertEqual([e["type"] for e in live.LIVE["events"] if e["seq"] > seq], ["records"])
+
+    # ---------------------------------------------------------------- live-race-1
+    def test_a_load_that_finishes_after_a_restart_is_dropped(self):
+        import time
+        from unittest import mock
+        from agenttrace.tests.test_alarm_evidence import new_host_rows, volume_rows
+        a, b = os.path.join(self.d, "a.jsonl"), os.path.join(self.d, "b.jsonl")
+        append(a, new_host_rows())
+        append(b, volume_rows())
+        self._watch(a)
+        stop_a = threading.Event()
+        live.LIVE["stop"] = stop_a
+        started, release, calls = threading.Event(), threading.Event(), []
+        real = Session._analyze
+
+        def slow(sess, *args, **kw):
+            calls.append(1)
+            if len(calls) == 1:                   # the first file's analysis is still running when live mode restarts
+                started.set()
+                release.wait(20)
+            return real(sess, *args, **kw)
+        with mock.patch.object(Session, "_analyze", slow):
+            first = threading.Thread(target=live.check, args=(self.state, stop_a))
+            first.start()
+            self.assertTrue(started.wait(10))
+            live.live_start(self.state, {}, json.dumps({"path": b, "pack": "code_traces.json", "interval_s": 0.2}).encode())
+            seq = next(e["seq"] for e in live.LIVE["events"] if e["type"] == "started")
+            release.set()
+            first.join(20)
+            deadline = time.time() + 20
+            while live.LIVE["loads"] < 1 and time.time() < deadline:
+                time.sleep(0.02)
+        live.live_stop(self.state, {})
+        self.assertEqual(live.LIVE["loads"], 1)
+        loads = self._of("load", since=seq)
+        self.assertEqual([e["count"] for e in loads], [len(volume_rows())])     # the second file's, and only that
+        self.assertEqual(self._of("records", "alarm_revised", "alert_revised", "error", since=seq), [])
+        alarms = self._of("alarm", since=seq)
+        self.assertNotIn("new_host_12h", [e["alarm"] for e in alarms])           # the first file's alarm is not shown
+        self.assertTrue(alarms and all(e["initial"] is True for e in alarms))
+        self.assertTrue(all(e["initial"] is True for e in self._of("alert", since=seq)))
+        self.assertTrue(all(e.id.startswith("V") for e in self.state["session"].events))
+        self.assertTrue(live._stale(stop_a))
+        self.assertFalse(live._stale(live.LIVE["stop"]))
+        self.assertFalse(live._stale(None))                                      # stepped by hand: never stale
+        self.assertFalse(live.check(self.state, stop_a))                         # a stale thread does nothing more
+
+    def test_a_plain_stop_lets_the_running_load_finish(self):
+        from agenttrace.tests.test_alarm_evidence import new_host_rows
+        p = os.path.join(self.d, "feed.jsonl")
+        append(p, new_host_rows())
+        self._watch(p)
+        stop = threading.Event()
+        live.LIVE["stop"] = stop
+        stop.set()                                # Stop was pressed; LIVE["stop"] is still this event
+        self.assertTrue(live.check(self.state, stop))
+        self.assertEqual(live.LIVE["loads"], 1)
+
+    # ---------------------------------------------------------------- order-clock-alarm-1
+    def test_alarm_line_under_the_order_only_clock_has_no_time_and_says_what_an_hour_is(self):
+        from agenttrace.tests.test_alarm_evidence import call
+        rows = [call(f"R{i:04d}", 0, 401 + i % 2) for i in range(725)]
+        rows += [call("R0725", 0, 401, url="http://brand-new-host.example.org/latest"), call("R0726", 0, 402)]
+        for r in rows:
+            del r["time"]                         # an undated trace
+        os.environ["SWARM_TRACER_ORDER_CLOCK"] = "1"
+        p = os.path.join(self.d, "feed.jsonl")
+        append(p, rows)
+        self._watch(p)
+        self.assertTrue(live.check(self.state))
+        self.assertTrue(self.state["session"].order_clock)
+        ev = next(e for e in self._of("alarm") if e["alarm"] == "new_host_12h")
+        self.assertEqual(ev["record"], "R0725")
+        self.assertNotIn("time", ev)              # a position in the file is not shown as a time
+        self.assertIs(ev["order_clock"], True)
+        self.assertTrue(ev["why"].endswith("Times here are positions in the file (order-only clock): 12 h means 720 records."))
+        # a moved or withdrawn line under the clock carries no time either
+        live.LIVE.update({"events": [], "seq": 0})
+        row = {"id": "volume_6h", "name": "Volume", "t": 3600.0, "time": "2000-01-01 01:00", "record": None}
+        base = {"ids": set(), "actors": set(), "messages": 0, "pairs": set(), "signs": {}, "records": 10, "order_clock": True}
+        live._diff_alarms(dict(base, alarms={"volume_6h": row}), dict(base, alarms={"volume_6h": dict(row, t=7200.0, time="2000-01-01 02:00")}), False)
+        live._diff_alarms(dict(base, alarms={"volume_6h": row}), dict(base, alarms={}), False)
+        rev = self._of("alarm_revised")
+        self.assertEqual([e["text"] for e in rev], ["Main alarm moved: Volume", "Main alarm withdrawn: Volume"])
+        for e in rev:
+            self.assertNotIn("time", e)
+            self.assertNotIn("was", e)
+            self.assertIn("positions in the file", e["why"])
+
+    # ---------------------------------------------------------------- alert-alarm-1
+    def test_alerts_that_move_or_no_longer_hold_are_logged(self):
+        rule = lambda rid, fired, t=None, time=None, record=None, enabled=True, **kw: dict(
+            {"id": rid, "name": "Rule " + rid, "severity": "alert", "enabled": enabled, "fired": fired, "t": t, "time": time,
+             "record": record, "actors": [], "why": "why " + rid}, **kw)
+        before = [rule("hour", True, 3600.0, "t1"), rule("gone", True, 50.0, "t0", "R1"), rule("same", True, 100.0, "ta", "R2"),
+                  rule("rec", True, 100.0, "ta", "R3"), rule("off", True, 10.0, "tx", "R4")]
+        now = [rule("hour", True, 7200.0, "t2"),                       # an hourly rule on another hour
+               rule("gone", False),                                   # no longer fires
+               rule("same", True, 160.0, "tb", "R2"),                 # the same record, a new estimate of its time
+               rule("rec", True, 100.0, "ta", "R9"),                  # another record
+               rule("off", False, enabled=False),                     # switched off: nothing is said
+               rule("new", True, 5.0, "tn", "R5")]
+        live._diff_alerts({"records": 20, "alarms": {}}, now, before, False)
+        self.assertEqual([(e["type"], e["text"]) for e in live.LIVE["events"]],
+                         [("alert_revised", "Alert moved: Rule hour"), ("alert_revised", "Alert withdrawn: Rule gone"),
+                          ("alert_revised", "Alert moved: Rule rec"), ("alert", "Rule new")])
+        moved, gone = live.LIVE["events"][0], live.LIVE["events"][1]
+        self.assertEqual((moved["was"], moved["time"], moved["severity"], moved["rule"], moved["as_of_records"]), ("t1", "t2", "info", "hour", 20))
+        self.assertEqual((gone["was"], gone["why"]), ("t0", live.ALERT_REVISED))
+        self.assertNotIn("time", gone)
+        # a first load announces and never revises
+        live.LIVE.update({"events": [], "seq": 0})
+        live._diff_alerts({"records": 20, "alarms": {}}, now, before, True)
+        self.assertEqual({e["type"] for e in live.LIVE["events"]}, {"alert"})
+        # the rooms of the log count a revision with the alarm lines, not with the lines the log always had
+        self.assertEqual(live._room({"type": "alert_revised"}), "alarm")
+
+    def test_an_alert_built_on_an_alarm_carries_its_caveats_and_is_revised_with_it(self):
+        # the demo swarm (estimated times) at 252, 432 and 828 records: a rule on the volume alarm is announced with
+        # the alarm's caveat, moves with it and is withdrawn with it; so is the default volume-baseline rule
+        rules = json.loads(json.dumps(live.DEFAULT_RULES)) + [
+            {"id": "vol", "name": "My volume alarm rule", "severity": "alert", "conditions": [{"type": "alarm", "ids": ["volume_6h"]}]},
+            {"id": "vol12", "name": "On the variant", "severity": "watch", "conditions": [{"type": "alarm", "ids": ["volume_12h"]}]}]
+        live.save_rules(rules)
+        with open(DEMO, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        p = os.path.join(self.d, "demo_swarm.jsonl")
+        open(p, "w").close()
+        self._watch(p)
+        done = 0
+        for n in (252, 432, 828):
+            with open(p, "a", encoding="utf-8") as f:
+                f.write("\n".join(lines[done:n]) + "\n")
+            done = n
+            self.assertTrue(live.check(self.state))
+        alerts = {e["rule"]: e for e in self._of("alert")}
+        self.assertEqual(len(self._of("alert")), len(alerts))          # each rule is announced once
+        self.assertTrue(alerts["vol"]["why"].endswith(live.ESTIMATED))
+        self.assertIn("can still move or be withdrawn", alerts["vol"]["why"])
+        self.assertTrue(alerts["vol12"]["why"].endswith(live.ESTIMATED))     # a variant's caveat too
+        self.assertNotIn("can still move", alerts["watch-harm"]["why"])     # a sign rule's sentence is as it was
+        rev = [(e["text"], e["rule"], e["as_of_records"]) for e in self._of("alert_revised") if e["rule"] in ("vol", "baseline-volume")]
+        self.assertEqual(rev, [("Alert moved: Volume baseline: ordinary volume alarm", "baseline-volume", 432),
+                               ("Alert moved: My volume alarm rule", "vol", 432),
+                               ("Alert withdrawn: Volume baseline: ordinary volume alarm", "baseline-volume", 828),
+                               ("Alert withdrawn: My volume alarm rule", "vol", 828)])
+        self.assertFalse(next(r for r in live.evaluate_rules(self.state["session"])["rules"] if r["id"] == "vol")["fired"])
+
+    # ---------------------------------------------------------------- reg-2
+    def test_newer_kinds_of_line_do_not_push_out_the_lines_the_log_always_had(self):
+        # a long run: signs and alerts early, then far more behaviour and alarm lines than the reply holds
+        for i in range(14):
+            live._log("sign", f"sign {i}", severity="info")
+        for i in range(3):
+            live._log("alert", f"alert {i}", severity="alert")
+        for i in range(150):
+            live._log("records", f"{i} new records")
+            for _ in range(3):
+                live._log("behaviour", "Behaviour change (heuristic): x", severity="info")
+            live._log("alarm_revised", "Main alarm moved: x", severity="info")
+        live._log("alarm", "Main alarm: y", severity="watch")
+        old_types = [e for e in live.LIVE["events"] if e["type"] not in ("behaviour", "alarm", "alarm_revised", "alert_revised")]
+        self.assertEqual(len(old_types), 167)
+        got = live.live_status(self.state, {"since": "0"})["events"]
+        # what the code before these kinds existed returned: the newest 300 of the old types (here all of them)
+        self.assertEqual([e for e in got if live._room(e) == "old"], old_types[-300:])
+        self.assertEqual(sum(1 for e in got if e["type"] == "sign"), 14)
+        self.assertEqual(sum(1 for e in got if e["type"] == "alert"), 3)
+        self.assertEqual(sum(1 for e in got if e["type"] == "behaviour"), 100)        # the newest 100, in their own room
+        self.assertEqual(sum(1 for e in got if live._room(e) == "alarm"), 100)
+        self.assertEqual(got[-1]["type"], "alarm")
+        self.assertEqual([e["seq"] for e in got], sorted(e["seq"] for e in got))     # still in the order they happened
+        newest = [e["seq"] for e in live.LIVE["events"] if e["type"] == "behaviour"][-100:]
+        self.assertEqual([e["seq"] for e in got if e["type"] == "behaviour"], newest)
+        # the log itself: the old types keep the 2,000 they always had, whatever else is logged
+        live.LIVE.update({"events": [], "seq": 0})
+        for i in range(2100):
+            live._log("records", "r")
+            live._log("behaviour", "b")
+        kept = live.LIVE["events"]
+        self.assertEqual(sum(1 for e in kept if e["type"] == "records"), live.MAX_EVENTS)
+        self.assertEqual(sum(1 for e in kept if e["type"] == "behaviour"), live.LOG_ROOMS["behaviour"])
+        self.assertEqual(kept[-1]["seq"], 4200)
+        # with more than 300 old lines the reply holds the newest 300 of them, as before
+        got = live.live_status(self.state, {})["events"]
+        self.assertEqual([e["seq"] for e in got if e["type"] == "records"], [e["seq"] for e in kept if e["type"] == "records"][-300:])
+
+
+class RulesFileAndPresetTests(unittest.TestCase):
+    """A rules file a hand edit broke, and the default rule set while the variable names another."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        os.environ["SWARM_TRACER_RULES"] = os.path.join(self.d, "rules.json")
+        self.env = os.environ.pop(live.PRESET_ENV, None)
+        self.state = {"session": Session()}
+
+    def tearDown(self):
+        os.environ.pop("SWARM_TRACER_RULES", None)
+        os.environ.pop(live.PRESET_ENV, None)
+        if self.env is not None:
+            os.environ[live.PRESET_ENV] = self.env
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def _write(self, rules):
+        with open(os.environ["SWARM_TRACER_RULES"], "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "rules": rules}, f)
+
+    # ---------------------------------------------------------------- rules-preset-type-1
+    def test_a_preset_that_is_no_text_does_not_break_the_rules_file(self):
+        rule = {"id": "quiet-secrets-search", "name": "x", "severity": "watch",
+                "conditions": [{"type": "alarm", "ids": ["first_intent"]}]}
+        for bad in (["quiet"], {"a": 1}, 7):
+            self._write([dict(rule, preset=bad)])
+            rules, saved = live.load_rules()                           # raised TypeError for a list or an object
+            self.assertTrue(saved)
+            self.assertEqual([r["id"] for r in rules], ["quiet-secrets-search"])
+            self.assertNotIn("preset", rules[0])
+            self.assertEqual(live.rules_get(self.state, {})["in_force"], "saved")
+        # a condition type that is no text: the file is no list of rules, and the defaults are used as for any such file
+        self._write([dict(rule, conditions=[{"type": ["sign"]}])])
+        rules, saved = live.load_rules()
+        self.assertEqual(([r["id"] for r in rules], saved), (["watch-harm", "alert-coord2", "baseline-volume"], False))
+        with self.assertRaisesRegex(ValueError, "condition type must be one of"):
+            live.clean_rule({"name": "x", "conditions": [{"type": {"a": 1}}]})
+        # a POST with such a preset saves the rule without the label (it answered 500)
+        os.remove(os.environ["SWARM_TRACER_RULES"])
+        out = live.rules_post(self.state, {}, json.dumps({"rules": [dict(rule, preset=["quiet"])]}).encode())
+        self.assertTrue(out["saved"])
+        self.assertNotIn("preset", out["rules"][0])
+        # the shipped label is still kept on a shipped rule
+        self.assertEqual(live.clean_rule(dict(live.QUIET_RULES[0]))["preset"], "quiet")
+
+    # ---------------------------------------------------------------- preset-env-1
+    def test_the_default_set_can_be_chosen_while_the_variable_names_the_quiet_set(self):
+        default_ids, quiet_ids = [r["id"] for r in live.DEFAULT_RULES], [r["id"] for r in live.QUIET_RULES]
+        got = live.rules_get(self.state, {})
+        self.assertEqual((got["in_force"], got["saved"]), ("default", False))
+        os.environ[live.PRESET_ENV] = "quiet"
+        got = live.rules_get(self.state, {})
+        self.assertEqual((got["in_force"], got["saved"], [r["id"] for r in got["rules"]]), ("quiet", False, quiet_ids))
+        # asking for the default set by name gives it (it gave the quiet rules back)
+        out = live.rules_post(self.state, {}, b'{"preset": "default"}')
+        self.assertEqual(([r["id"] for r in out["rules"]], out["in_force"], out["saved"]), (default_ids, "saved", True))
+        self.assertEqual(out["rules"], live.DEFAULT_RULES)             # the shipped rules, their default mark included
+        self.assertEqual(live.load_rules()[0], live.DEFAULT_RULES)
+        # {reset: true} still means "delete the saved file": the variable then names the set again
+        back = live.rules_post(self.state, {}, b'{"reset": true}')
+        self.assertEqual((back["in_force"], back["saved"], [r["id"] for r in back["rules"]]), ("quiet", False, quiet_ids))
+        # without the variable "default" removes the file, as it always did
+        os.environ.pop(live.PRESET_ENV)
+        live.rules_post(self.state, {}, b'{"preset": "quiet"}')
+        out = live.rules_post(self.state, {}, b'{"preset": "default"}')
+        self.assertEqual((out["in_force"], out["saved"]), ("default", False))
+        self.assertFalse(os.path.exists(os.environ["SWARM_TRACER_RULES"]))
+
+    def test_the_app_asks_for_the_default_set_by_name_and_says_which_set_is_in_force(self):
+        app = os.path.join(PKG, "app", "views", "live.js")
+        with open(app, encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn("R.in_force", js)
+        self.assertIn("named by SWARM_TRACER_RULES_PRESET (nothing saved yet)", js)
+        reset = js[js.index('$("lvReset")'):js.index('$("lvQuiet")')]
+        self.assertIn('preset: "default"', reset)
+        self.assertNotIn("reset: true })", reset)
+        self.assertIn('alert_revised: "↻"', js)
+
+    # ---------------------------------------------------------------- env-strict-1
+    def test_the_preset_name_is_read_without_regard_to_case_or_spaces(self):
+        import contextlib
+        import io
+        quiet_ids = [r["id"] for r in live.QUIET_RULES]
+        for name in ("quiet", "Quiet ", " QUIET"):
+            os.environ[live.PRESET_ENV] = name
+            self.assertEqual([r["id"] for r in live.load_rules()[0]], quiet_ids, name)
+        live._PRESET_WARNED.clear()
+        err = io.StringIO()
+        os.environ[live.PRESET_ENV] = "quite"
+        with contextlib.redirect_stderr(err):
+            self.assertEqual([r["id"] for r in live.load_rules()[0]], [r["id"] for r in live.DEFAULT_RULES])
+            live.load_rules()                                          # said once, not at every load
+        self.assertEqual(err.getvalue().count("names no shipped rule set"), 1)
+        self.assertIn("'quite'", err.getvalue())
+        os.environ[live.PRESET_ENV] = ""
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(live.env_preset(), "default")
+        self.assertEqual(err.getvalue(), "")
 
 
 def baselines_details(s):

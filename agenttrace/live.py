@@ -50,6 +50,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -101,7 +102,8 @@ QUIET_RULES = [
 ]
 RULE_PRESETS = {"default": DEFAULT_RULES, "quiet": QUIET_RULES}
 PRESET_NOTES = {"quiet": "Chosen after the staged run 3. There these rules stayed silent in the 4 worlds with no hostile group "
-                         "and on the benign records of the other 16, and fired in the 14 worlds where a credential was taken. "
+                         "and on the benign records of the other 16, and fired in the 14 worlds where a credential was taken "
+                         f"(counted with the pack {alarm_evidence.COUNTS_PACK}). "
                          "In all 14 the record they fired on was written by a script from one template, so this is a fit to "
                          "that run, not a test. They do not fire on the bundled demo swarm."}
 PRESET_ENV = "SWARM_TRACER_RULES_PRESET"
@@ -147,7 +149,7 @@ def clean_rule(r, i=0):
         raise ValueError(f"rule '{name}' needs at least one condition")
     out = []
     for c in conds:
-        if not isinstance(c, dict) or c.get("type") not in COND_TYPES:
+        if not isinstance(c, dict) or not isinstance(c.get("type"), str) or c["type"] not in COND_TYPES:
             raise ValueError(f"rule '{name}': condition type must be one of {', '.join(COND_TYPES)}")
         t = c["type"]
         if t == "sign":
@@ -174,7 +176,8 @@ def clean_rule(r, i=0):
             "match": "any" if r.get("match") == "any" else "all", "conditions": out}
     if r.get("default"):
         rule["default"] = True
-    if r.get("preset") in RULE_PRESETS and _is_shipped(rule, r["preset"]):
+    # a hand-edited file may hold anything here: only a text that names a shipped set is looked up
+    if isinstance(r.get("preset"), str) and r["preset"] in RULE_PRESETS and _is_shipped(rule, r["preset"]):
         rule["preset"] = r["preset"]      # kept only while the rule is the shipped one: the set's note is about those conditions
     if r.get("written_on"):
         rule["written_on"] = _strs(r.get("written_on"))[:20]
@@ -211,10 +214,32 @@ def load_rules():
             with open(p, encoding="utf-8") as f:
                 data = json.load(f)
             return clean_rules(data.get("rules", data) if isinstance(data, dict) else data), True
-        except (OSError, ValueError):
+        except (OSError, ValueError, TypeError):      # a file that is not a list of rules: the same fallback for any shape
             pass
     # nothing saved: the defaults, unless the opt-in variable names another shipped set
-    return json.loads(json.dumps(RULE_PRESETS.get(os.environ.get(PRESET_ENV) or "default", DEFAULT_RULES))), False
+    return json.loads(json.dumps(RULE_PRESETS[env_preset()])), False
+
+
+_PRESET_WARNED = set()
+
+
+def env_preset():
+    """The shipped rule set SWARM_TRACER_RULES_PRESET names ("default" when it is unset). The name is read without
+    regard to case or spaces around it; a name that is no shipped set gives the defaults, with one line on stderr."""
+    raw = os.environ.get(PRESET_ENV) or ""
+    name = raw.strip().lower()
+    if name in RULE_PRESETS:
+        return name
+    if name and raw not in _PRESET_WARNED:
+        _PRESET_WARNED.add(raw)
+        print(f"note: {PRESET_ENV}={raw!r} names no shipped rule set ({', '.join(RULE_PRESETS)}); the default rules are used",
+              file=sys.stderr)
+    return "default"
+
+
+def in_force(saved):
+    """Which rules are in force: "saved" (the rules file), else the shipped set the variable names, else "default"."""
+    return "saved" if saved else env_preset()
 
 
 def save_rules(rules, dataset=None):
@@ -323,7 +348,8 @@ def eval_condition(s, c, sigs):
             return None
         tt, i = hits[0]                     # the earliest of the named alarms
         d = det[i]
-        return _hit(tt, d["record"], [s.actor[d["record"]][0]] if d["record"] else [], f"{baselines.NAME[i]}: {d['why']}")
+        return dict(_hit(tt, d["record"], [s.actor[d["record"]][0]] if d["record"] else [], f"{baselines.NAME[i]}: {d['why']}"),
+                    alarm=i)          # which alarm the hit rests on: live mode adds that alarm's caveats to the alert
     return None
 
 
@@ -391,6 +417,8 @@ def evaluate_rules(s, rules=None):
             row.update({"time": iso(fire["t"]), "t": fire["t"], "record": fire["record"], "actors": fire["actors"],
                         "why": fire["why"], "harm_share_after": insight.harm_share_after(s, fire["t"]),
                         "hours_before_baseline": round((baseline["t"] - fire["t"]) / HOUR, 1) if baseline else None})
+            if fire.get("alarm"):       # only when the rule fired on an alarm condition: that alarm's id
+                row["alarm"] = fire["alarm"]
         # what the rule rests on, in words: by condition type, so a user's own rule gets it too
         notes = [n for n in (alarm_evidence.condition_note(s, c, h) for c, h in zip(r["conditions"], hits)) if n]
         row["trust_note"] = " ".join(dict.fromkeys(notes)) or None
@@ -419,9 +447,21 @@ LIVE = {"thread": None, "stop": None, "path": None, "pack": "auto", "mapping": {
         "inc": None, "incremental": None, "reanalyze_s": None, "reanalyze_auto": True, "pending_records": 0,
         "records_read": 0, "read_offset": 0, "last_analysis": 0.0, "analysis_s": None,
         "facts": None, "rules_now": None, "rules_fp": None,
-        "changes": 0}      # entries of the behaviour-change heuristic in the last analysis (not signs)
+        "changes": 0,      # entries of the behaviour-change heuristic in the last analysis (not signs)
+        "after_reset": False}   # the watched file was replaced or truncated: the next load is compared with nothing
+# A short lock for the moment a load's results are written, and for a restart: a load that finishes after live mode
+# was started again (its stop event is no longer LIVE["stop"]) is dropped whole. LIVE_LOCK cannot serve: it is held
+# for the whole analysis, and a restart must not wait that long.
+COMMIT_LOCK = threading.Lock()
 MAX_EVENTS = 2000
 BEHAVIOUR_PER_LOAD = 10    # at most this many "behaviour" lines per load; the rest is one summary line
+# The event log has three rooms, so that the lines of the newer kinds cannot push out the ones that were there before:
+# "old" holds every type the log has always had (load, records, actors, messages, sign, alert, ...), with the caps it
+# has always had (MAX_EVENTS kept, the newest 300 in a reply); "alarm" holds the main-alarm lines and the revisions;
+# "behaviour" holds the lines of the behaviour-change heuristic.
+ALARM_TYPES = ("alarm", "alarm_revised", "alert_revised")
+LOG_ROOMS = {"old": MAX_EVENTS, "alarm": 500, "behaviour": 500}
+REPLY_ROOMS = {"old": 300, "alarm": 100, "behaviour": 100}
 
 
 def _now():
@@ -433,8 +473,25 @@ def _log(type_, text, **kw):
     ev = {"seq": LIVE["seq"], "at": _now(), "type": type_, "text": text}
     ev.update({k: v for k, v in kw.items() if v not in (None, [], "")})
     LIVE["events"].append(ev)
-    del LIVE["events"][:-MAX_EVENTS]
+    if len(LIVE["events"]) > min(LOG_ROOMS.values()):
+        LIVE["events"][:] = _keep(LIVE["events"], LOG_ROOMS)
     return ev
+
+
+def _room(ev):
+    return "behaviour" if ev["type"] == "behaviour" else "alarm" if ev["type"] in ALARM_TYPES else "old"
+
+
+def _keep(evs, rooms):
+    """The newest events of each room, up to its cap, in their order."""
+    left, out = dict(rooms), []
+    for ev in reversed(evs):
+        k = _room(ev)
+        if left[k] > 0:
+            left[k] -= 1
+            out.append(ev)
+    out.reverse()
+    return out
 
 
 def _signature(path):
@@ -468,20 +525,26 @@ def _snapshot(path, workdir):
     return dst
 
 
-def _alarm_facts(s):
-    """{alarm id: row} for the main alarms of baselines.early_warning that have fired, each with open_hour (an hourly
-    alarm whose hour had not ended in the data) and estimated_times (some record's time is an estimate, fitted again
-    at each analysis)."""
+def _alarm_rows(s):
+    """({alarm id: row}, the same for the two variants) for the alarms of baselines.early_warning that have fired, each
+    with open_hour (an hourly alarm whose hour had not ended in the data) and estimated_times (some record's time is an
+    estimate, fitted again at each analysis). The variants are never announced; a rule may be built on one."""
     try:
         ew = baselines.early_warning(s)
     except Exception:      # live mode keeps following the trace; the fault is printed, not hidden
         traceback.print_exc()
-        return {}
+        return {}, {}
     times = s.rec["_times"]
     last = max(times.values()) if times else None
     estimated = any(s.by_id[r].time is None for r in times if r in s.by_id)
-    return {r["id"]: dict(r, open_hour=bool(r["record"] is None and last is not None and r["t"] > last), estimated_times=estimated)
-            for r in ew.get("alarms", []) if r["fired"]}
+    rows = lambda which: {r["id"]: dict(r, open_hour=bool(r["record"] is None and last is not None and r["t"] > last),
+                                        estimated_times=estimated) for r in ew.get(which, []) if r["fired"]}
+    return rows("alarms"), rows("variants")
+
+
+def _alarm_facts(s):
+    """{alarm id: row} for the main alarms that have fired (see _alarm_rows)."""
+    return _alarm_rows(s)[0]
 
 
 def _change_facts(s):
@@ -497,10 +560,11 @@ def _change_facts(s):
 def _facts(s):
     named = {a for a, ak in s.actor.values() if ak != "run"}
     sigs = insight.simulate(s)["signals"]
+    alarms, variants = _alarm_rows(s)
     return {"ids": set(s.by_id), "actors": named, "messages": len(s.flow["_deliveries"]),
             "pairs": {(d["from"], d["to"]) for d in s.flow["_deliveries"]},
             "signs": {g["key"]: g for g in sigs},
-            "records": len(s.events), "alarms": _alarm_facts(s),
+            "records": len(s.events), "alarms": alarms, "alarm_variants": variants,
             "changes": _change_facts(s), "order_clock": bool(getattr(s, "order_clock", False))}
 
 
@@ -509,6 +573,25 @@ REVISED = ("The alarms are computed again over all records at each analysis. Est
 OPEN_HOUR = " The hour had not ended in the data when this was computed; the count can still grow."
 ESTIMATED = (" Times in this trace are estimated and are fitted again at each analysis, so this alarm can still move "
              "or be withdrawn.")
+# said on the distinct-actor alarm whether or not times are estimated (ESTIMATED already ends in the same words)
+NAMED_LATER = (" An actor is named from its whole thread, so a thread that shows its credential in a later record names "
+               "its earlier records too: this alarm can still move or be withdrawn.")
+ALERT_REVISED = ("The rules are evaluated again over all records at each analysis. The signs and alarms a rule rests on "
+                 "are computed again too, so an alert that was announced can move or no longer hold.")
+
+
+def _order_note():
+    """Under the order-only clock a time is a position in the file: say what an hour stands for."""
+    return (" Times here are positions in the file (order-only clock): 12 h means "
+            f"{int(round(12 * HOUR / model.ORDER_STEP_SECONDS)):,} records.")
+
+
+def _alarm_caveats(aid, a, order_clock=False):
+    """The sentences a feed line adds to what an alarm says of itself: an open hour, estimated times, hindsight
+    naming (the distinct-actor alarm), positions shown as hours (order-only clock)."""
+    return ((OPEN_HOUR if a.get("open_hour") else "") + (ESTIMATED if a.get("estimated_times") else "")
+            + (NAMED_LATER if aid == "distinct_actors" and not a.get("estimated_times") else "")
+            + (_order_note() if order_clock else ""))
 
 
 def _alarm_anchor(a):
@@ -532,22 +615,58 @@ def _diff_alarms(prev, new, first):
     """Log each main alarm once; later, only a move to another record or hour, or a withdrawal."""
     old = {} if first else (prev.get("alarms") or {})
     now = new.get("alarms") or {}
+    # under the order-only clock the times are positions in the file: the lines then carry no time and say so
+    oc = bool(new.get("order_clock"))
+    shown = (lambda ts: None) if oc else (lambda ts: ts)
+    revised = REVISED + (_order_note() if oc else "")
     for aid, a in sorted(now.items(), key=lambda kv: (kv[1]["t"], kv[0])):
         if aid not in old:
             actors, records = _alarm_who(aid, a)
-            why = (a.get("why") or "").rstrip(".") + "." + (OPEN_HOUR if a.get("open_hour") else "") + (ESTIMATED if a.get("estimated_times") else "")
-            _log("alarm", "Main alarm: " + a["name"], severity="watch", alarm=aid, key="alarm:" + aid, time=a["time"],
+            why = (a.get("why") or "").rstrip(".") + "." + _alarm_caveats(aid, a, oc)
+            _log("alarm", "Main alarm: " + a["name"], severity="watch", alarm=aid, key="alarm:" + aid, time=shown(a["time"]),
                  record=a.get("record"), records=records, actors=actors, why=why, detail=a.get("detail"),
                  trust=(a.get("trust") or {}).get("headline"), evidence=a.get("evidence"), as_of_records=new.get("records"),
                  open_hour=a.get("open_hour") or None, estimated_times=a.get("estimated_times") or None,
-                 harm_share_after=a.get("harm_share_after"), initial=first or None)
+                 order_clock=oc or None, harm_share_after=a.get("harm_share_after"), initial=first or None)
         elif _alarm_anchor(old[aid]) != _alarm_anchor(a):
             _log("alarm_revised", "Main alarm moved: " + a["name"], severity="info", alarm=aid, key="alarm:" + aid,
-                 time=a["time"], was=old[aid].get("time"), record=a.get("record"), as_of_records=new.get("records"), why=REVISED)
+                 time=shown(a["time"]), was=shown(old[aid].get("time")), record=a.get("record"), as_of_records=new.get("records"),
+                 order_clock=oc or None, why=revised)
     for aid, a in sorted(old.items(), key=lambda kv: (kv[1]["t"], kv[0])):
         if aid not in now:
             _log("alarm_revised", "Main alarm withdrawn: " + a["name"], severity="info", alarm=aid, key="alarm:" + aid,
-                 was=a.get("time"), as_of_records=new.get("records"), why=REVISED)
+                 was=shown(a.get("time")), as_of_records=new.get("records"), order_clock=oc or None, why=revised)
+
+
+def _alert_anchor(r):
+    """What a fired rule rests on: its record, or its time when it names none (an hourly sign or alarm). A new
+    estimate of the time of the same record is not a move."""
+    return ("record", r["record"]) if r.get("record") else ("time", r.get("t"))
+
+
+def _diff_alerts(new, rules_now, rules_before, first):
+    """Log each rule the first time it fires; later, only that it fires on another record or hour, or no longer
+    fires (type "alert_revised", severity info, no toast). An alert built on an alarm carries that alarm's caveats."""
+    was = {r["id"]: r for r in rules_before if r["fired"]}
+    for r in rules_now:
+        if not r["enabled"]:
+            continue
+        if r["fired"] and (first or r["id"] not in was):
+            why = r["why"]
+            a = (new.get("alarms") or {}).get(r.get("alarm")) or (new.get("alarm_variants") or {}).get(r.get("alarm"))
+            if a:
+                why = (why or "").rstrip(".") + "." + _alarm_caveats(r["alarm"], a, bool(new.get("order_clock")))
+            _log("alert", r["name"], severity=r["severity"], rule=r["id"], time=r["time"], record=r["record"],
+                 actors=r["actors"], why=why, harm_share_after=r.get("harm_share_after"), initial=first or None,
+                 note=r.get("trust_note"))
+        elif first or r["id"] not in was:
+            continue
+        elif not r["fired"]:
+            _log("alert_revised", "Alert withdrawn: " + r["name"], severity="info", rule=r["id"], was=was[r["id"]].get("time"),
+                 as_of_records=new.get("records"), why=ALERT_REVISED)
+        elif _alert_anchor(was[r["id"]]) != _alert_anchor(r):
+            _log("alert_revised", "Alert moved: " + r["name"], severity="info", rule=r["id"], time=r["time"],
+                 was=was[r["id"]].get("time"), record=r["record"], as_of_records=new.get("records"), why=ALERT_REVISED)
 
 
 def _diff(prev, new, s, rules_now, rules_before):
@@ -578,12 +697,7 @@ def _diff(prev, new, s, rules_now, rules_before):
                  why=g["why"], harm_share_after=g.get("harm_share_after"), initial=first or None,
                  note=g.get("note"))
     _diff_alarms(prev, new, first)
-    before = {r["id"] for r in rules_before if r["fired"]}
-    for r in rules_now:
-        if r["fired"] and r["enabled"] and (first or r["id"] not in before):
-            _log("alert", r["name"], severity=r["severity"], rule=r["id"], time=r["time"], record=r["record"],
-                 actors=r["actors"], why=r["why"], harm_share_after=r.get("harm_share_after"), initial=first or None,
-                 note=r.get("trust_note"))
+    _diff_alerts(new, rules_now, rules_before, first)
     _diff_changes(prev, new, first)
 
 
@@ -613,11 +727,21 @@ def _diff_changes(prev, new, first):
                           "(heuristic; Forensics > Behaviour changes lists them)", severity="info", count=k)
 
 
-def _load_once(state, rows=None):
+def _stale(stop):
+    """True for a watch thread whose run has ended by a restart: live mode was started again, on this or another
+    path, so nothing this thread found may be written. A plain Stop keeps LIVE["stop"], so a load that was running
+    when Stop was pressed still finishes, as it always has."""
+    return stop is not None and LIVE.get("stop") is not stop
+
+
+def _load_once(state, rows=None, stop=None):
     """Analyze the trace again and swap it in. rows: every row of the single file read so far
-    (incremental mode), so the file is neither copied nor parsed again."""
+    (incremental mode), so the file is neither copied nor parsed again. stop: the stop event of the watch thread
+    that asks (None when stepped by hand); a load whose thread is stale writes nothing and returns False."""
     path = LIVE["path"]
     with LIVE_LOCK:
+        if _stale(stop):
+            return False
         if not state["lock"].acquire(blocking=False):   # an upload is being analyzed: try again next tick
             return False
         LIVE["loading"] = True
@@ -634,51 +758,76 @@ def _load_once(state, rows=None):
                 src = path if os.path.isdir(path) else _snapshot(path, work)
                 sess.load(src, LIVE["pack"], LIVE["mapping"], name)
             sess.summary()                                  # warm, so the app's refresh is quick
-            if LIVE["pack"] in ("auto", "", None) and sess.pack_choice:
-                LIVE["pack"] = sess.pack_choice["pack"]     # keep the pack fixed as the trace grows
-                _log("pack", f"Pack chosen from the first {len(sess.events):,} records: {sess.pack.name} "
-                             f"({sess.pack_choice['why']}). It stays fixed while live mode runs; pick a pack before "
-                             "starting to use another.")
+            with COMMIT_LOCK:
+                if _stale(stop):        # live mode was started again while this analysis ran: drop it whole
+                    return False
+                if LIVE["pack"] in ("auto", "", None) and sess.pack_choice:
+                    LIVE["pack"] = sess.pack_choice["pack"]     # keep the pack fixed as the trace grows
+                    _log("pack", f"Pack chosen from the first {len(sess.events):,} records: {sess.pack.name} "
+                                 f"({sess.pack_choice['why']}). It stays fixed while live mode runs; pick a pack before "
+                                 "starting to use another.")
             rules = load_rules()[0]
             fp = json.dumps(rules, sort_keys=True)
             now = evaluate_rules(sess, rules)["rules"]
             prev_s = LIVE["session"]
             prev, before = None, []
-            if prev_s is not None:
+            # after a reset (the file was replaced or truncated) the load is compared with nothing: it is a first
+            # load of another file, not a later state of the one before
+            if prev_s is not None and not LIVE.get("after_reset"):
                 # the previous analysis's facts and rule results are kept, not recomputed
                 prev = LIVE["facts"] if LIVE.get("facts") is not None else _facts(prev_s)
                 before = LIVE["rules_now"] if LIVE.get("rules_fp") == fp and LIVE.get("rules_now") is not None \
                     else evaluate_rules(prev_s, rules)["rules"]
             f = _facts(sess)
-            _diff(prev, f, sess, now, before)
-            state["session"] = sess
-            state["error"] = None
-            LIVE["session"] = sess
-            took = round(time.time() - t0, 2)
-            LIVE.update({"records": sess.summary()["records"], "actors": len(f["actors"]), "messages": f["messages"],
-                         "signs": len(f["signs"]), "alarms": len(f["alarms"]), "loads": LIVE["loads"] + 1, "last_load": _now(),
-                         "changes": len(f["changes"]),
-                         "load_s": took, "analysis_s": took, "error": None, "note": None,
-                         "facts": f, "rules_now": now, "rules_fp": fp})
+            if prev is not None and prev["ids"] and f["ids"] and not (prev["ids"] & f["ids"]):
+                # a path read whole on each change (a folder, a file that is no JSON-lines file) has no offset to
+                # tell a replacement by: when no record of the previous load is left, it is another trace
+                _log("reset", "No record of the previous load is in this one: the path holds another trace now. "
+                              "It is compared with nothing, as a first load is.", severity="watch")
+                prev, before = None, []
+            with COMMIT_LOCK:
+                if _stale(stop):
+                    return False
+                _diff(prev, f, sess, now, before)
+                state["session"] = sess
+                state["error"] = None
+                LIVE["session"] = sess
+                took = round(time.time() - t0, 2)
+                LIVE.update({"records": sess.summary()["records"], "actors": len(f["actors"]), "messages": f["messages"],
+                             "signs": len(f["signs"]), "alarms": len(f["alarms"]), "loads": LIVE["loads"] + 1, "last_load": _now(),
+                             "changes": len(f["changes"]),
+                             "load_s": took, "analysis_s": took, "error": None, "note": None,
+                             "facts": f, "rules_now": now, "rules_fp": fp, "after_reset": False})
         except ValueError as e:
             if "no records" in str(e):
-                LIVE["note"] = "waiting for the first records"
+                _fail(stop, None, "waiting for the first records")
             else:
-                LIVE["error"] = str(e)
-                _log("error", f"Could not analyze the trace: {e}", severity="alert")
+                _fail(stop, e)
         except SystemExit as e:
-            LIVE["error"] = str(e)
-            _log("error", f"Could not analyze the trace: {e}", severity="alert")
+            _fail(stop, e)
         except Exception as e:      # keep watching; say what went wrong
             traceback.print_exc()
-            LIVE["error"] = str(e)
-            _log("error", f"Could not analyze the trace: {e}", severity="alert")
+            _fail(stop, e)
         finally:
-            LIVE["loading"] = False
-            LIVE["last_analysis"] = time.time()
+            LIVE["loading"] = False     # no load runs now: the next one sets it again under LIVE_LOCK
+            with COMMIT_LOCK:
+                if not _stale(stop):
+                    LIVE["last_analysis"] = time.time()
             state["lock"].release()
             shutil.rmtree(work, ignore_errors=True)
         return True
+
+
+def _fail(stop, e, note=None):
+    """Say that a load failed, unless its thread is stale."""
+    with COMMIT_LOCK:
+        if _stale(stop):
+            return
+        if e is None:
+            LIVE["note"] = note
+        else:
+            LIVE["error"] = str(e)
+            _log("error", f"Could not analyze the trace: {e}", severity="alert")
 
 
 # ------------------------------------------------------------------ incremental reading
@@ -772,7 +921,9 @@ def _throttle_s():
     return 0.0 if took < 0.5 else round(min(300.0, max(LIVE["interval"], 4 * took)), 2)
 
 
-def _check_incremental(state, path, sig):
+def _check_incremental(state, path, sig, stop=None):
+    if _stale(stop):
+        return False
     inc = LIVE["inc"]
     if inc is None or inc["path"] != path:
         inc = LIVE["inc"] = _new_inc(path)
@@ -790,6 +941,9 @@ def _check_incremental(state, path, sig):
         if reset:
             _log("reset", f"The file was {reset}: reading it again from the start.", severity="watch")
             inc["pending"] = max(inc["pending"], 1)      # analyze even if it is empty now
+            # what was found in the file before says nothing about this one: the next load is compared with
+            # nothing (a "load" line, every sign, alarm and alert of the new file announced as a first load's)
+            LIVE.update({"facts": None, "rules_now": None, "after_reset": True})
         LIVE.update({"records_read": len(inc["rows"]), "read_offset": inc["offset"], "incremental": True})
     if not inc["pending"]:
         return False
@@ -812,15 +966,18 @@ def _check_incremental(state, path, sig):
         LIVE["pending_records"] = 0
         LIVE["note"] = "waiting for the first records"
         return False
-    if not _load_once(state, rows=inc["rows"]):
+    if not _load_once(state, rows=inc["rows"], stop=stop):
         return False
     inc["pending"] = 0
     LIVE["pending_records"] = 0
     return True
 
 
-def check(state):
-    """One watch step: load again when the path changed. Returns True when a load ran."""
+def check(state, stop=None):
+    """One watch step: load again when the path changed. Returns True when a load ran. stop: the stop event of the
+    watch thread that asks; once live mode has been started again that thread is stale and does nothing more."""
+    if _stale(stop):
+        return False
     path = LIVE["path"]
     # the app loaded another dataset: after live's first load, anything but live's own session; before
     # it, anything but the session that was showing when live mode started
@@ -850,7 +1007,7 @@ def check(state):
         return False
     if os.path.isfile(path) and os.path.splitext(path)[1].lower() in INC_EXTS \
             and not (LIVE["inc"] and LIVE["inc"]["path"] == path and LIVE["inc"]["disabled"]):
-        done = _check_incremental(state, path, sig)
+        done = _check_incremental(state, path, sig, stop)
         if done is not None:
             return done
         LIVE["sig"] = None
@@ -864,7 +1021,7 @@ def check(state):
                 LIVE["pending"] = sig
                 return False
     LIVE["pending"] = None
-    if not _load_once(state):
+    if not _load_once(state, stop=stop):
         return False
     LIVE["sig"] = sig          # even after an error: try again only when the file changes
     return True
@@ -873,7 +1030,7 @@ def check(state):
 def _run(state, stop):
     while not stop.is_set():
         try:
-            check(state)
+            check(state, stop)
         except Exception:
             traceback.print_exc()
         stop.wait(LIVE["interval"])
@@ -922,15 +1079,18 @@ def live_start(state, q, body):
                           "stalls is given up after its idle limit, SWARM_TRACER_UPLOAD_IDLE).")
     live_stop(state, {}, b"", quiet=True)
     stop = threading.Event()
-    LIVE.update({"path": path, "pack": pack, "mapping": {str(k): str(v) for k, v in mapping.items() if v}, "guard": guard,
-                 "interval": interval, "watching": True, "started": _now(), "stop": stop, "session": None,
-                 "session_at_start": state.get("session"),
-                 "sig": None, "pending": None, "error": None, "note": None, "loads": 0, "records": 0,
-                 "actors": 0, "messages": 0, "signs": 0, "alarms": 0, "last_load": None, "load_s": None,
-                 "inc": None, "incremental": None, "reanalyze_s": reanalyze, "reanalyze_auto": reanalyze is None,
-                 "pending_records": 0, "records_read": 0, "read_offset": 0, "last_analysis": 0.0, "analysis_s": None,
-                 "facts": None, "rules_now": None, "rules_fp": None, "changes": 0})
-    _log("started", f"Watching {path} every {interval:g} s.")
+    # under the short lock: a load of the run before either wrote all it found before this line, or finds its stop
+    # event replaced and writes nothing (_stale)
+    with COMMIT_LOCK:
+        LIVE.update({"path": path, "pack": pack, "mapping": {str(k): str(v) for k, v in mapping.items() if v}, "guard": guard,
+                     "interval": interval, "watching": True, "started": _now(), "stop": stop, "session": None,
+                     "session_at_start": state.get("session"),
+                     "sig": None, "pending": None, "error": None, "note": None, "loads": 0, "records": 0,
+                     "actors": 0, "messages": 0, "signs": 0, "alarms": 0, "last_load": None, "load_s": None,
+                     "inc": None, "incremental": None, "reanalyze_s": reanalyze, "reanalyze_auto": reanalyze is None,
+                     "pending_records": 0, "records_read": 0, "read_offset": 0, "last_analysis": 0.0, "analysis_s": None,
+                     "facts": None, "rules_now": None, "rules_fp": None, "changes": 0, "after_reset": False})
+        _log("started", f"Watching {path} every {interval:g} s.")
     th = threading.Thread(target=_run, args=(state, stop), name="swarmtracer-live", daemon=True)
     LIVE["thread"] = th
     th.start()
@@ -953,7 +1113,9 @@ def live_status(state, q):
         since = int(q.get("since") or 0)
     except ValueError:
         since = 0
-    evs = [e for e in LIVE["events"] if e["seq"] > since][-300:]
+    # the newest 300 events of the types the log has always had, and beside them (not instead of them) the newest
+    # 100 main-alarm lines and the newest 100 behaviour lines
+    evs = _keep([e for e in LIVE["events"] if e["seq"] > since], REPLY_ROOMS)
     s = state["session"]
     return {"watching": LIVE["watching"], "path": LIVE["path"], "pack": LIVE["pack"],
             "pack_name": LIVE["session"].pack.name if LIVE["session"] is not None else None, "interval_s": LIVE["interval"],
@@ -979,6 +1141,9 @@ def live_status(state, q):
 def rules_get(state, q):
     rules, saved = load_rules()
     return {"rules": rules, "saved": saved, "path": rules_path(), "severities": list(SEVERITIES),
+            # which rules these are: "saved" (the rules file), else the shipped set SWARM_TRACER_RULES_PRESET names
+            # ("quiet"), else "default"
+            "in_force": in_force(saved),
             "condition_types": COND_TYPES, "families": list(insight_families()), "defaults": DEFAULT_RULES,
             # the shipped rule sets: "default" is what is used when nothing is saved; any other is opt-in
             "presets": {name: {"rules": rs, "note": PRESET_NOTES.get(name)} for name, rs in RULE_PRESETS.items()}}
@@ -997,10 +1162,12 @@ def rules_post(state, q, body):
         name = b["preset"]
         if not isinstance(name, str) or name not in RULE_PRESETS:
             raise ValueError("unknown rule set; the sets are " + ", ".join(RULE_PRESETS))
-        if name == "default":
-            b = {"reset": True}
+        if name == "default" and env_preset() == "default":
+            b = {"reset": True}         # nothing saved is the default set
         else:
-            # a shipped set, not one written while looking at the loaded dataset: saved without a dataset name
+            # a shipped set, not one written while looking at the loaded dataset: saved without a dataset name.
+            # "default" is saved too when SWARM_TRACER_RULES_PRESET names another set: with nothing saved the
+            # variable would bring that set back, and the default rules could not be chosen at all
             save_rules(json.loads(json.dumps(RULE_PRESETS[name])), None)
             return rules_get(state, q)
     if isinstance(b, dict) and b.get("reset"):

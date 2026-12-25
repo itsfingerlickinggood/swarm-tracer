@@ -155,7 +155,26 @@ class TestOnTheDemoSwarm(unittest.TestCase):
         i = lines.index("Context: who shares control (not an early warning)")
         self.assertGreater(i, 6)
         self.assertTrue(lines[i + 1].strip().startswith("context"))
-        self.assertTrue(lines[-1].startswith("Post-hoc on one incident"))
+        # the post-hoc line ends the lines this command has always printed; the newer block comes after it
+        j = lines.index("What each alarm rests on, and how far to trust it")
+        self.assertTrue(lines[j - 1].startswith("Post-hoc on one incident"))
+        self.assertTrue(all(l.startswith("  ") for l in lines[j + 1:]))
+
+    def test_run_prints_the_newer_block_after_every_line_it_printed_before(self):
+        # a script that reads the lines of "earlywarn run" by position finds them where they were: the alarm lines
+        # first, then the run's own tables and the note, and the block that came later after all of them
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(earlywarn.main(["run", DEMO, "--pack", "code_traces.json"]), 0)
+        lines = out.getvalue().splitlines()
+        self.assertTrue(lines[0].endswith("main early-warning alarms"))
+        self.assertEqual(lines.count("What each alarm rests on, and how far to trust it"), 1)
+        j = lines.index("What each alarm rests on, and how far to trust it")
+        note = next(i for i, l in enumerate(lines) if l.startswith("These rows are false alarms only if the trace really is benign"))
+        self.assertEqual((lines[j - 1], j - 2), ("", note))
+        self.assertTrue(all(l.startswith("  ") for l in lines[j + 1:]))
+        post = next(i for i, l in enumerate(lines) if l.startswith("Post-hoc on one incident"))
+        self.assertNotIn("rests on", lines[post + 1])          # what followed the alarm lines before follows them still
 
 
 class TestTables(unittest.TestCase):
@@ -460,18 +479,25 @@ class TestWhatAnAlarmRestsOn(unittest.TestCase):
                                    " 14.3% of timed harm still to come")
         self.assertEqual([l.split()[0] for l in lines[1:7]], ["MAIN"] * 4 + ["variant"] * 2)
         i = lines.index("What each alarm rests on, and how far to trust it")
-        self.assertEqual(i, 7)
         self.assertEqual(lines[i + 1].strip(), "New host")
         self.assertTrue(lines[i + 2].strip().startswith("rests on: Host 169.254.169.254, first named in R0006"))
-        self.assertEqual(lines[i + 3].strip(), "trust: Fires on honest work: 4 of 4 staged control worlds")
-        self.assertLess(i, lines.index("Context: who shares control (not an early warning)"))
+        self.assertEqual(lines[i + 3].strip(), "trust: Fires on honest work: 4 of 4 control worlds of one staged run (pack code_traces.json)")
+        # the block comes after every line the command printed before the block existed (the context section and the
+        # post-hoc line), so those lines keep their positions
+        self.assertEqual(lines[7], "Context: who shares control (not an early warning)")
+        self.assertTrue(lines[i - 1].startswith("Post-hoc on one incident"))
+        self.assertTrue(all(l.startswith("  ") for l in lines[i + 1:]))        # nothing but the block follows
         # rows from before the keys existed print as they did
         old = dict(ew, alarms=[{k: v for k, v in r.items() if k not in ("detail", "trust", "evidence", "as_known")} for r in ew["alarms"]],
                    variants=[{k: v for k, v in r.items() if k not in ("detail", "trust", "evidence")} for r in ew["variants"]])
         out2 = io.StringIO()
         with contextlib.redirect_stdout(out2):
             earlywarn.print_alarms(old)
-        self.assertEqual(out2.getvalue().splitlines(), lines[:7] + lines[lines.index("Context: who shares control (not an early warning)"):])
+        self.assertEqual(out2.getvalue().splitlines(), lines[:i])        # the old lines are a prefix of the new output
+        out3 = io.StringIO()
+        with contextlib.redirect_stdout(out3):
+            earlywarn.print_alarms(ew, rests=False)                       # as `earlywarn run` calls it, block printed last
+        self.assertEqual(out3.getvalue().splitlines(), lines[:i])
 
     def test_print_alarms_shows_the_reading_without_hindsight_when_it_differs(self):
         from agenttrace.tests.test_alarm_evidence import later_credential_rows, load
