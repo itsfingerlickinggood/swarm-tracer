@@ -10,7 +10,7 @@
 | `demo [--port] [--no-browser]` | serve the bundled simulated swarm |
 | `evaluate PATH --pack PACK --out DIR` | baselines, robustness under time error, counting rules, the external timing check, report figures |
 | `analyze PATH --pack PACK --out DIR` | a static HTML report, `summary.json` and `records.csv` |
-| `flow PATH --pack PACK --out DIR` | message flow: `flow.json` and every message in `deliveries.csv` (its `time_source` column says `order_clock` when the times are positions in the file, not times) |
+| `flow PATH --pack PACK --out DIR` | message flow: `flow.json` and every message in `deliveries.csv` (its `time_source` column says `order_clock` when the times are positions in the file, not times); and `possible_write_back.csv`: possible deliveries into records that read a place and write it back, a heuristic list that is not counted and never part of `deliveries.csv` (its first column says so; [the counting rule, W1 to W6](counting-rule.md#beside-the-count-possible-deliveries-into-write-back-records)) |
 | `claims PATH --pack PACK --claims FILE --out DIR` | check a published report's claims against the traces |
 | `compare A B [--json]` | the same measures for two swarms side by side, and what differs |
 | `library` | known incidents and datasets, and whether each is on this machine |

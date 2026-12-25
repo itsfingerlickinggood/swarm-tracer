@@ -298,6 +298,64 @@ download, `urlopen(url)` with one argument, `requests.get`).
 - **R37. The first message between agents** is the earliest-read delivery between two different agents on
   a place that is not coarse (R31).
 
+## Beside the count: possible deliveries into write-back records
+
+R5 gives a record one operation per place, and a write wins. A record that reads a place, changes what it read
+and writes it back is therefore counted as a write only, and the delivery into it (from whoever wrote the place
+before) is not counted. `agenttrace/writeback.py` lists that delivery apart. The statements carry a W so that
+they cannot be taken for statements of the counting rule: nothing below changes a count.
+
+- **W1. A write-back record** is a record with a write operation on a place (R5) whose own text also shows a
+  request to that place that is not a write, standing earlier in the text than the first request that is one.
+- **W2. What counts as that request.** The place written in a request call that R8 or R14 judge a read; or the
+  place held in a name (R9) and the name passed to a request call, to a helper with a `GET` literal among its
+  arguments, or to a method called `get`. Never a call whose own text carries a write verb in any form the tool
+  knows (`'POST'`, `'PUT'`, `'PATCH'`, `-X PUT`, `.put(`, `.post(`, `.patch(`, curl's `-d`, `--data…`, `-T`,
+  `--upload-file`), whatever the pack lists as a write of the place; never a `DELETE`, `HEAD` or `OPTIONS`; never
+  a comment (R3); never a name passed to a function that carries no verb (`print(u)`). Only the call's own text
+  is looked at, not the code around it.
+- **W3. The possible delivery** comes from the latest earlier write of the place by another actor in another
+  record, both dated (R22 to R26, and R23a). With equal times only a write that stands earlier in the input.
+- **W4. One row** per earlier write and receiving actor (as R28), and none when the counted deliveries already
+  hold that write for that actor.
+- **W5. R27 is not applied.** A pair of records that start with the same program text is listed, and the row
+  says so (`same_program`). The helper that reads a file, adds a line and writes it back is one program for
+  every agent that uses it, so R27 would drop most of the rows that are right (see the numbers below).
+- **W6. Never counted.** No count of R30, no pair, grade, written-content test, agent count or alarm uses
+  these rows. They are served at `/api/x/writeback` (`counted: false`), shown as one card at the bottom of the
+  What's missing tab, and written by `flow` to `possible_write_back.csv`, a file of its own whose header is not
+  the header of `deliveries.csv` and whose first column says `possible, not counted` on every line. The two
+  lists must not be added up: a wider pack moves deliveries from one to the other (a record whose `requests.put`
+  the shipped pack does not read as a write is counted as a read, and its delivery is counted; a pack that
+  reads the `put` makes the same record a write-back record).
+
+**What W1 can and cannot know.** It is a heuristic. The tool sees a request in the record's code: it does not
+see whether the request was sent, whether it succeeded, or what it returned. Order in the text is not order
+of execution: a read inside a function that is never called is listed, and so is a check of the status alone
+(`if (r.status === 404) …PUT…`). A record that reads and writes through one call site with the verb as a
+parameter (`def call(method, body=None): …Request(URL, data=body, method=method)`) shows one request and is not
+listed. Which write the read returned is assumed, as in R26: the latest earlier write by another actor that the
+tool sees. That is wrong where a later write was not read as a write, and where two labels are one agent.
+An address built from parts gives no operation at all, so nothing can be listed for it.
+
+**Measured on a staged run only** (the 20 worlds of the incident replica's run 3, 18,048 records, whose request
+logs say what each record really read; the code there is largely template code and the wider pack was written
+after seeing it, so these are not rates to expect elsewhere). With the shipped pack `code_traces.json`: 4,827
+write operations on pack places, 2,934 of them write-back records by W1, 1,221 rows listed (672 had no earlier
+write by another actor, 837 repeat a listed row, 204 were already a counted delivery). 901 of the 1,221 rows
+are right by the two record ids. 865 of the rows pair two records that start with the same program text (665
+of them right); the counted rule would drop those pairs. Of the 2,214 true deliveries into records that also
+wrote the place, the count holds 315; the count and this list together hold 1,202. With the opt-in pack
+`code_traces_wide.json`: 5,817 write operations, 3,867 write-back records, 1,856 rows, 1,656 right (742 pair
+the same program, 663 of them right); the count holds 20 of the 2,214, the two lists together 1,642. The read
+itself (W1) was in the request log for every flagged record (2,934 of 2,934, and 3,867 of 3,867); 46 records
+that did read before they wrote were not flagged, all of them the one-call-site helper above. Every listed row
+found its read through a name, so the form with the place written in both calls is covered by unit tests only.
+On the release itself nothing is measured: it has no log of what a read returned.
+
+The second implementation (`refcount.py`) and the cross-check do not mirror this list: it is not part of the
+counting rule.
+
 ## What is dropped, and why
 
 | dropped | statement | why |
@@ -315,6 +373,7 @@ download, `urlopen(url)` with one argument, `requests.get`).
 | the same program rerun under another token | R27 | one sender retrying |
 | a repeat read of the same write | R28 | one message, read twice |
 | a full-body post that keeps none of the lines | R29 | it may have been written without reading |
+| the read of a record that also writes the place | R5 | one operation per record and place; listed apart as a possible delivery (W1 to W6), never counted |
 
 ## What the rule counts on the Swarm Traces release
 
@@ -405,6 +464,8 @@ the main implementation are not quotations of content. They are listed in `repor
   line delivers the older lines too; on the harness's scripted swarms that is 25 of 58 true deliveries
   ([the harness](harness.md)).
 - Which server a tool call went to (R18a): two servers that each hold a place of the same name are one place.
+- The read of a record that reads a place and writes it back (R5: a write wins). The delivery into such a record
+  is not counted; a heuristic lists it apart ([possible deliveries into write-back records](#beside-the-count-possible-deliveries-into-write-back-records)).
   A tool whose name has no write or read word (`submit`, `run_tests`), a place under a key the pack does not
   list, and a place passed as a list are not seen.
 - A tool server that sends a request of its own (MCP sampling): only its answers are set aside by R2, so such a
@@ -439,6 +500,7 @@ one statement each, that fail when the statement's code is changed. Test names c
 | R6a, R6b, R13 (inside the verb), R13a (joined fragments), R23a, R31 (coarse), R38, R39, R35 (sweep pairs), release counts | `agenttrace/tests/test_audit_rules.py` |
 | R13a in the second implementation, P8 | `JoinTests` in `agenttrace/tests/test_refcount.py` |
 | R2 (reply kinds), R18a (tool places), R38b (the reader's later output, its two guards, what is distinctive), each in both implementations | `agenttrace/tests/test_tool_calls.py` |
+| W1 to W6 (the list beside the count; not statements of the rule) | `agenttrace/tests/test_writeback.py` |
 
 The full mutation run (22 November 2026, 1,656 mutants of `messages.py` as it stands for v2.3.0) is in
 `reports/integrity/mutation.json`: 1,570 killed, 86 survive, of which 78 are judged equivalent (each with its

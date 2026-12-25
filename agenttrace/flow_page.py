@@ -62,8 +62,15 @@ def network_svg(pairs, max_nodes=16):
     return "".join(out)
 
 
-def render(flow, rec, title, note=None):
-    """note: a sentence shown in a banner above everything else (the order-only clock: the times below are not real)."""
+def render(flow, rec, title, note=None, writeback=None):
+    """note: a sentence shown in a banner above everything else (the order-only clock: the times below are not real).
+    writeback: the summary of writeback.possible; when the trace has a write-back record, section 4 gets one more item."""
+    wb_item = ""
+    if writeback and writeback.get("write_back"):
+        wb_item = (f"\n<li><b>A record that reads a place and writes it back counts as a write only.</b> {writeback['write_back']:,} write "
+                   f"operations show a request to the same place before the write; that read is not counted (rule R5). "
+                   f"{writeback['possible']:,} possible deliveries into such records are listed in <code>possible_write_back.csv</code>. "
+                   f"They rest on a heuristic and are in none of the numbers on this page.</li>")
     ct = flow["channel_types"]
     ak = flow["actors_on_channels"]
     lat = flow["latency_hours"]
@@ -138,7 +145,7 @@ table{{width:100%;border-collapse:collapse;font-size:13.5px}} td,th{{text-align:
 <ul>
 <li><b>Most senders are anonymous.</b> Of the actors on channels, {ak.get('token', 0):,} are identity tokens, {ak.get('handle', 0):,} are named handles, and {ak.get('run', 0):,} are single runs with no name. A run is one submitted program and its replies, not an agent.</li>
 <li><b>A token is not an agent.</b> One agent can hold several tokens, so a delivery between two tokens may be one agent talking to itself. The same program under several tokens may be one agent trying tokens in turn.</li>
-<li><b>Retries are not messages.</b> {flow.get('reads_dropped_as_same_program', 0):,} reads were dropped because the only earlier write was the same program, rerun under another actor.</li>
+<li><b>Retries are not messages.</b> {flow.get('reads_dropped_as_same_program', 0):,} reads were dropped because the only earlier write was the same program, rerun under another actor.</li>{wb_item}
 <li><b>Order needs dates.</b> {flow['deliveries_order_unknown']:,} reads follow a write by another actor on the same channel but cannot be ordered because one side has no time.</li>
 <li><b>A read is an attempt.</b> The release rarely shows whether the read succeeded or what it returned.</li>
 <li><b>Channel names are redacted pseudonyms.</b> Some redactions keep only the owner's name, so several repositories of one owner can merge into one channel. {flow.get('coarse_channel_deliveries', 0):,} deliveries are on such channels; the headline first delivery leaves them out.</li>

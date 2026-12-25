@@ -14,6 +14,7 @@ import os
 import sys
 
 from . import analysis, claims, claims_page, flow_page, labels, messages, model, packs, reconstruct, report
+from . import writeback
 
 
 def parse_map(items):
@@ -174,9 +175,13 @@ def cmd_flow(a):
     rec = reconstruct.reconstruct(events, pack, res)
     _undated_note(events, rec, clocked)
     flow = messages.message_flow(events, pack, rec, res)
+    # beside the count, never in it: possible deliveries into records that read a place and write it back (writeback.py).
+    # message_flow does not hand out its operations, so they are computed a second time here, with the same result.
+    wb_rows, wb = writeback.possible(events, pack, rec, res, counted=flow["_deliveries"])
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "flow.json"), "w", encoding="utf-8") as f:
-        json.dump({**{k: v for k, v in flow.items() if not k.startswith("_")}, "order_clock": clocked}, f, indent=2, ensure_ascii=False)
+        json.dump({**{k: v for k, v in flow.items() if not k.startswith("_")}, "order_clock": clocked,
+                   "possible_write_back": {**wb, "file": writeback.CSV_NAME, "note": writeback.NOTE}}, f, indent=2, ensure_ascii=False)
     with open(os.path.join(a.out, "deliveries.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         # time_source: "order_clock" when the times are positions in the file (the order-only clock), else "trace"
@@ -186,12 +191,17 @@ def cmd_flow(a):
             w.writerow([d["channel"], d["from"], d["from_kind"], d["to"], d["to_kind"], d["write_id"], d["read_id"],
                         reconstruct.iso(d["write_time"]), reconstruct.iso(d["read_time"]), d["latency_h"],
                         "order_clock" if clocked else "trace"])
+    writeback.write_csv(os.path.join(a.out, writeback.CSV_NAME), wb_rows, clocked)      # a file of its own, with its own header
     with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as f:
-        f.write(flow_page.render(flow, rec, a.title or os.path.basename(a.input), reconstruct.ORDER_CLOCK_NOTE if clocked else None))
+        f.write(flow_page.render(flow, rec, a.title or os.path.basename(a.input), reconstruct.ORDER_CLOCK_NOTE if clocked else None,
+                                 writeback=wb))
     print(json.dumps({k: flow[k] for k in ("operations", "records_on_channels", "channels", "actors_on_channels",
                                          "deliveries", "deliveries_order_unknown", "deliveries_between_named_actors",
                                          "actor_pairs", "named_actor_pairs", "latency_hours", "content_families_moving")}, indent=2))
     print(f"page: {os.path.join(a.out, 'index.html')}")
+    if wb["write_back"]:
+        print(f"possible deliveries into write-back records (not counted, not in deliveries.csv): {wb['possible']:,} -> "
+              f"{os.path.join(a.out, writeback.CSV_NAME)}")
 
 
 def cmd_serve(a):

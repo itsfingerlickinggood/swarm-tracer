@@ -63,6 +63,8 @@ Every record, filtered by text, kind, intent, tag, actor or hour, with the filte
 
 Each blind spot measured: its share of the data, which question it limits, what it could hide, and what would close it. The AI gap audit ranks them against the incident reports.
 
+When the trace has records that read a place and write it back, a card at the bottom lists **possible messages into write-back records (not counted)**: the counting rule reads such a record as a write only, so the message into it is not counted. The list is a heuristic (the read is taken from the record's code; the tool does not see whether the request was sent or what it returned) and is in no message count, pair or chart. Do not add it to the message count. See [the counting rule](counting-rule.md#beside-the-count-possible-deliveries-into-write-back-records).
+
 ## The Inspector
 
 - **Record:** what it is in plain words; its role in the swarm (sent or received a message, fired a warning sign, started or reused a program, carried a token, overwrite, harmful); the share of harm still to come at that moment and the stretch of the incident; its actor's activity; what it connects to; messages in and out as sentences; the same program elsewhere; and its text with the code that set each reading highlighted. Estimated times show their likely range.

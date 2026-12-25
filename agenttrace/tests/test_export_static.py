@@ -205,6 +205,10 @@ class ExportRunTests(unittest.TestCase):
         self.assertEqual(self.lookup("/api/event?id=" + rid)["id"], rid)
         a = ix["actors"][0]["actor"]
         self.assertIsNotNone(self.lookup(X.request_url("/api/actor", {"a": a})))
+        # the Gaps tab asks for the possible deliveries into write-back records: saved, and marked as not counted
+        wb = self.lookup("/api/x/writeback?limit=200")
+        self.assertIsNotNone(wb)
+        self.assertIs(wb["counted"], False)
 
     def test_app_is_copied_and_switched(self):
         for f in ("index.html", "core.js", "app.css", "static.js", "static.css", "views/overview.js"):
