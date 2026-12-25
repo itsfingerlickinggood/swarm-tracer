@@ -22,7 +22,7 @@ from collections import defaultdict
 
 from . import messages
 from .messages import ASSIGNED, REQUEST_START, _call_end, _helper_verb, _opts_write, compile_channels, judge_how
-from .reconstruct import in_comment, iso
+from .reconstruct import comment_map, iso
 
 STATUS = "possible, not counted"
 CSV_NAME = "possible_write_back.csv"
@@ -34,18 +34,53 @@ NOTE = ("Possible deliveries into write-back records. Not counted: these rows ar
         "operation per place and a write wins (R5), so a record that reads a place and writes it back is counted as a "
         "write only and the delivery into it is not counted. Each row pairs such a record with the latest earlier write "
         "of the same place by another actor. This is a heuristic: the read is taken from the record's text (a request "
-        "to the place that carries no write verb (POST, PUT, PATCH, DELETE in any form the tool knows), placed before "
-        "the request that writes). The tool does not see whether that request was sent, whether it succeeded or what "
-        "it returned.")
+        "to the place that carries no write verb (POST, PUT, PATCH, DELETE, MKCOL, PROPPATCH, COPY, MOVE, LOCK, UNLOCK "
+        "in any form the tool knows) and is not a HEAD or OPTIONS, placed before the request that writes). A call "
+        "named .get that is passed the address in a variable is taken for a request only when it shows one: an "
+        "argument such as headers= or timeout=, an object with a client's name (s, session, client, ...) or one made "
+        "by Session( or Client( in the record, or a result read as a response (.text, .json()); a lookup such as "
+        "seen.get(url) is not, and a lookup on an object that is named like a client still is. The tool does not see "
+        "whether that request was sent, whether it succeeded or what it returned.")
 
 # a request that names the place and fetches nothing of its content
-NOT_A_READ = re.compile(r"['\"](?:DELETE|HEAD|OPTIONS)['\"]|-X\s*(?:DELETE|HEAD|OPTIONS)\b|\s-I\b|--head\b|"
+NOT_A_READ = re.compile(r"['\"](?:DELETE|HEAD|OPTIONS)['\"]|(?:-X\s*|--request[ =]\s*)(?:DELETE|HEAD|OPTIONS)\b|\s-I\b|--head\b|"
                         r"\.(?:delete|head|options)\s*\(", re.I)
 # a write verb in any usual form, whatever the pack lists as a write of the place. Looked for only inside the request
 # call's own text: a record that writes a place twice, the first time in a form the pack does not list (requests.put
-# with a pack that knows {method: 'PUT'} only), holds two writes and no read.
-WRITE_VERB = re.compile(r"['\"](?:POST|PUT|PATCH)['\"]|-X\s*(?:POST|PUT|PATCH)\b|\.(?:put|post|patch)\s*\(|"
-                        r"\s(?:-d|-T|--data\S*|--upload-file)\s", re.I)
+# with a pack that knows {method: 'PUT'} only), holds two writes and no read. The WebDAV verbs change a place and
+# fetch nothing of it (a MKCOL that makes the folder before the PUT is not the read before the write); they are
+# matched in capitals only, so that a GET with an argument 'copy' or 'move' stays a read.
+DAV_VERBS = "MKCOL|PROPPATCH|COPY|MOVE|LOCK|UNLOCK"
+WRITE_VERB = re.compile(r"['\"](?:POST|PUT|PATCH)['\"]|(?:-X\s*|--request[ =]\s*)(?:POST|PUT|PATCH)\b|\.(?:put|post|patch)\s*\(|"
+                        r"\s(?:-d|-T|--data\S*|--upload-file)\s|"
+                        r"(?-i:['\"`](?:" + DAV_VERBS + r")['\"`]|(?:-X\s*|--request[ =]\s*)['\"]?(?:" + DAV_VERBS + r")\b)", re.I)
+# what shows that a call named .get( which is passed the address in a name is a request, not a lookup in a dict or
+# a cache (seen.get(URL)): an argument only a request takes, a receiver with a client's name, or a result read as a response
+GET_REQUEST_ARG = re.compile(r"\b(?:headers|timeout|auth|stream|params|verify|cookies|allow_redirects|proxies|cert)\s*[=:]")
+CLIENT_NAME = re.compile(r"^(?:[a-z0-9]+_)*(?:requests|httpx|axios|aiohttp|https?|got|superagent|urllib3|s|c|sess|session|client|api|conn|"
+                         r"agent|rest|web)\d*$", re.I)
+RESPONSE_USE = re.compile(r"\s*\)?\s*\.(?:text|json|content|status_code|status|data|ok|raise_for_status|body|read|headers|iter_content|iter_lines)\b")
+
+
+def _get_is_a_request(text, pos):
+    """True when the .get( call that holds text[pos] shows a request: an argument only a request takes, a receiver
+    with a client's name or one made by Session( / Client( / .create( in this record, or a result read as a response.
+    A heuristic: cache.get(url) is not a request by this test, and a dict that happens to be called s or client is."""
+    own = _own_call(text, pos)
+    if not own:
+        return False
+    if GET_REQUEST_ARG.search(text, own[1], own[2]):
+        return True
+    recv = text[own[0]:own[1]].strip().rsplit(".", 1)[0]
+    if not recv:
+        return False
+    if CLIENT_NAME.match(recv.split(".")[-1]):
+        return True
+    q = re.escape(recv)
+    if re.search(r"(?<![\w$.])" + q + r"\s*=\s*[^\n;]{0,80}(?:Session|Client|\.create)\s*\(", text) or \
+            re.search(r"\bwith\b[^\n]{0,80}(?:Session|Client)\s*\([^\n]{0,80}\bas\s+" + q + r"(?![\w$])", text):
+        return True
+    return bool(RESPONSE_USE.match(text, own[2], own[2] + 40))
 
 
 def _not_a_fetch(seg):
@@ -101,14 +136,16 @@ def touches(text, chans):
     counting rule does not count (a comment, a name never passed to a call, a cut-off call) gives nothing.
     chans: messages.compile_channels(pack)."""
     spans = sorted({(m.start(), m.end()) for _n, rx, _w, _r in chans for m in rx.finditer(text) if m.group(1)})
+    where = {sp: k for k, sp in enumerate(spans)}
+    commented = comment_map(text)          # in_comment's answers, one test per line (a record can name a place thousands of times)
     out = defaultdict(list)
     for name, rx, wrx, rrx in chans:
         for m in rx.finditer(text):
-            if not m.group(1) or in_comment(text, m.start()):
+            if not m.group(1) or commented(m.start()):
                 continue
             key = f"{name}:{m.group(1)}"
             start, end = m.start(), m.end()
-            k = spans.index((start, end))
+            k = where[(start, end)]
             bounds = (spans[k - 1][1] if k else 0, spans[k + 1][0] if k + 1 < len(spans) else len(text))
             op, slo, shi, _how = judge_how(text, start, end, wrx, rrx, bounds)
             if op == "mention":
@@ -149,8 +186,8 @@ def touches(text, chans):
                     out[key].append((rs.start(), t, "name"))
                     continue
                 hv = _helper_verb(text, um.start())
-                if hv is None and _callee(text, um.start()).lower() == "get":
-                    hv = "read"                        # session.get(u), client.get(u): a GET by the method's name
+                if hv is None and _callee(text, um.start()).lower() == "get" and _get_is_a_request(text, um.start()):
+                    hv = "read"                        # session.get(u), client.get(u): a GET by the method's name; seen.get(u) is a lookup
                 # a function with no verb at all (print(u), log(u), enc(u)) is not taken for a request
                 t = "write" if hv == "write" else "other"
                 if hv == "read":
@@ -174,11 +211,13 @@ def read_before_write(touch_list):
     return None
 
 
-def possible(events, pack, rec, res, ops=None, counted=None):
+def possible(events, pack, rec, res, ops=None, counted=None, touched=None):
     """(rows, summary): the possible deliveries into write-back records, and how many records were looked at.
 
     ops: messages.channel_ops(events, pack, rec, res) when the caller has them. counted: the counted deliveries
     (flow['_deliveries']); a row whose earlier write and receiving actor are already a counted delivery is left out.
+    touched: a dict the caller keeps, {record id: touches(...)}, so that coverage.compute, which asks the same of the
+    same records, does not walk them a second time (the flow command).
     Nothing given is changed, except that messages.channel_ops (when ops is None) fills rec['_op_how'] again with the
     values it already holds."""
     if ops is None:
@@ -196,7 +235,7 @@ def possible(events, pack, rec, res, ops=None, counted=None):
     # only records with a write operation on a pack place are walked a second time
     wrote = {o[6] for lst in by_ch.values() for o in lst}
     fam = messages.program_prefix([by_id[rid] for rid in sorted(wrote, key=str)])
-    tcache = {}
+    tcache = {} if touched is None else touched
 
     def touch_list(rid, ch):
         if rid not in tcache:
@@ -262,7 +301,9 @@ def for_session(s):
     """(rows, summary) for a loaded session, computed once."""
     c = getattr(s, "_writeback", None)
     if c is None:
-        c = s._writeback = possible(s.events, s.pack, s.rec, s.res, ops=s.op_list, counted=s.flow["_deliveries"])
+        # _touched: shared with Session.coverage, which asks the same of the same records
+        c = s._writeback = possible(s.events, s.pack, s.rec, s.res, ops=s.op_list, counted=s.flow["_deliveries"],
+                                    touched=s.__dict__.setdefault("_touched", {}))
     return c
 
 

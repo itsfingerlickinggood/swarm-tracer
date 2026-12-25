@@ -228,8 +228,9 @@ ROUTES = {
     ("GET", "/api/x/coverage"): ("Gaps and validation",
         {"check": "one check's key: the reply is then that check's records", "offset": "with check: rows to skip (default 0)",
          "limit": "with check: rows to return (default 100, at most 500)"},
-        "Pack coverage: how many action records the pack is likely to read poorly, by check. A heuristic count over the record "
-        "text; it changes no operation, actor or delivery. An unknown check is a 400.", None),
+        "Pack coverage: how many action records are likely read wrongly or not at all, by check, and how many are read as written "
+        "and only counted by rule R5 (beside the count: never in the level). A heuristic count over the record text, made on first "
+        "use; it changes no operation, actor or delivery. An unknown check is a 400.", None),
     ("GET", "/api/x/writeback"): ("Gaps and validation",
         {"q": "text to find in a row (it filters rows and total, not summary)", "offset": PAGE, "limit": "rows to return (default 200, at most 1,000)"},
         "Possible deliveries into write-back records: a heuristic list beside the count, never part of it. Each row pairs a record "
@@ -256,7 +257,7 @@ FIELDS = {
     ("GET", "/api/state"): {
         "summary.pack_description": "the loaded pack's own description, or null",
         "summary.pack_actor_note": "the pack's caveat on what an actor is, or null",
-        "summary.coverage": "the report of /api/x/coverage without the record lists (a heuristic)",
+        "summary.coverage": "the report of /api/x/coverage without the record lists (a heuristic); counted when the summary is first asked for, not inside the load",
         "summary.order_clock": "true when the trace was read with the order-only clock: its times are positions in the file",
     },
     ("GET", "/api/event"): {
@@ -346,11 +347,17 @@ FIELDS = {
         "order_clock": "only with the order-only clock: true, with note; the exported times are then marked as positions in the file",
     },
     ("GET", "/api/x/coverage"): {
-        "level": "poor, some, none_found or not_checked; poor is a tenth or more of either group (poor_share), a judgement and not a calibrated value",
+        "level": "poor, some, none_found or not_checked; poor is a tenth or more of either group (poor_share), a judgement and not a calibrated value. "
+                 "Records under the check read_and_write never count toward it",
         "identity": "applies, records, flagged, share, and the four ways a record with an unread credential was named",
-        "places": "applies, records, flagged, share",
-        "checks": "one object per check: key, group, count, of, share, what, effect, examples (at most 5 record ids)",
-        "note": "the sentence the app shows, null unless the level is poor",
+        "places": "applies, records, flagged, share (records likely read wrongly or not at all), address_not_followed and verb_form_not_listed "
+                  "(the two causes; a record can be under both), read_and_write_beside_the_count (read as written, counted by rule R5, not in flagged)",
+        "checks": "one object per check: key, group, count, of, share, what, effect, examples (at most 5 record ids), in_level (false for "
+                  "read_and_write), change_in_the_pack (the rule of a pack that could change it, or null: nothing in a pack)",
+        "headline": "null unless the level is poor; then 'The pack reads part of this trace poorly.' when the checks a rule of the pack can "
+                    "change reach the tenth by themselves, else 'The tool reads part of this trace poorly.'",
+        "note": "the sentence the app shows after the headline, each count with its cause; null unless the level is poor",
+        "beside_note": "one sentence on the records under read_and_write (rule R5, not a fault of the pack), whatever the level; null when there are none",
         "rows": "only with check: event rows as in /api/events (for identity_not_read each also has how, counted, how_text), with total, counted and offset beside them",
     },
     ("GET", "/api/x/writeback"): {

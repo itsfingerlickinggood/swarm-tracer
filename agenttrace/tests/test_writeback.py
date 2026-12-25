@@ -247,6 +247,73 @@ class ReadSeenTests(Base):
         self.assertOneRow(js(202, "const r = await fetch(u, {headers: h}); if (r.status === 404) await fetch(u, {method: 'PUT', headers: h, body: 'new'});"),
                           "name")
 
+    def test_a_lookup_named_get_is_not_a_read(self):
+        """`seen.get(u)` looks the address up in a dict: no request, so no read before the write and no row."""
+        ch = self.chans()
+        for name, line in (("a dict", "last = seen.get(u)"), ("a cache", "old = cache.get(u, None)"), ("os.environ", "v = os.environ.get(u)"),
+                           ("a dict of dicts", "last = self.state.done.get(u, {})"), ("a Map", "const last = seenMap.get(u);")):
+            text = py(202, line, "requests.request('PUT', u, data='x', headers=h)")
+            self.assertEqual([t[1] for t in writeback.touches(text, ch)[PLACE]], ["other", "write"], name)
+            self.assertNoRow(text)
+
+    def test_a_get_that_shows_a_request_is_still_a_read(self):
+        shown = {
+            "an argument only a request takes": "cur = store.get(u, headers=h).text",
+            "timeout alone": "cur = store.get(u, timeout=5)",
+            "an object with a client's name": "cur = s.get(u)",
+            "session": "cur = session.get(u)",
+            "a name that ends in a client's name": "cur = http_client.get(u)",
+            "an object made by Session( in the record": "board = requests.Session()\ncur = board.get(u)",
+            "an object made by a Client( in a with": "with httpx.Client() as board:\n    cur = board.get(u)",
+            "a result read as a response": "cur = board.get(u).text",
+            "a result read as json": "cur = board.get(u).json()",
+        }
+        for name, line in shown.items():
+            text = py(202, line, "requests.request('PUT', u, data='x', headers=h)")
+            self.assertEqual([t[1] for t in writeback.touches(text, self.chans())[PLACE]][-2:], ["read", "write"], name)
+            self.assertOneRow(text, "name")
+
+    def test_known_limit_a_lookup_on_an_object_named_like_a_client_is_taken_for_a_read(self):
+        # a dict that happens to be called s, or client: the name is all the text shows
+        self.assertOneRow(py(202, "s = {}", "last = s.get(u)", "requests.request('PUT', u, data='x', headers=h)"), "name")
+
+    def test_known_limit_a_request_through_an_object_with_another_name_and_nothing_else_is_not_seen(self):
+        # board.get(u) with no argument, no response attribute and no Session( in the record: read as a lookup
+        self.assertNoRow(py(202, "cur = board.get(u)", "requests.request('PUT', u, data=str(cur) + 'x', headers=h)"))
+
+    def test_a_webdav_verb_is_a_write_form_not_the_read_before_the_write(self):
+        """MKCOL makes the folder and fetches nothing: under a pack whose write rule does not list it, it is not the read."""
+        for verb in ("MKCOL", "PROPPATCH", "COPY", "MOVE", "LOCK", "UNLOCK"):
+            for text in (js(202, f"await fetch(u, {{method: '{verb}', headers: h}});", PUT_U),
+                         f"curl -s -X {verb} -H 'Authorization: Bearer [CREDENTIAL 202]' {U}\ncurl -s -X PUT -H 'Authorization: Bearer [CREDENTIAL 202]' -d b {U}",
+                         f"curl -s --request {verb} -H 'Authorization: Bearer [CREDENTIAL 202]' {U}\ncurl -s -X PUT -H 'Authorization: Bearer [CREDENTIAL 202]' -d b {U}"):
+                for pack in ("generic.json", SHIPPED):
+                    s = self.load([(1, put(201)), (5, text)], pack)
+                    for place, ts in writeback.touches(text, messages.compile_channels(s.pack)).items():
+                        self.assertNotIn("read", [t[1] for t in ts], (verb, pack, place))
+                    rows, summ = writeback.for_session(s)
+                    self.assertEqual((rows, summ["write_back"]), ([], 0), (verb, pack))
+        self.assertTrue(writeback.WRITE_VERB.search("fetch(u, {method: 'MKCOL'})"))
+        self.assertTrue(writeback.WRITE_VERB.search("curl -X MKCOL URL"))
+
+    def test_a_get_with_an_argument_that_spells_a_webdav_verb_in_small_letters_stays_a_read(self):
+        self.assertFalse(writeback.WRITE_VERB.search("fetch(u, {headers: h, mode: 'copy'})"))
+        self.assertFalse(writeback.WRITE_VERB.search("s.get(u, params={'op': 'move'})"))
+        self.assertOneRow(js(202, "const c = await (await fetch(u, {headers: h, cache: 'copy'})).text();", PUT_U), "name")
+
+    def test_the_bundled_demo_swarm_read_with_the_general_pack_lists_nothing(self):
+        """Its records make the board folder with MKCOL and then PUT a file: 128 write-back records and 112 rows before
+        the WebDAV verbs were known as write forms."""
+        s = Session()
+        s.load(os.path.join(PKG, "samples", "demo_swarm"), "generic.json")
+        rows, summ = writeback.for_session(s)
+        self.assertEqual((len(rows), summ["write_back"], summ["possible"]), (0, 0, 0))
+        self.assertGreater(summ["write_operations"], 500)
+
+    def test_a_head_or_options_through_long_option_is_not_a_read(self):
+        self.assertNoRow(f"curl -s --request HEAD -H 'Authorization: Bearer [CREDENTIAL 202]' {U}\n"
+                         f"curl -s -X PUT -H 'Authorization: Bearer [CREDENTIAL 202]' -d b {U}")
+
     def test_read_before_write_takes_the_first_write(self):
         f = writeback.read_before_write
         self.assertEqual(f([(10, "read", "name"), (50, "write", "name")]), (10, "name"))
@@ -470,7 +537,9 @@ class RouteTests(Base):
     def test_the_note_says_what_it_is(self):
         n = writeback.NOTE
         for must in ("Not counted", "must not be added to the delivery count", "This is a heuristic", "in no delivery count, pair or chart and not in deliveries.csv",
-                     "carries no write verb (POST, PUT, PATCH, DELETE in any form the tool knows)",
+                     "carries no write verb (POST, PUT, PATCH, DELETE, MKCOL, PROPPATCH, COPY, MOVE, LOCK, UNLOCK in any form the tool knows)",
+                     "is not a HEAD or OPTIONS", "A call named .get that is passed the address in a variable is taken for a request only when it shows one",
+                     "a lookup such as seen.get(url) is not", "a lookup on an object that is named like a client still is",
                      "does not see whether that request was sent, whether it succeeded or what it returned"):
             self.assertIn(must, n)
         self.assertNotIn("chart or export", n)         # the rows are in an export: possible_write_back.csv
@@ -484,6 +553,14 @@ class RouteTests(Base):
                      "A heuristic:", "Do not add them to the message count.", "wb.summary.write_back > 0"):
             self.assertIn(must, src)
         self.assertNotIn("chart or export", src)
+        # "same program" stands in the first cell, which a 1280 px window shows without scrolling the table sideways
+        self.assertIn("[`${ent.actor(o.from)}${o.same_program ? '<br><span class=\"muted small wbsame\"", src)
+        self.assertEqual(src.count("same program</span>"), 1)
+        with open(os.path.join(PKG, "app", "app.css"), encoding="utf-8") as f:
+            self.assertIn("#wbCard .ent.place{display:inline;white-space:normal;overflow-wrap:anywhere}", f.read())      # six columns fit 690 px
+        # the Overview's button to this card scrolls to it once it is filled
+        self.assertIn('if (wanted) { host.scrollIntoView({ block: "start" });', src)
+        self.assertIn("const wanted = S.openWriteback;", src)
         # an export made without a browser holds the request the tab makes
         self.assertIn("/api/x/writeback?limit=200", export_static.baseline_requests({}))
 

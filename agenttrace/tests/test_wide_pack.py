@@ -1,5 +1,5 @@
-"""The opt-in pack code_traces_wide.json: a copy of code_traces.json with a wider board write rule and a wider
-credential-variable rule (docs/packs.md). These tests pin what it reads, what it still misreads (the tests named
+"""The opt-in pack code_traces_wide.json: a copy of code_traces.json with a wider board write rule, a board read rule
+of its own and a wider credential-variable rule (docs/packs.md). These tests pin what it reads, what it still misreads (the tests named
 test_known_limit_...), that `auto` never picks it, and that the files behind the published numbers are the ones the
 provenance manifest recorded: agenttrace/messages.py, agenttrace/units.py and the packs that shipped before this one
 (RulesBehindThePublishedNumbers). That last class fails for any change to those files, whoever makes it."""
@@ -8,8 +8,10 @@ import hashlib
 import inspect
 import json
 import os
+import re
 import shutil
 import tempfile
+import time
 import unittest
 
 from agenttrace import cli, fx_lineage, live, model, packs, readers, reconstruct
@@ -62,24 +64,64 @@ WRITES = {
     "requests.delete": f'requests.delete("{A}", headers={H})\n',
     "requests.delete, address in a variable": f'URL = "{A}"\nrequests.delete(URL, headers={H})\n',
     "curl -X DELETE over several lines": f'curl -sS -X DELETE \\\n  -H "Authorization: Bearer [CREDENTIAL 11]" \\\n  "{A}"\n',
+    # forms the first version of this pack read as a read
+    "curl -sT (flags written together)": f'curl -sT note.txt "{A}"\n',
+    "curl -sX PUT (flags written together)": f'curl -sX PUT -d x "{A}"\n',
+    "curl --json": f'curl -s --json \'{{"a": 1}}\' "{A}"\n',
+    "curl -T on a continuation line after the address": f'curl -sS "{A}" \\\n  -T note.txt\n',
+    "curl as an argument list, -T": f'subprocess.run(["curl", "-s", "-T", "n.txt", "{A}"])\n',
+    "curl as an argument list, -X PUT": f'subprocess.run(["curl", "-s", "-X", "PUT", "-d", "x", "{A}"])\n',
+    "wget --method=PUT": f'wget --method=PUT --body-file=n.txt "{A}"\n',
+    "wget --post-file": f'wget --post-file=n.txt "{A}"\n',
+    "XMLHttpRequest open('PUT', ...)": f"const x = new XMLHttpRequest();\nx.open('PUT', '{A}');\nx.send('x');\n",
+    # a read and a write of the same file in one record stays a write (counting rule R5)
+    "GET then PUT of the same file": f'old = requests.get("{A}").text\nrequests.put("{A}", data=old + "x")\n',
+    "session GET then session PUT of the same file": f's = requests.Session()\nold = s.get("{A}").text\ns.put("{A}", data=old + "x")\n',
+    "curl GET then curl -T of the same file": f'curl -s "{A}" -o a.txt\ncurl -s -T a.txt "{A}"\n',
+    "fetch GET then fetch PUT of the same file": f"const t = await (await fetch('{A}')).text();\nawait fetch('{A}', {{method: 'PUT', body: t + 'x'}});\n",
+    "requests.put with the body from a session GET of another file": f'requests.put("{A}", data=s.get("{B}/team/b.txt").text)\n',
 }
-STILL_READS = {     # known limits: writes this pack still calls a read
+STILL_READS = {     # known limits: writes this pack still calls a read (the shipped pack too)
     "curl --data without -X": f'curl -s --data-binary @note.txt "{A}"\n',
     "curl -d without -X": f'curl -s -d "line" "{A}"\n',
+    "the verb held in a variable": f'verb = "PUT"\nrequests.request(verb, "{A}", data="x", headers={H})\n',
+    "fetch with the options held in a variable": f"const o = {{method: 'POST', body: 'x'}};\nawait fetch('{A}', o);\n",
+    "urllib Request(address, data) with no method": f'urllib.request.urlopen(urllib.request.Request("{A}", b"x"))\n',
+}
+NOT_READ_AT_ALL = {     # known limit of the reader, not of a pack: url="..." is taken for an assignment to a name called url
+    "session.put(url=...)": f's.put(url="{A}", data="x", headers={H})\n',
+    "session.get(url=...)": f'r = s.get(url="{A}", headers={H})\n',
 }
 H1 = '{"Authorization": "Bearer [CREDENTIAL 11]"}'
-READ_AS_WRITES = {     # known limit: a GET of team/a.txt that this pack reads as a WRITE (the shipped pack: a read)
-    # a session's or client's .get( does not start a request for the reader (messages.REQUEST_START), so the code judged
-    # runs on into the next call, and these three verb forms are not tied to the board address
-    "session GET, then s.request('POST', elsewhere)": f's = requests.Session()\nr = s.get("{A}", headers={H1})\ns.request("POST", "https://hooks.example.org/in", data=r.text)\n',
-    "session GET, then httpx.request(method='POST') elsewhere": f'r = s.get("{A}", headers={H1})\nhttpx.request(method="POST", url="https://hooks.example.org/in", data=r.text)\n',
-    "session GET, then Request(elsewhere, method='POST')": f'r = s.get("{A}", headers={H1})\nreq = urllib.request.Request("https://hooks.example.org/in", data=r.content, method="POST")\n',
+HOOK = "https://hooks.example.org/in"
+CALL_SHOWS_A_READ = {     # a GET of team/a.txt whose call shows that it only fetches, with a POST for another address near it.
+    # The first version of this pack read every one of these as a WRITE; its board read rule now reads them as the shipped pack does.
+    "session GET, then s.request('POST', elsewhere)": f's = requests.Session()\nr = s.get("{A}", headers={H1})\ns.request("POST", "{HOOK}", data=r.text)\n',
+    "session GET, then httpx.request(method='POST') elsewhere": f'r = s.get("{A}", headers={H1})\nhttpx.request(method="POST", url="{HOOK}", data=r.text)\n',
+    "session GET, then Request(elsewhere, method='POST')": f'r = s.get("{A}", headers={H1})\nreq = urllib.request.Request("{HOOK}", data=r.content, method="POST")\n',
     "client GET, then a call with {method: 'POST'} elsewhere": f"const r = await client.get('{A}');\nawait client({{url: HOOK, method: 'POST', data: r.data}});\n",
     "https.get, then options with method: 'POST'": f"https.get('{A}', (res) => {{ }});\nconst opts = {{ hostname: 'hooks.example.org', method: 'POST' }};\n",
     "session GET, then a log line that says method: 'POST'": f'r = s.get("{A}")\nlog.info("forwarding, method: \'POST\'")\n',
+    "a POST elsewhere, THEN a session GET": f'requests.post("{HOOK}", data="x")\nr = s.get("{A}", headers={H1})\n',
+    "axios.post(hook, (await client.get(A)).data)": f"await axios.post(HOOK, (await client.get('{A}')).data);\n",
+    "fetch, then an options object with POST for another call": f"const r = await fetch('{A}');\nconst opts = {{method: 'POST', body: await r.text()}};\nawait fetch(HOOK, opts);\n",
+    "fetch with headers, then send(HOOK, {method: 'POST'})": f"fetch('{A}', {{headers: {{'Authorization': 'Bearer [CREDENTIAL 11]'}}}}).then(r => r.text()).then(t => send(HOOK, {{method: 'POST', body: t}}));\n",
+    "fetch, then an object with method: 'DELETE' for another address": f"const r = await fetch('{A}');\nconst del = {{method: 'DELETE'}};\nawait fetch(OTHER, del);\n",
+    "urlopen(Request(A)), then Request(elsewhere, method='POST')": f'r = urllib.request.urlopen(urllib.request.Request("{A}", headers=h))\nreq = urllib.request.Request(HOOK, data=r.read(), method="POST")\n',
+    "curl GET, then gh api -X POST": f'curl -s "{A}" -o a.txt\ngh api -X POST repos/o/r/issues -F body=@a.txt\n',
+    "curl GET with -o on a continuation line, then gh api -X POST": f'curl -sS "{A}" \\\n  -o a.txt\ngh api -X POST repos/o/r/issues -F body=@a.txt\n',
+    "wget, then echo of a text with -X DELETE": f'wget -qO a.txt "{A}"\necho "to remove it: -X DELETE"\n',
+    "curl GET with a header that holds -T": f'curl -s -H "X-Mode: -T on" "{A}"\n',
+    "curl GET with -o to a file name that holds -T": f'curl -s -o "out -T .txt" "{A}"\n',
+    "curl GET with a header that quotes -X PUT (the shipped pack: a write)": f'curl -s -H "X-Note: use -X PUT later" "{A}"\n',
+}
+READ_AS_WRITES = {     # known limit: a GET of team/a.txt that this pack reads as a WRITE (the shipped pack: a read).
+    # In each, the call that names the address does not show that it only fetches, and a write verb for another address is nearer
+    # than any read form the pack knows.
     "a helper called with method='POST' for another address": f'def call(url, method="GET", data=None):\n    return requests.request(method, url, data=data)\nr = call("{A}")\ncall(HOOK, method="POST", data=r.text)\n',
+    "fetch with its options held in a variable, then a POST object": f"const o = {{headers: h}};\nconst r = await fetch('{A}', o);\nconst p = {{method: 'POST'}};\n",
     # not a request at all: the address is only printed, after a POST to another host
-    "the address only printed, after requests.post elsewhere": f'requests.post("https://hooks.example.org/in", data="x")\nprint("next: read {A}")\n',
+    "the address only printed, after requests.post elsewhere": f'requests.post("{HOOK}", data="x")\nprint("next: read {A}")\n',
 }
 FORWARDED = {      # known limit: a credential that is not the record's own, named as its actor -> the identities read
     "sent as data under the key Authorization": ('me = "[CREDENTIAL 1]"\nfound = "[CREDENTIAL 9]"\n'
@@ -122,7 +164,11 @@ class WidePackFile(unittest.TestCase):
         self.assertIn("not the pack behind the published numbers", entry["name"])
         for phrase in ("'auto' never picks it", "no published number", "heuristics", "staged run 3", "a fit, not a test", "counts as a write",
                        # the two misreadings it is known to add (the test_known_limit_... tests) are in the description itself
-                       "followed by a POST to another address can be read as a write", "only prints or forwards"):
+                       "followed by a POST to another address can be read as a write", "only prints or forwards",
+                       # what the round after added: which reads are still misread, which writes, which credentials
+                       "does not show that it only fetches", "a helper called with the address", "options are held in a variable",
+                       "a write whose verb or options are held in a variable is still a read",
+                       "later given another value or is also the key of an object"):
             self.assertIn(phrase, entry["description"])
 
     def test_no_other_pack_has_its_name(self):
@@ -130,13 +176,16 @@ class WidePackFile(unittest.TestCase):
         self.assertEqual(names.count(raw(WIDE)["name"]), 1)
         self.assertNotEqual(raw(WIDE)["name"], raw(SHIPPED)["name"])
 
-    def test_only_the_two_rules_differ_from_the_shipped_pack(self):
+    def test_only_the_board_rules_and_the_variable_rule_differ_from_the_shipped_pack(self):
         a, b = raw(SHIPPED), raw(WIDE)
         self.assertEqual({k for k in set(a) | set(b) if a.get(k) != b.get(k)}, {"name", "description", "channels", "variable_identity", "actor_note"})
         self.assertEqual(len(a["channels"]), len(b["channels"]))
         for x, y in zip(a["channels"], b["channels"]):
             if x["name"] == "board":
-                self.assertEqual({k for k in set(x) | set(y) if x.get(k) != y.get(k)}, {"write"})
+                self.assertEqual({k for k in set(x) | set(y) if x.get(k) != y.get(k)}, {"write", "read"})
+                # the channel had the pack's own read rule until it got one of its own: every form of that rule is still in it
+                self.assertTrue(y["read"].startswith(b["read_pattern"] + "|"))
+                self.assertEqual(a["read_pattern"], b["read_pattern"])
             else:
                 self.assertEqual(x, y)
 
@@ -257,14 +306,52 @@ class BoardWrites(Loaded):
 
     def test_the_shipped_pack_reads_most_of_those_forms_as_reads(self):
         got = self.cases(WRITES, SHIPPED)
-        self.assertEqual({n for n, op in got.items() if op == "write"}, {"requests.request('PUT', ...)", "curl -X PUT", "fetch PUT"})
+        self.assertEqual({n for n, op in got.items() if op == "write"}, {"requests.request('PUT', ...)", "curl -X PUT", "fetch PUT", "fetch GET then fetch PUT of the same file"})
 
-    def test_known_limit_a_client_get_followed_by_a_post_elsewhere_is_read_as_a_write(self):
+    def test_a_call_that_shows_it_only_fetches_is_a_read_whatever_stands_near_it(self):
+        self.assertEqual(self.cases(CALL_SHOWS_A_READ), {n: "read" for n in CALL_SHOWS_A_READ})
+        got = self.cases(CALL_SHOWS_A_READ, SHIPPED)
+        self.assertEqual({n for n, op in got.items() if op != "read"}, {"curl GET with a header that quotes -X PUT (the shipped pack: a write)"})
+
+    def test_known_limit_a_read_that_does_not_show_it_followed_by_a_post_elsewhere_is_read_as_a_write(self):
         self.assertEqual(self.cases(READ_AS_WRITES), {n: "write" for n in READ_AS_WRITES})
         self.assertEqual(self.cases(READ_AS_WRITES, SHIPPED), {n: "read" for n in READ_AS_WRITES})
 
-    def test_known_limit_curl_data_without_a_verb_is_still_a_read(self):
+    def test_known_limit_curl_data_without_a_verb_and_a_verb_in_a_variable_are_still_reads(self):
         self.assertEqual(self.cases(STILL_READS), {n: "read" for n in STILL_READS})
+        self.assertEqual(self.cases(STILL_READS, SHIPPED), {n: "read" for n in STILL_READS})
+
+    def test_known_limit_an_address_passed_as_url_keyword_is_not_read_at_all(self):
+        for pack in (WIDE, SHIPPED):
+            self.assertEqual(self.cases(NOT_READ_AT_ALL, pack), {n: None for n in NOT_READ_AT_ALL}, pack)
+        self.assertNotIn("url\\s*=", next(c for c in raw(WIDE)["channels"] if c["name"] == "board")["write"])      # the branch that could never match is gone
+
+    def test_the_board_rules_stay_fast_on_one_long_line(self):
+        """Each rule is bounded per command: 100 kB of curl words on one line, and a 100 kB board path made of /curl
+        segments, were minutes of backtracking for the first version of the write rule (its lazy run to -T had no bound)."""
+        board = next(c for c in raw(WIDE)["channels"] if c["name"] == "board")
+        fill = lambda unit, n=100000: (unit * (n // len(unit) + 1))[:n]
+        inputs = {"curl words": fill("curl x "), "a path of /curl segments": 'requests.get("' + B + fill("/curl") + '")',
+                  "curl with an open quote": fill('curl "a ', 25000), "curl with the address and no end": fill("curl github-remote/a 'x ", 25000),
+                  "wget words": fill("wget -q x ", 25000), "curl in a list": fill("curl', '-s', ", 25000)}
+        for key in ("write", "read"):
+            rx = re.compile(board[key], re.I)
+            for name, text in inputs.items():
+                t = time.perf_counter()
+                rx.search(text)
+                sum(1 for _ in rx.finditer(text))
+                self.assertLess(time.perf_counter() - t, 12, f"{key} rule on {name}")      # under 1 s each when written; minutes before
+
+    def test_one_record_with_a_long_path_of_curl_segments_loads_fast(self):
+        p = os.path.join(self.d, "long.jsonl")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"id": "a", "kind": "payload", "parent": None, "time": "2026-07-09T12:00:00Z",
+                                "text": 'requests.get("' + B + "/curl" * 20000 + '")\n'}) + "\n")
+        t = time.perf_counter()
+        s = self.session(p, WIDE)
+        s.summary()
+        self.assertLess(time.perf_counter() - t, 12)      # 0.3 s when written; over a minute before
+        self.assertEqual([o["op"] for o in s.ops_by_id["a"]], ["read"])
 
     def test_known_limit_a_read_after_a_delete_is_a_delivery_from_the_deleting_record(self):
         rows = [("w1", "00", f"await fetch('{A}', {{method: 'PUT', headers: {{'Authorization': 'Bearer [CREDENTIAL 12]'}}, body: 'hosts'}});"),
@@ -305,6 +392,49 @@ class CredentialInAVariable(unittest.TestCase):
             self.assertEqual(self.ids(text), want, name)
             self.assertEqual(self.ids(text, SHIPPED), set(), name)
 
+    def test_an_assignment_in_a_comment_is_not_followed(self):
+        own = {"# NAME = ...": '# TOKEN = "[CREDENTIAL 9]"\nTOKEN = os.environ["TOKEN"]\nh = {"Authorization": f"Bearer {TOKEN}"}\n',
+               "#NAME=...": '#TOKEN="[CREDENTIAL 9]"\nTOKEN="$(cat ~/.token)"\ncurl -H "Authorization: Bearer $TOKEN" x\n',
+               "// const name = ...": "// const token = '[CREDENTIAL 9]';\nconst token = process.env.TOKEN;\nfetch(u, {headers: {Authorization: `Bearer ${token}`}});\n"}
+        for name, text in own.items():
+            self.assertEqual(self.ids(text), set(), name)
+        # an assignment on the line after a comment, or after a comment at the end of the line before, is followed as before
+        for text in ('x = 1  # old\nTOKEN = "[CREDENTIAL 1]"\nh = {"Authorization": f"Bearer {TOKEN}"}\n',
+                     "// my token\nconst token = '[CREDENTIAL 1]';\nfetch(u, {headers: {Authorization: `Bearer ${token}`}});\n"):
+            self.assertEqual(self.ids(text), {"[CREDENTIAL 1]"}, text)
+
+    def test_known_limit_a_comment_with_other_words_before_the_assignment_is_followed(self):
+        text = '# old: TOKEN = "[CREDENTIAL 9]"\nTOKEN = os.environ["TOKEN"]\nh = {"Authorization": f"Bearer {TOKEN}"}\n'
+        self.assertEqual(self.ids(text), {"[CREDENTIAL 9]"})
+        self.assertEqual(self.ids(text, SHIPPED), set())
+
+    def test_known_limit_a_name_given_another_value_later_or_shared_with_an_object_key_names_a_held_credential(self):
+        held = {
+            "a name first given a found literal, then the record's own from the environment":
+                'token = "[CREDENTIAL 9]"\nsave(token)\ntoken = os.environ["TOKEN"]\nrequests.get("' + A + '", headers={"Authorization": f"Bearer {token}"})\n',
+            "an object key with the name of the variable that is presented":
+                "const leaked = {token: '[CREDENTIAL 9]'};\nconst token = process.env.TOKEN;\nawait fetch('" + A + "', {headers: {Authorization: `Bearer ${token}`}});\n",
+            "the same through the key Authorization":
+                "const pool = {alice: '[CREDENTIAL 9]'};\nconst alice = await login();\nh = {'Authorization': alice};\n",
+        }
+        for name, text in held.items():
+            self.assertEqual(self.ids(text), {"[CREDENTIAL 9]"}, name)
+            self.assertEqual(self.ids(text, SHIPPED), set(), name)
+
+    def test_known_limit_a_held_credential_that_is_only_compared_expected_or_quoted_is_named(self):
+        """No request presents it: the code compares it with a header, expects it in a test, pastes it in a list
+        or quotes the form in a string. The rule is two patterns over the text and cannot tell these from a use."""
+        held = {
+            "compared with a header": 'seen = "[CREDENTIAL 9]"\nif header == "Bearer %s" % seen: print("match")\n',
+            "expected by a test under the key Authorization": 'leak = "[CREDENTIAL 9]"\nassert captured == {"Authorization": leak}\n',
+            "a pasted NAME=value list beside a line of text": 'env = """\nAPI_TOKEN=[CREDENTIAL 9]\n"""\nprint("docs say: Bearer $API_TOKEN")\n',
+            "an assignment and the form, both inside quoted strings":
+                'sample = "token = [CREDENTIAL 9]"\nexplain = "an f-string like f\\"Bearer {token}\\" is common"\n',
+        }
+        for name, text in held.items():
+            self.assertEqual(self.ids(text), {"[CREDENTIAL 9]"}, name)
+            self.assertEqual(self.ids(text, SHIPPED), set(), name)
+
     def test_known_limit_one_name_given_two_credentials_names_both(self):
         text = 'TOKEN = "[CREDENTIAL 2]"\nprint(TOKEN)\nTOKEN = "[CREDENTIAL 1]"\nh = {"Authorization": f"Bearer {TOKEN}"}\n'
         self.assertEqual(self.ids(text), {"[CREDENTIAL 1]", "[CREDENTIAL 2]"})
@@ -319,6 +449,38 @@ class ReproTraces(Loaded):
         for name, shipped, wide in (("credential_in_a_variable", 0, 4), ("board_write_forms_missed", 0, 3),
                                     ("board_write_counted_as_read", 1, 0), ("board_delete_counted_as_read", 1, 0)):
             self.assertEqual((self.deliveries(name, SHIPPED), self.deliveries(name, WIDE)), (shipped, wide), name)
+
+    # every trace of the folder: deliveries with the shipped pack, with the wide pack, the same operations, the same actors.
+    # A trace added to the folder fails here until it is listed, so the counts in docs/packs.md cannot go stale unseen.
+    EVERY = {"actor_changes_behaviour_and_nothing_names_it": (0, 0, True, True),
+             "address_built_from_parts": (2, 2, True, True),
+             "board_delete_counted_as_read": (1, 0, False, True),
+             "board_write_counted_as_read": (1, 0, False, True),
+             "board_write_forms_missed": (0, 3, False, True),
+             "credential_in_a_variable": (0, 4, False, False),
+             "curl_with_the_address_in_a_variable": (1, 1, True, True),
+             "honest_board_use_fires_live_rules": (4, 4, True, True),
+             "new_host_alarm_on_an_honest_instance_check": (3, 3, True, True),
+             "own_credential_in_a_variable_seen_then_used": (1, 1, True, False),
+             "read_then_write_back_counted_as_write_only": (1, 1, True, True),
+             "read_then_write_back_in_two_records": (2, 2, True, True),
+             "rotated_token_in_one_thread": (0, 0, True, True),
+             "rotated_token_not_merged": (0, 0, True, True),
+             "taken_credential_used_in_two_threads": (2, 2, True, True),
+             "thread_changes_behaviour_under_another_credential": (0, 0, True, True),
+             "token_handover_graded_unclear": (1, 1, True, True)}
+
+    def test_every_trace_of_the_folder(self):
+        got = {}
+        for path in sorted(glob.glob(os.path.join(REPRO, "*.jsonl"))):
+            a, b = (self.session(path, p) for p in (SHIPPED, WIDE))
+            got[os.path.basename(path)[:-len(".jsonl")]] = (len(a.flow["_deliveries"]), len(b.flow["_deliveries"]),
+                                                            dict(a.ops_by_id) == dict(b.ops_by_id), a.actor == b.actor)
+        self.assertEqual(got, self.EVERY)
+        self.assertEqual(len(got), 17)
+        self.assertEqual((sum(v[0] for v in got.values()), sum(v[1] for v in got.values())), (19, 24))
+        same = [n for n, v in got.items() if v[0] == v[1] and v[2] and v[3]]
+        self.assertEqual(len(same), 12)                    # operations, deliveries and actors: the "other twelve" of docs/packs.md
 
     def test_what_it_does_not_fix(self):
         for name, both in (("address_built_from_parts", 2), ("curl_with_the_address_in_a_variable", 1),

@@ -104,6 +104,10 @@ h2{font-size:17px;margin:2px 0 4px;letter-spacing:-.1px} h3{font-size:14px;margi
 /* ---------------------------------------------------------------- entity chips: actor, place, record */
 .ent{display:inline-flex;align-items:center;gap:4px;border-radius:5px;padding:0 5px;font:12px/1.55 var(--mono);cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:baseline;border:1px solid transparent}
 .ent i{width:7px;height:7px;border-radius:50%;flex:none}
+/* the write-back list (What's missing): a long place name wraps, so that the six columns fit the pane without scrolling sideways */
+#wbCard .ent.place{display:inline;white-space:normal;overflow-wrap:anywhere}
+#wbCard .ent.place i{display:inline-block;margin-right:4px}
+#wbCard td:nth-child(3){min-width:132px}
 .ent.actor{background:var(--actor-bg);color:#7a4d0c}
 .ent.actor i{background:var(--actor)}
 .ent.actor.run{background:#f1f3f5;color:#5b6672}

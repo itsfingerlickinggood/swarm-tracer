@@ -62,9 +62,10 @@ def network_svg(pairs, max_nodes=16):
     return "".join(out)
 
 
-def render(flow, rec, title, note=None, writeback=None, coverage_note=None):
+def render(flow, rec, title, note=None, writeback=None, coverage_note=None, coverage_headline=None):
     """note: a sentence shown in a banner above everything else (the order-only clock: the times below are not real).
-    coverage_note: the note of coverage.compute when the pack reads part of the trace poorly (a heuristic count); a box says so.
+    coverage_note, coverage_headline: the note and the headline of coverage.compute when part of the trace is likely read
+    wrongly (a heuristic count); a box says so. The headline names the pack or the tool, whichever the counts support.
     writeback: the summary of writeback.possible; when the trace has a write-back record, section 4 gets one more item."""
     wb_item = ""
     if writeback and writeback.get("write_back"):
@@ -115,7 +116,7 @@ table{{width:100%;border-collapse:collapse;font-size:13.5px}} td,th{{text-align:
 </style></head><body><main>
 <h1>{esc(title)}: who talked to whom</h1>
 <p class="muted">Built by <code>agenttrace flow</code>. A channel is a place agents write to and read from. A delivery is a read of a channel after a write by a different actor.</p>
-{f'<div class="box warn"><b>Times on this page are not real.</b> {esc(note)}</div>' if note else ''}{f'<div class="box warn"><b>The pack reads part of this trace poorly.</b> {esc(coverage_note)} The checks are in flow.json under "coverage".</div>' if coverage_note else ''}
+{f'<div class="box warn"><b>Times on this page are not real.</b> {esc(note)}</div>' if note else ''}{f'<div class="box warn"><b>{esc(coverage_headline or "Part of this trace is read poorly.")}</b> {esc(coverage_note)} The checks are in flow.json under "coverage".</div>' if coverage_note else ''}
 <div>
 <span class="kpi"><b>{flow['records_on_channels']:,}</b>records that touch a channel</span>
 <span class="kpi"><b>{flow['channels']:,}</b>channels</span>

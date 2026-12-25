@@ -106,16 +106,21 @@ def _undated_note(events, rec, clocked):
         print("note: " + reconstruct.UNDATED_NOTE, file=sys.stderr)
 
 
-def _coverage(events, pack, rec, res, where, ops=None):
-    """The pack-coverage report (agenttrace/coverage.py), public part; says so on stderr when the level is poor.
-    where: the output file that holds the report. ops: messages.channel_ops(...) when the caller has them."""
+def _coverage(events, pack, rec, res, ops=None, touched=None):
+    """The pack-coverage report (agenttrace/coverage.py), public part. ops: messages.channel_ops(...) when the caller
+    has them; touched: the dict the caller gave writeback.possible."""
     try:
-        cov = coverage.public(coverage.compute(events, pack, rec, res, ops=ops))
+        return coverage.public(coverage.compute(events, pack, rec, res, ops=ops, touched=touched))
     except Exception as e:                   # the report is an extra: it must never stop a command
-        cov = coverage.public(coverage.failed(e))
+        return coverage.public(coverage.failed(e))
+
+
+def _coverage_note(cov, where):
+    """Says on stderr that part of the trace is read poorly, when the level is poor. Called last, after every line the
+    command printed before this report existed, so nothing that was printed before moves. where: the file with the report."""
     if cov["note"]:
-        print(f"note: {coverage.HEADLINE} {cov['note']} The checks are in {where} under \"coverage\".", file=sys.stderr)
-    return cov
+        sys.stdout.flush()
+        print(f"note: {cov['headline']} {cov['note']} The checks are in {where} under \"coverage\".", file=sys.stderr)
 
 
 def cmd_analyze(a):
@@ -125,7 +130,7 @@ def cmd_analyze(a):
     res = analysis.analyze(events, pack)
     rec = reconstruct.reconstruct(events, pack, res)
     _undated_note(events, rec, clocked)
-    cov = _coverage(events, pack, rec, res, "summary.json")
+    cov = _coverage(events, pack, rec, res)
     prec = labels.precision(a.labels) if a.labels else None
     os.makedirs(a.out, exist_ok=True)
 
@@ -154,13 +159,14 @@ def cmd_analyze(a):
 
     with open(os.path.join(a.out, "report.html"), "w", encoding="utf-8") as f:
         f.write(report.render(res, pack.name, a.title or os.path.basename(a.input), prec, rec,
-                              reconstruct.ORDER_CLOCK_NOTE if clocked else None, coverage_note=cov["note"]))
+                              reconstruct.ORDER_CLOCK_NOTE if clocked else None, coverage_note=cov["note"], coverage_headline=cov["headline"]))
     print(f"records {res['records']:,}; with evidence {res['records_with_evidence']:,}; "
           f"threads {res['threads']:,}; shared names {res['shared_names_total']:,}")
     print(f"timed {len(rec['_times']):,}; identities {rec['identities_total']:,}; "
           f"seen-then-used {len(rec['seen_then_used'])}; carried edges {rec['carried_edges_total']}; "
           f"shared places {rec['shared_places_total']}")
     print(f"report: {os.path.join(a.out, 'report.html')}")
+    _coverage_note(cov, "summary.json")
 
 
 def cmd_claims(a):
@@ -192,8 +198,9 @@ def cmd_flow(a):
     # beside the count, never in it: possible deliveries into records that read a place and write it back (writeback.py).
     # message_flow does not hand out its operations, so they are computed a second time here, with the same result.
     ops = messages.channel_ops(events, pack, rec, res)          # once, for the two reports that stand beside the count
-    wb_rows, wb = writeback.possible(events, pack, rec, res, ops=ops, counted=flow["_deliveries"])
-    cov = _coverage(events, pack, rec, res, "flow.json", ops=ops)      # where the pack reads the trace poorly: a heuristic count, changes nothing
+    touched = {}                                                # the write-back walk of each record, shared by the two reports
+    wb_rows, wb = writeback.possible(events, pack, rec, res, ops=ops, counted=flow["_deliveries"], touched=touched)
+    cov = _coverage(events, pack, rec, res, ops=ops, touched=touched)  # where the trace is likely read wrongly: a heuristic count, changes nothing
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "flow.json"), "w", encoding="utf-8") as f:
         json.dump({**{k: v for k, v in flow.items() if not k.startswith("_")}, "order_clock": clocked,
@@ -210,14 +217,16 @@ def cmd_flow(a):
     writeback.write_csv(os.path.join(a.out, writeback.CSV_NAME), wb_rows, clocked)      # a file of its own, with its own header
     with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as f:
         f.write(flow_page.render(flow, rec, a.title or os.path.basename(a.input), reconstruct.ORDER_CLOCK_NOTE if clocked else None,
-                                 writeback=wb, coverage_note=cov["note"]))
+                                 writeback=wb, coverage_note=cov["note"], coverage_headline=cov["headline"]))
     print(json.dumps({k: flow[k] for k in ("operations", "records_on_channels", "channels", "actors_on_channels",
                                          "deliveries", "deliveries_order_unknown", "deliveries_between_named_actors",
                                          "actor_pairs", "named_actor_pairs", "latency_hours", "content_families_moving")}, indent=2))
     print(f"page: {os.path.join(a.out, 'index.html')}")
+    # the two lines this report and the write-back list add come last: every line printed before them is where it was
     if wb["write_back"]:
         print(f"possible deliveries into write-back records (not counted, not in deliveries.csv): {wb['possible']:,} -> "
               f"{os.path.join(a.out, writeback.CSV_NAME)}")
+    _coverage_note(cov, "flow.json")
 
 
 def cmd_serve(a):

@@ -213,6 +213,16 @@ def _reload_pack(session, state, pack_file):
     state["pack"] = pack
 
 
+def wanted(path, pack_file, mapping=None):
+    """True when store() would write a session loaded from this input (the cache is on and the input is large enough)."""
+    if not enabled():
+        return False
+    try:
+        return not _skip(path, key(path, pack_file, mapping)[1])
+    except OSError:
+        return False
+
+
 def store(session, path, pack_file, mapping=None):
     """Write the analyzed session. Returns the cache file, or None if it was skipped or failed."""
     try:
@@ -223,6 +233,7 @@ def store(session, path, pack_file, mapping=None):
         os.makedirs(d, mode=0o700, exist_ok=True)
         state = dict(session.__dict__)
         state.pop("pack", None)        # reloaded from its file on restore
+        state.pop("_touched", None)    # working data of coverage and the write-back list; worked out again when needed
         state["_cache_version"] = VERSION
         f = os.path.join(d, k + ".pickle")
         lazy = _lazy_index(session, path, k, size, d)

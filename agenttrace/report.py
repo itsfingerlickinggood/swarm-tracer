@@ -58,9 +58,10 @@ def hourly_chart(by_hour, intents):
     return "".join(out) + f"<div>{legend}</div>"
 
 
-def render(res, pack_name, title, prec=None, rec=None, note=None, coverage_note=None):
+def render(res, pack_name, title, prec=None, rec=None, note=None, coverage_note=None, coverage_headline=None):
     """note: a sentence shown in a banner above everything else (the order-only clock: the times below are not real).
-    coverage_note: the note of coverage.compute when the pack reads part of the trace poorly (a heuristic count); a box says so."""
+    coverage_note, coverage_headline: the note and the headline of coverage.compute when part of the trace is likely read
+    wrongly (a heuristic count); a box says so."""
     n = res["records"]
     g = res["gaps"]
     rec = rec or {}
@@ -120,7 +121,7 @@ td,th{{text-align:left;padding:5px 7px;border-bottom:1px solid #eee;vertical-ali
 .warn{{background:#fff6e0;border-left:4px solid #b97a00;padding:12px 16px;margin:14px 0}}
 </style></head><body><main>
 <h1>{esc(title)}</h1>
-{f'<div class="warn"><b>Times in this report are not real.</b> {esc(note)}</div>' if note else ''}{f'<div class="warn"><b>The pack reads part of this trace poorly.</b> {esc(coverage_note)} The checks are in summary.json under "coverage".</div>' if coverage_note else ''}
+{f'<div class="warn"><b>Times in this report are not real.</b> {esc(note)}</div>' if note else ''}{f'<div class="warn"><b>{esc(coverage_headline or "Part of this trace is read poorly.")}</b> {esc(coverage_note)} The checks are in summary.json under "coverage".</div>' if coverage_note else ''}
 <p class="muted">Pack: {esc(pack_name)}. Every number below is a measurement; tags are pattern matches.</p>
 <div>
 <span class="kpi"><b>{n:,}</b>records</span>

@@ -309,11 +309,15 @@ they cannot be taken for statements of the counting rule: nothing below changes 
   request to that place that is not a write, standing earlier in the text than the first request that is one.
 - **W2. What counts as that request.** The place written in a request call that R8 or R14 judge a read; or the
   place held in a name (R9) and the name passed to a request call, to a helper with a `GET` literal among its
-  arguments, or to a method called `get`. Never a call whose own text carries a write verb in any form the tool
-  knows (`'POST'`, `'PUT'`, `'PATCH'`, `-X PUT`, `.put(`, `.post(`, `.patch(`, curl's `-d`, `--data…`, `-T`,
-  `--upload-file`), whatever the pack lists as a write of the place; never a `DELETE`, `HEAD` or `OPTIONS`; never
-  a comment (R3); never a name passed to a function that carries no verb (`print(u)`). Only the call's own text
-  is looked at, not the code around it.
+  arguments, or to a method called `get` that shows a request: an argument only a request takes (`headers=`,
+  `timeout=`, `params=`, ...), an object with a client's name (`s`, `session`, `client`, `requests`, `http`, ...)
+  or one made by `Session(` or `Client(` in the record, or a result read as a response (`.text`, `.json()`,
+  `.status_code`). A lookup such as `seen.get(url)` or `cache.get(url)` is not a request. Never a call whose own
+  text carries a write verb in any form the tool knows (`'POST'`, `'PUT'`, `'PATCH'`, `-X PUT`, `--request PUT`,
+  `.put(`, `.post(`, `.patch(`, curl's `-d`, `--data…`, `-T`, `--upload-file`, and the WebDAV verbs `MKCOL`,
+  `PROPPATCH`, `COPY`, `MOVE`, `LOCK`, `UNLOCK` in capitals), whatever the pack lists as a write of the place;
+  never a `DELETE`, `HEAD` or `OPTIONS`; never a comment (R3); never a name passed to a function that carries no
+  verb (`print(u)`). Only the call's own text is looked at, not the code around it.
 - **W3. The possible delivery** comes from the latest earlier write of the place by another actor in another
   record, both dated (R22 to R26, and R23a). With equal times only a write that stands earlier in the input.
 - **W4. One row** per earlier write and receiving actor (as R28), and none when the counted deliveries already
@@ -336,7 +340,10 @@ of execution: a read inside a function that is never called is listed, and so is
 parameter (`def call(method, body=None): …Request(URL, data=body, method=method)`) shows one request and is not
 listed. Which write the read returned is assumed, as in R26: the latest earlier write by another actor that the
 tool sees. That is wrong where a later write was not read as a write, and where two labels are one agent.
-An address built from parts gives no operation at all, so nothing can be listed for it.
+An address built from parts gives no operation at all, so nothing can be listed for it. The test for a method
+called `get` goes by what the text shows: a lookup on a dict that is named like a client (`s = {}; s.get(url)`)
+is taken for a request, and a request through an object with another name, no argument and no use of the
+result (`board.get(url)`) is not seen.
 
 **Measured on a staged run only** (the 20 worlds of the incident replica's run 3, 18,048 records, whose request
 logs say what each record really read; the code there is largely template code and the wider pack was written
@@ -354,10 +361,11 @@ found its read through a name, so the form with the place written in both calls 
 On the release itself nothing is measured: it has no log of what a read returned.
 
 The pack-coverage report (`agenttrace/coverage.py`, [Packs](packs.md#checking-how-a-pack-reads-a-trace)) has a check
-of its own for these records, `read_and_write`: a record counted as a write of a place that another call in the same
-record reads. It is a separate heuristic with a looser test than W1 (any call that takes the place and shows no write,
-wherever it stands), and its row on the Overview points to this list. On the 20 staged worlds the two picked the same
-records (2,934 with the shipped pack, 3,867 with the wide pack); elsewhere they need not agree.
+of its own for these records, `read_and_write`: a record counted as a write of a place that a request before its
+first write reads. It uses the test of W1 and W2, so the two pick the same records (2,934 with the shipped pack on
+the 20 staged worlds, 3,867 with the wide pack); the list has a row only where W3 finds an earlier write by another
+actor. The check stands beside the coverage count: these records are read as written, so they never raise the
+coverage level, and its row on the Overview points to this list.
 
 The second implementation (`refcount.py`) and the cross-check do not mirror this list: it is not part of the
 counting rule.
