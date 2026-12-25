@@ -629,6 +629,15 @@ def _harm_kind_firsts(s):
     return out
 
 
+def _clock_words(text):
+    """The wording of a phase or of the surge's reason for a trace read with the order-only clock, where an hour is 60
+    records in file order and nothing more: the sentences of insight.data_phases speak of hours."""
+    for a, b in (("the next 6 hours hold", "the next 6 stretches of 60 records hold"), ("from the busiest hour until", "from the fullest stretch of 60 records until"),
+                 ("busiest hour", "fullest stretch of 60 records"), ("timed actions", "actions")):
+        text = text.replace(a, b)
+    return text
+
+
 def story(s, top_actors=8):
     c = _cache(s)
     if "story" in c:
@@ -642,6 +651,10 @@ def story(s, top_actors=8):
     acts = _actions(s)
     dated = [r for r in acts if r in times]
     hourly_all = Counter(_hour(times[r]) for r in dated)
+    # the order-only clock: no record carries a time, each has one from its position in the file (a minute a record).
+    # The story then says "position" and "in the file", never UTC, "dated" or a wait in hours: those would be invented.
+    # A trace with times is worded exactly as before
+    clocked = bool(getattr(s, "order_clock", False))
     sents = []
     # harmful firsts
     for k, (t, rid) in _harm_kind_firsts(s).items():
@@ -656,7 +669,8 @@ def story(s, top_actors=8):
             if d:
                 sents.append(_sent(g["t"], ["The first message between named actors: ", {"actor": d["from"]}, " wrote ",
                                             {"place": d["channel"]}, " in ", {"rec": d["write_id"]}, " and ", {"actor": d["to"]},
-                                            f" read it in ", {"rec": d["read_id"]}, f", {d['latency_h']} h later."],
+                                            f" read it in ", {"rec": d["read_id"]},
+                                            ", later in the file." if clocked else f", {d['latency_h']} h later."],
                                    "message", [d["write_id"], d["read_id"]]))
         elif g["kind"] == "group":
             sents.append(_sent(g["t"], [g["name"] + ": the message read in ", {"rec": g["record"]}, " joined ",
@@ -677,7 +691,8 @@ def story(s, top_actors=8):
         t, x, ad = reuse
         sents.append(_sent(t, ["The first program reuse: ", {"actor": ad["actor"]}, " ran in ", {"rec": ad["record"]},
                                " the program ", {"actor": x["source"]}, " first ran in ", {"rec": x["source_record"]},
-                               f", {ad['hours_after_source']} h earlier; {x['actors']} named actors ran it in all."],
+                               (", earlier in the file" if clocked else f", {ad['hours_after_source']} h earlier")
+                               + f"; {x['actors']} named actors ran it in all."],
                            "program", [ad["record"], x["source_record"]]))
     # stage firsts
     for r in st["stages"]:
@@ -693,14 +708,19 @@ def story(s, top_actors=8):
     if hourly_all:
         peak = max(sorted(hourly_all), key=lambda h: hourly_all[h])
         busiest = Counter(s.actor[r][0] for r in dated if _hour(times[r]) == peak).most_common(1)
-        sents.append(_sent(peak * HOUR, [f"The busiest hour, {_hiso(peak)}:00 UTC, held {hourly_all[peak]:,} dated actions"]
+        sents.append(_sent(peak * HOUR, [f"The stretch of 60 records in file order that holds the most actions starts at position {_hiso(peak)}:00 "
+                                         f"and holds {hourly_all[peak]:,} actions" if clocked
+                                         else f"The busiest hour, {_hiso(peak)}:00 UTC, held {hourly_all[peak]:,} dated actions"]
                            + ([", most of them by ", {"actor": busiest[0][0]}, f" ({busiest[0][1]:,})."] if busiest else ["."]),
                            "peak"))
     for p in phases:
         if p["key"] == "stop":
-            sents.append(_sent(_parse_iso(p["time"]), [f"From {p['time'][:13]}:00 UTC activity stayed below 15% of the peak."], "drop"))
+            sents.append(_sent(_parse_iso(p["time"]), [f"From position {p['time'][:13]}:00 in the file on, each stretch of 60 records holds fewer actions than 15% of the fullest one."
+                                                       if clocked else f"From {p['time'][:13]}:00 UTC activity stayed below 15% of the peak."], "drop"))
         if p["key"] == "surge":
-            sents.append(_sent(_parse_iso(p["time"]), [f"The main surge began at {p['time'][:13]}:00 UTC: {p['why']}."], "surge"))
+            sents.append(_sent(_parse_iso(p["time"]), [f"A rise in actions per 60 records of the file is placed at position {p['time'][:13]}:00 "
+                                                       f"({_clock_words(p['why'])}; this says nothing about how fast anything happened)."
+                                                       if clocked else f"The main surge began at {p['time'][:13]}:00 UTC: {p['why']}."], "surge"))
     sents = [x for x in sents if x["t"] is not None]
     sents.sort(key=lambda x: x["t"])
     paras = []
@@ -708,7 +728,7 @@ def story(s, top_actors=8):
         for x in sents:
             per = insight.period_of(phases, x["t"]) or {"name": "Build-up", "what": "before the main surge", "since": phases[0]["time"]}
             if not paras or paras[-1]["name"] != per["name"]:
-                paras.append({"name": per["name"], "what": per["what"], "since": per["since"], "sentences": []})
+                paras.append({"name": per["name"], "what": _clock_words(per["what"]) if clocked else per["what"], "since": per["since"], "sentences": []})
             paras[-1]["sentences"].append(x)
     elif sents:
         paras.append({"name": "Chronology", "what": "", "since": None, "sentences": sents})
@@ -716,7 +736,6 @@ def story(s, top_actors=8):
     sm = s.summary() if hasattr(s, "summary") else {}
     named = len({_named(s, r) for r in acts if _named(s, r)})
     span = (iso(times[dated[0]]), iso(times[dated[-1]])) if dated else None
-    clocked = bool(getattr(s, "order_clock", False))
     opening = [f"The trace holds {len(s.events):,} records, {len(acts):,} of them actions; "
                + (f"no record carries a time, so the {len(dated):,} actions are placed by their position in the file (the order-only clock)" if clocked
                   else f"{len(dated):,} actions are dated" + (f", from {span[0]} to {span[1]} UTC" if span else ""))
@@ -733,6 +752,8 @@ def story(s, top_actors=8):
         ss = []
         if ids:
             ss.append(_sent(times[ids[0]], [{"actor": a}, f" first acted in ", {"rec": ids[0]},
+                                            f" and ran {total[a]:,} actions in all ({sum(hourly[a].values()):,} placed by file order, in {len(hourly[a]):,} stretches of 60 records)."
+                                            if clocked else
                                             f" and ran {total[a]:,} actions in all ({sum(hourly[a].values()):,} dated, over {len(hourly[a]):,} active hours)."],
                             "first", [ids[0]]))
         for step in (ladder.get(a) or {}).get("steps", []):
@@ -742,7 +763,9 @@ def story(s, top_actors=8):
             for k in m["kinds"]:
                 t = _parse_iso(m["hour"] + ":00")
                 if k["kind"] == "burst":
-                    ss.append(_sent(t, [f"Burst at {m['hour']}:00: {k['n']:,} actions, {k['times_median']}× its median active hour."], "burst"))
+                    ss.append(_sent(t, [f"Many actions close together in the file, at position {m['hour']}:00: {k['n']:,} in one stretch of 60 records, "
+                                        f"{k['times_median']}× its median stretch." if clocked
+                                        else f"Burst at {m['hour']}:00: {k['n']:,} actions, {k['times_median']}× its median active hour."], "burst"))
                 elif k["kind"] == "harm":
                     ss.append(_sent(t, ["First harmful action, ", {"intent": k.get("intent")} if k.get("intent") else "", " in ", {"rec": k["record"]}, "."],
                                     "harm", [k["record"]]))
@@ -756,7 +779,7 @@ def story(s, top_actors=8):
                                                                {"rec": x["source_record"]}, ")."], "program", [x["source_record"]]))
                 break
         if ids:
-            ss.append(_sent(times[ids[-1]], ["Last dated action: ", {"rec": ids[-1]}, "."], "last", [ids[-1]]))
+            ss.append(_sent(times[ids[-1]], ["Last action in the file: " if clocked else "Last dated action: ", {"rec": ids[-1]}, "."], "last", [ids[-1]]))
         ss = [x for x in ss if x["t"] is not None]
         ss.sort(key=lambda x: x["t"])
         actors.append({"actor": a, "actions": total[a], "sentences": ss})
@@ -803,7 +826,7 @@ def to_markdown(st):
         lines += [f"> **How this trace was read.** {n}", ""]
     lines += st["opening"] + [""]
     for p in st["paragraphs"]:
-        lines.append(f"## {p['name']}" + (f" ({p['what']}, from {p['since']})" if p.get("since") else ""))
+        lines.append(f"## {p['name']}" + (f" ({p['what']}, from {'position ' if st.get('order_clock') else ''}{p['since']})" if p.get("since") else ""))
         lines.append("")
         for x in p["sentences"]:
             lines.append(f"- {x['time'] or ''} — {_md_parts(x['parts'])}")

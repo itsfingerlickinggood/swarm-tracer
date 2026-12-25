@@ -57,7 +57,7 @@
       <p class="small muted" id="chNames"></p><p class="small ch-opt" id="chOpt"></p>
       ${card("How places were shared", `<div id="chScatter"></div>`, { sub: `Every place counted by how many ${CUR.U}s wrote to it (columns) and read it (rows). Each cell prints its places and their share of all places; the last row and column are totals.` })}
       ${card("The busiest places, hour by hour", `<div id="chHeatCtl" class="ch-ctl"></div><div id="chHeat"></div>`,
-        { sub: "One row per place, hours in UTC (estimated times). In each hour the top half shows writes and the bottom half reads; darker means more. A dark dot marks an hour in which another actor read a message there. This view counts every actor, named or not. Hover a name for the whole name; click a cell to list those events." })}
+        { sub: (orderClock() ? "One row per place; an hour here is 60 records in file order (" + timesWord() + ")." : "One row per place, hours in UTC (estimated times).") + " In each hour the top half shows writes and the bottom half reads; darker means more. A dark dot marks an hour in which another actor read a message there. This view counts every actor, named or not. Hover a name for the whole name; click a cell to list those events." })}
       <div class="grid2">
         ${card("How long a message waited", `<div id="chLat"></div>`, { sub: `The ${term("latency", "wait")} from a write to the read of it by a different actor, for every message.` })}
         ${card("Places by kind", `<div id="chTiles"></div>`, { sub: "What happened at each kind of place." })}

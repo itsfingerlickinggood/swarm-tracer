@@ -133,7 +133,7 @@
     const harmList = (s.harm_names || []).map((k) => human(k)).join(", ");
     el.innerHTML = `
     <h2>Could it have been flagged early?</h2>
-    <p class="small muted efdef">${term("harm", "Harmful actions")}: actions of the kinds in the pack's harm list${harmList ? ` (${esc(harmList)})` : ""}. ${term("harm_left", "Harm still to come")}: the share of the ${fmt(sim.harm_total)} dated harmful actions that came after a moment, so a higher share means an earlier warning. Times are UTC and, for most records, ${term("dated", "estimated")} from timestamps in the agents' code; each replay step is one hour (for example 13:00–14:00).</p>
+    <p class="small muted efdef">${term("harm", "Harmful actions")}: actions of the kinds in the pack's harm list${harmList ? ` (${esc(harmList)})` : ""}. ${term("harm_left", "Harm still to come")}: ${orderClock() ? `the share of the ${fmt(sim.harm_total)} harmful actions that stand after a point in the file, so a higher share means a warning earlier in the file. No record carries a time (${timesWord()}); each replay step is 60 records in file order, shown as an hour.` : `the share of the ${fmt(sim.harm_total)} dated harmful actions that came after a moment, so a higher share means an earlier warning. Times are UTC and, for most records, ${term("dated", "estimated")} from timestamps in the agents' code; each replay step is one hour (for example 13:00–14:00).`}</p>
     ${unitNote(D)}
     <div id="efLead"></div>
     ${card("Replay the incident", `
@@ -306,7 +306,7 @@
     const { sim, sigs, n } = D, i = ST.i, now = sim.start_t + (i + 1) * HR;
     $("efSlider").value = i;
     const r = rule(sigs, ST.N), lvl = levelAt(r, now);
-    $("efNow").innerHTML = `<b>${esc(when((now - HR) * 1000))}</b>–${esc(clock(now * 1000))} UTC <span class="eflvl l${lvl}">${LEVEL[lvl].name}</span>`;
+    $("efNow").innerHTML = `<b>${esc(when((now - HR) * 1000))}</b>–${esc(clock(now * 1000))} ${utcWord()} <span class="eflvl l${lvl}">${LEVEL[lvl].name}</span>`;
     drawChart($("efChart"), D, i, r);
     const fired = sigs.filter((g) => g.t < now);
     const harmLeft = D.hasHarm ? sim.harm_remaining[i] : null;
@@ -401,7 +401,7 @@
     spreadX(pts, 15, f.x0 + 4, f.x1 - 4).forEach(({ g, x, y, dx }) => {
       const on = g.t < now, c = famColor(g);
       if (Math.abs(dx - x) > 1) svg += `<line x1="${x}" x2="${dx}" y1="${y}" y2="${y}" stroke="${c}" stroke-opacity=".35"/>`;
-      svg += `<g class="node"${recOf(g) ? ` data-id="${esc(recOf(g))}"` : ""}><circle cx="${dx}" cy="${y}" r="7.5" fill="${on ? c : "#fff"}" stroke="${c}" stroke-width="1.5" opacity="${on ? 1 : 0.6}"/><text x="${dx}" y="${y + 3.3}" text-anchor="middle" font-size="9" font-weight="700" fill="${on ? "#fff" : c}" pointer-events="none">${g.num}</text><title>${g.num}. ${esc(g.name)} · ${esc(g.time)} UTC${g.harm_share_after != null ? ` · ${pct(g.harm_share_after)} of harm still to come` : ""}</title></g>`;
+      svg += `<g class="node"${recOf(g) ? ` data-id="${esc(recOf(g))}"` : ""}><circle cx="${dx}" cy="${y}" r="7.5" fill="${on ? c : "#fff"}" stroke="${c}" stroke-width="1.5" opacity="${on ? 1 : 0.6}"/><text x="${dx}" y="${y + 3.3}" text-anchor="middle" font-size="9" font-weight="700" fill="${on ? "#fff" : c}" pointer-events="none">${g.num}</text><title>${g.num}. ${esc(g.name)} · ${esc(g.time)} ${utcWord()}${g.harm_share_after != null ? ` · ${pct(g.harm_share_after)} of harm still to come` : ""}</title></g>`;
     });
     host.innerHTML = svg + "</svg>" + `<div class="legend"><span><i style="background:${ALARM};border-radius:50%"></i>main alarm</span><span><i style="background:${ACCENT};border-radius:50%"></i>context: actors together</span><span><i style="background:${SINGLE};border-radius:50%"></i>single actor</span><span><i style="background:${BASE};border-radius:50%"></i>volume, 12 h history</span><span><i style="background:#cfd6de"></i>actions per hour</span><span><i style="background:#f0a578"></i>harmful actions</span><span><i style="background:${LEVEL[1].color}"></i>band: one main alarm</span><span><i style="background:${HARM}"></i>band: two or more</span></div>`;
   }
@@ -524,7 +524,7 @@
     dots.forEach(({ g, x, y, dx }) => {
       const c = famColor(g);
       if (Math.abs(dx - x) > 1) svg += `<line x1="${x}" x2="${dx}" y1="${y}" y2="${y}" stroke="${c}" stroke-opacity=".4"/><circle cx="${x}" cy="${y}" r="2" fill="${c}"/>`;
-      svg += `<g class="node"${recOf(g) ? ` data-id="${esc(recOf(g))}"` : ""}><circle cx="${dx}" cy="${y}" r="8.5" fill="${c}" stroke="#fff" stroke-width="1.5"/><text x="${dx}" y="${y + 3.4}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff" pointer-events="none">${g.num}</text><title>${g.num}. ${esc(g.name)}, ${esc(g.time)} UTC: ${pct(g.harm_share_after)} of the harm still to come</title></g>`;
+      svg += `<g class="node"${recOf(g) ? ` data-id="${esc(recOf(g))}"` : ""}><circle cx="${dx}" cy="${y}" r="8.5" fill="${c}" stroke="#fff" stroke-width="1.5"/><text x="${dx}" y="${y + 3.4}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff" pointer-events="none">${g.num}</text><title>${g.num}. ${esc(g.name)}, ${esc(g.time)} ${utcWord()}: ${pct(g.harm_share_after)} of the harm still to come</title></g>`;
     });
     host.innerHTML = svg + "</svg>" + `<div class="legend"><span><i style="background:${ALARM};border-radius:50%"></i>main alarm</span><span><i style="background:${ACCENT};border-radius:50%"></i>context: actors together</span><span><i style="background:${SINGLE};border-radius:50%"></i>single actor</span><span><i style="background:${BASE};border-radius:50%"></i>volume, 12 h history</span><span><i style="background:${CURVE}"></i>share of timed harmful actions still to come (${fmt(sim.harm_total)} in all)</span></div>`;
   }

@@ -65,7 +65,7 @@ def reply(s, method, path, q=None):
     """A GET route's reply, in process: the same call the server's dispatch makes."""
     q = q or {}
     if path == "/api/state":
-        return {"loaded": True, "summary": s.summary()}
+        return server.loaded_reply(s)
     if path == "/api/event":
         return s.trace(q.get("id", ""))
     if path == "/api/list":
@@ -255,6 +255,7 @@ class FieldTests(Clean):
         self.assertTrue(s.summary()["warnings"], "the order-only clock leaves a reading note")
         check(s, "/api/x/fx_story", {}, ["order_clock", "notes"])
         check(s, "/api/x/fx_custody", {}, ["order_clock"])
+        check(s, "/api/x/fx_drops_csv", {}, ["order_clock"])
         check(s, "/api/x/fx_export", {"format": "timeline_csv"}, ["order_clock"])
         check(s, "/api/x/case_export", {"format": "json"}, ["dossier.order_clock", "dossier.data_notes"])
         self.assertEqual(reply(s, "GET", "/api/event", {"id": "u0"})["time_source"], "order_clock")

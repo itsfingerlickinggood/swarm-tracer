@@ -960,7 +960,12 @@ def _pack_suggest(state, q, body):
         shutil.rmtree(d, ignore_errors=True)
 
 
-BUILTIN = {"generic.json", "chat.json", "code_traces.json", "code_traces_wide.json", "wiki_swarm.json"}
+# The packs this tool ships: the route never writes over one, whatever overwrite says. The list is written out, not
+# read from the packs folder when the server runs: that folder is also where the route saves the user's own packs,
+# which may be replaced. A unit test holds it to the pack files of the repository (tests/test_tester_open.py), so a
+# pack added there without a line here fails the suite. peer_review.json was missing from it until this list.
+SHIPPED_PACKS = ("chat.json", "code_traces.json", "code_traces_wide.json", "generic.json", "peer_review.json", "wiki_swarm.json")
+BUILTIN = frozenset(SHIPPED_PACKS)
 MAX_PACK_BYTES = 1_000_000
 PACK_FILE_RX = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
 
@@ -995,18 +1000,37 @@ NOT_RULES = ("name", "description", "written_from", "actor_note", "harm", "time"
              "handle_families", "intent_descriptions", "intent_stages", "write_pattern", "read_pattern")
 
 
+def _states_something(v):
+    """Whether one entry of a rule list says anything: text that is not blank, or an object or a list that holds
+    such text (or a number, or true) somewhere. "", "  ", {}, [], null and false say nothing."""
+    if isinstance(v, str):
+        return bool(v.strip())
+    if isinstance(v, dict):
+        return any(_states_something(x) for x in v.values())
+    if isinstance(v, (list, tuple)):
+        return any(_states_something(x) for x in v)
+    return v is not None and v is not False
+
+
 def pack_rules(raw):
-    """How many rules a pack states: the entries of its rule lists, plus one for each switch that is on and for
-    variable_identity. 0 means the pack gives no record an intent or a tag, and finds an identity or a place only
-    where the trace itself names one in an actor, thread or channel field."""
-    n = sum(len(raw[k]) for k in RULE_LISTS if isinstance(raw.get(k), (list, dict)))
-    return n + sum(1 for k in RULE_SWITCHES if raw.get(k) is True) + sum(1 for k in RULE_OTHER if raw.get(k))
+    """How many rules a pack states: the entries of its rule lists that say something (a blank handle or an empty
+    object is not a rule: {"handles": [""]} read exactly like a pack with none), plus one for each switch that is on
+    and for variable_identity. 0 means the pack gives no record an intent or a tag, and finds an identity or a place
+    only where the trace itself names one in an actor, thread or channel field."""
+    n = 0
+    for k in RULE_LISTS:
+        v = raw.get(k)
+        if isinstance(v, dict):
+            n += sum(1 for key, x in v.items() if str(key).strip() and _states_something(x))
+        elif isinstance(v, list):
+            n += sum(1 for x in v if _states_something(x))
+    return n + sum(1 for k in RULE_SWITCHES if raw.get(k) is True) + sum(1 for k in RULE_OTHER if _states_something(raw.get(k)))
 
 
 def save_pack(raw, overwrite=False, pack_dir=None, require_rules=False):
     """Validate a pack (as packs.load_pack would read it) and save it as packs/<name>.json, atomically.
     require_rules (the app's route sets it): refuse a pack that states no rule at all (pack_rules)."""
-    from . import packs
+    from . import messages, packs
     from .session import PACK_DIR
     pack_dir = pack_dir or PACK_DIR
     if not isinstance(raw, dict):
@@ -1047,6 +1071,10 @@ def save_pack(raw, overwrite=False, pack_dir=None, require_rules=False):
             f.write(text)
         try:
             p = packs.load_pack(tmp)
+            # the place rules are compiled when a trace is loaded, not by load_pack: a "channels" entry without a
+            # name or a pattern was saved and then failed every load that used the pack
+            messages.compile_channels(p)
+            messages.compile_tool_places(p)
         except SystemExit as e:
             raise ValueError(f"invalid pack: {e}")
         except (KeyError, TypeError, AttributeError, ValueError, re.error) as e:

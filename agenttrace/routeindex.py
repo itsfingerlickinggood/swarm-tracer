@@ -46,14 +46,19 @@ ROUTES = {
     ("GET", "/api/packs"): ("Dataset", {},
         "Every pack file in the packs folder (file, name, description) with auto first, and the AI defaults.", None),
     ("GET", "/api/state"): ("Dataset", {},
-        "The loaded dataset's summary, or {\"loaded\": false} (with busy: true while an analysis runs).", None),
+        "The loaded dataset's summary, or {\"loaded\": false} (with busy: true while an analysis runs). summary.load_id tells one load "
+        "from the next, also when both files have the same name.", None),
     ("POST", "/api/upload"): ("Dataset", {"filename": "the file's name (its extension picks the reader)", "pack": "a pack file name, or auto",
                                            "map": "JSON object {role: column}"},
         "Analyze one trace file and return the summary. Replaces the dataset now loaded. The body is received before the analysis "
-        "lock is taken; a body with no byte for the idle limit (120 s unless SWARM_TRACER_UPLOAD_IDLE says otherwise) is given up "
-        "with a 400, and a 409 says an analysis is already running.", "the raw file"),
+        "lock is taken; a body with no byte for the idle limit (120 s unless SWARM_TRACER_UPLOAD_IDLE says otherwise, 0 to 86,400; "
+        "0 or less is no limit) is given up with a 400, or with the 413 when it was declared larger than the upload limit. A 409 says "
+        "an analysis is already running, or that as many bodies are arriving as the server takes at once (4 unless "
+        "SWARM_TRACER_MAX_RECEIVING says otherwise, 1 to 64; uploads and staged files counted together); the body is then read and "
+        "dropped, and nothing is stored.", "the raw file"),
     ("POST", "/api/stage"): ("Dataset", {"batch": "an id you choose for the folder (letters and digits)", "filename": "the file's name"},
-        "Receive one file of a folder upload (the same idle limit as /api/upload). Follow with /api/analyze.", "the raw file"),
+        "Receive one file of a folder upload (the same idle limit and the same cap on bodies arriving at once as /api/upload, "
+        "with the same 400, 413 and 409). Follow with /api/analyze.", "the raw file"),
     ("POST", "/api/analyze"): ("Dataset", {"batch": "the id used with /api/stage", "pack": "a pack file name, or auto",
                                             "map": "JSON object {role: column}", "name": "a name to show for the dataset"},
         "Analyze the files staged under one batch id as one dataset.", None),
@@ -91,8 +96,10 @@ ROUTES = {
     ("POST", "/api/x/pack_suggest"): ("Formats and packs", {"filename": "the sample's name"},
         "Propose a pack from a sample of a trace.", "the raw sample file (200 MB at most)"),
     ("POST", "/api/x/pack_save"): ("Formats and packs", {"overwrite": "1, true or yes: replace a pack of the same name that you saved"},
-        "Save a pack into the packs folder. Refused with a 400: the file name generic, chat, code_traces, code_traces_wide or "
-        "wiki_swarm (shipped packs; also with overwrite), an existing name without overwrite, and a pack that states no rule.",
+        "Save a pack into the packs folder. Refused with a 400: the file name of any shipped pack (chat, code_traces, "
+        "code_traces_wide, generic, peer_review, wiki_swarm; also with overwrite), an existing name without overwrite, a pack that "
+        "states no rule (blank entries such as an empty handle or an empty place object are not rules), and a place rule that "
+        "cannot be compiled.",
         "the pack as JSON"),
     # ---------------------------------------------------------------- Agents
     ("GET", "/api/x/identity"): ("Agents: identity, roles, attribution", {"actor": "only what concerns this actor", "limit": "proposals to return (default 400)"},
@@ -136,7 +143,8 @@ ROUTES = {
     ("GET", "/api/x/fx_c2"): ("Forensics: follow the evidence", {}, "Writes and reads on command files, boards and any place with two or more readers, and what the readers did in the hour after.", None),
     ("GET", "/api/x/fx_c2_place"): ("Forensics: follow the evidence", {"ch": "place name"}, "One such place: every write, who picked it up, and what they did next.", None),
     ("GET", "/api/x/fx_drops"): ("Forensics: follow the evidence", {"limit": "rows to return (default 2,000)"}, "Dead-drop ledger: places written by one actor, who picked them up and after how long.", None),
-    ("GET", "/api/x/fx_drops_csv"): ("Forensics: follow the evidence", {}, "The dead-drop ledger as CSV text.", None),
+    ("GET", "/api/x/fx_drops_csv"): ("Forensics: follow the evidence", {},
+        "The dead-drop ledger as CSV text. With the order-only clock every line ends with a time_source column that says order_clock.", None),
     ("GET", "/api/x/fx_search"): ("Forensics: follow the evidence", {"q": "text", "kind": "record kind", "intent": "intent label", "actor": "actor name",
                                                                       "hour": HOUR, "offset": PAGE, "limit": "rows to return (default 100, at most 1,000)"},
         "Boolean and regular-expression search over record text, with filters.", None),
@@ -200,7 +208,8 @@ ROUTES = {
     ("POST", "/api/x/case"): ("Case file, labels and ground truth", {}, "Save the case file.", "the case object, or {\"case\": {...}}"),
     ("GET", "/api/x/case_export"): ("Case file, labels and ground truth", {"format": "html (default) or json", "base": "address of the app, for links in the dossier"},
         "The case file as a printable dossier.", None),
-    ("GET", "/api/x/time_range"): ("Case file, labels and ground truth", {"id": "record id"}, "The likely time range of a record that has no time field.", None),
+    ("GET", "/api/x/time_range"): ("Case file, labels and ground truth", {"id": "record id"}, "The likely time range of a record that has no time field. With the order-only clock: source order_clock, and text gives the "
+        "record's position in the file and says it is not a real time.", None),
     ("POST", "/api/x/label"): ("Case file, labels and ground truth", {}, "Record your judgement of one reading.",
         '{"id": record id (write>read for a message), "tag": text, "label": text, "preview": text}'),
     ("GET", "/api/x/labels"): ("Case file, labels and ground truth", {"id": "record id"}, "Your labels on one record.", None),
@@ -258,6 +267,8 @@ FIELDS = {
         "summary.pack_actor_note": "the pack's caveat on what an actor is, or null",
         "summary.coverage": "the report of /api/x/coverage without the record lists (a heuristic)",
         "summary.order_clock": "true when the trace was read with the order-only clock: its times are positions in the file",
+        "summary.load_id": "a number that is new for every load on this server (an upload, a staged folder, a load by path, live mode's "
+                           "first analysis) and kept by live mode's re-reads; the same on /api/upload and /api/analyze. Not in the summary the analyze command writes",
     },
     ("GET", "/api/event"): {
         "time_source": "time field, estimated, order_clock (order-only clock: a position in the file, not a time) or null",
@@ -338,6 +349,9 @@ FIELDS = {
     ("GET", "/api/x/case_export"): {
         "dossier.data_notes": "only with format=json and when the trace has reading notes: those notes",
         "dossier.order_clock": "only with format=json and the order-only clock: true",
+    },
+    ("GET", "/api/x/fx_drops_csv"): {
+        "order_clock": "only with the order-only clock: true, with note; the times in the CSV are then positions in the file and every line says so in time_source",
     },
     ("GET", "/api/x/fx_custody"): {
         "order_clock": "only with the order-only clock: true, with time_note saying the times are positions in the file",

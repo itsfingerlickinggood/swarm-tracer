@@ -795,7 +795,8 @@ async function network(el, s) {
     if ($("nwFocusClear")) $("nwFocusClear").addEventListener("click", () => setFocus(""));
     $("nwClickFocus").addEventListener("change", (e) => { NW.clickFocus = e.target.checked; });
     $("nwSvg").addEventListener("click", () => {
-      const win = NW.F != null || NW.T != null ? `messages read ${when((NW.F ?? t0) * 1000)} to ${when((NW.T ?? t1) * 1000)}` : "every message";
+      // under the order-only clock the window's ends are positions in the file: the saved picture says so in its caption
+      const win = NW.F != null || NW.T != null ? `messages read ${orderClock() ? "from position " : ""}${when((NW.F ?? t0) * 1000)} to ${when((NW.T ?? t1) * 1000)}${orderClock() ? " in the file (order-only clock, not real times)" : ""}` : "every message";
       exportSvg($("nwGraph"), `Who talked to whom · ${S.summary?.name || ""} · ${NW.mode === "named" ? "named actors" : "everyone"} · ${win}${NW.focus ? ` · within ${NW.hops} hop${NW.hops > 1 ? "s" : ""} of ${short(NW.focus)}` : ""} · Swarm Tracer`);
     });
   };

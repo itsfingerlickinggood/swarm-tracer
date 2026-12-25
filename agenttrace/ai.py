@@ -30,6 +30,16 @@ def system_prompt(mode="chat"):
         return base + "\n\n" + f.read()
 
 
+def _clock_line(summary):
+    """One line of the brief, only for a trace read with the order-only clock: without it the model was handed
+    positions in the file as times and nothing said so (the note stood only beside a single record, event_context)."""
+    if not summary.get("order_clock"):
+        return []
+    from . import reconstruct
+    return ["ORDER-ONLY CLOCK (read this before using any time below): " + reconstruct.ORDER_CLOCK_NOTE
+            + " Do not state any time, wait, hour or rate from this brief as a fact; speak of order in the file only."]
+
+
 def brief(session):
     """A compact, factual summary of the analysis for the model."""
     s = session.summary()
@@ -49,6 +59,7 @@ def brief(session):
     lines = [
         f"DATASET: {s['name']} (pack: {s['pack']}). {s['records']} records; kinds {s['kinds']}; {s['threads']} threads.",
         f"TIME: {s['timed']} records timed; span {s['time_test'].get('span')}; sources {s['time_test'].get('source')}.",
+        *_clock_line(s),
         "TIME BLOCKS: " + " | ".join(blocks),
         f"IDENTITY CHECK: {s['identity_test']}. {s['identities_total']} identities.",
         "TOP IDENTITIES: " + "; ".join(f"{i['identity']} uses {i['uses']} first {i['first']} roles {list(i['roles'])} mostly {list(i['intents'])}"

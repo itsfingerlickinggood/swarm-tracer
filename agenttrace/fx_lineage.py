@@ -584,11 +584,17 @@ def _csv_text(x):
 
 
 def drops_csv(s):
+    """The dead-drop ledger as CSV. With the order-only clock (no record carries a time) the file gets a last column,
+    time_source, that says order_clock on every line: first_write and read_time are then positions in the file and
+    wait_hours is the distance between two positions, a minute a record, not a wait. The reply says it too. A trace
+    with times gets the file it always got."""
     d = drops(s)
+    clocked = bool(getattr(s, "order_clock", False))
+    mark = ["order_clock"] if clocked else []
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["place", "place_type", "writer", "writes", "first_write", "first_write_record", "status",
-                "reader", "read_time", "read_record", "picked_up_write_record", "wait_hours"])
+                "reader", "read_time", "read_record", "picked_up_write_record", "wait_hours"] + (["time_source"] if clocked else []))
     n = 0
     for r in d["rows"]:
         # place names, actors and record ids come from the trace: a cell a spreadsheet would run as a formula gets a
@@ -597,13 +603,17 @@ def drops_csv(s):
                 _csv_text(r["first_write_record"]), r["status"]]
         pk = _all_pickups(s, r)
         if not pk:
-            w.writerow(base + ["", "", "", "", ""])
+            w.writerow(base + ["", "", "", "", ""] + mark)
             n += 1
         for p in pk:
             w.writerow(base + [_csv_text(p["actor"]), p["read_time"] or "", _csv_text(p["read_record"]), _csv_text(p["write_record"]),
-                               "" if p["wait_h"] is None else p["wait_h"]])
+                               "" if p["wait_h"] is None else p["wait_h"]] + mark)
             n += 1
-    return {"csv": buf.getvalue(), "rows": n, "filename": "dead_drops.csv"}
+    out = {"csv": buf.getvalue(), "rows": n, "filename": "dead_drops.csv"}
+    if clocked:
+        from .reconstruct import ORDER_CLOCK_NOTE
+        out.update(order_clock=True, note=ORDER_CLOCK_NOTE)
+    return out
 
 
 def _all_pickups(s, r):

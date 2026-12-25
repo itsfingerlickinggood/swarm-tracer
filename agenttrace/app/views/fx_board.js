@@ -74,18 +74,18 @@ window.FX_SECTIONS = window.FX_SECTIONS || [];
         if (!r.series[t]) return;
         const v = val(t, i); if (!v) return;
         const hh = PH * v / mx; y -= hh;
-        s += `<rect x="${(X0 + i * bw).toFixed(2)}" y="${y.toFixed(2)}" width="${Math.max(1, bw - 0.6).toFixed(2)}" height="${hh.toFixed(2)}" fill="${col(t)}"><title>${esc(h)} UTC · ${esc(r.labels[t])}: ${v}</title></rect>`;
+        s += `<rect x="${(X0 + i * bw).toFixed(2)}" y="${y.toFixed(2)}" width="${Math.max(1, bw - 0.6).toFixed(2)}" height="${hh.toFixed(2)}" fill="${col(t)}"><title>${esc(h)} ${utcWord()} · ${esc(r.labels[t])}: ${v}</title></rect>`;
       });
       if (h.endsWith("00:00")) s += `<line x1="${X0 + i * bw}" x2="${X0 + i * bw}" y1="${Y0}" y2="${Y0 + PH + 5}" stroke="#aab3bd" stroke-dasharray="2 3"/><text x="${X0 + i * bw + 3}" y="${Y0 + PH + 16}" font-size="11" fill="#5b6672">${esc(dayLabel(h))}</text>`;
     });
     const hx = (iso) => { const i = hours.indexOf(iso.slice(0, 13) + ":00"); return X0 + (i < 0 ? 0 : i) * bw + bw / 2; };
-    const marks = r.first_appearances.map((f) => `<circle cx="${hx(f.time)}" cy="${H - 6}" r="3.5" fill="${col(f.type)}"><title>${esc(f.label)} first seen ${esc(f.time)} UTC (${esc(f.folder)})</title></circle>`).join("");
+    const marks = r.first_appearances.map((f) => `<circle cx="${hx(f.time)}" cy="${H - 6}" r="3.5" fill="${col(f.type)}"><title>${esc(f.label)} first seen ${esc(f.time)} ${utcWord()} (${esc(f.folder)})</title></circle>`).join("");
     const firsts = r.first_appearances.map((f) => `<div class="fxb-fa"><span class="fxb-sw" style="background:${col(f.type)}"></span><b>${esc(f.label)}</b> <span class="muted">${esc(f.time.slice(5))}</span> ${ent.rec(f.record)}</div>`).join("");
     const btn = (m, l) => `<button type="button" class="fxb-mode${ST.mode === m ? " on" : ""}" data-mode="${m}">${l}</button>`;
     host.innerHTML = card("The protocol timeline: operations per hour by type",
       `<div class="fxb-modes">${btn("all", "all")}${btn("writes", "writes")}${btn("reads", "reads")}</div><div class="legend" style="margin:4px 0 4px">${r.type_order.map((t) => `<span><i style="background:${col(t)}"></i>${esc(r.labels[t])}</span>`).join("")}</div>
-       <svg class="fxb-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Board operations per hour, stacked by message type">${s}${marks}</svg><h4 class="fxb-h">First appearance of each type (UTC)</h4><div class="fxb-fas">${firsts}</div>`,
-      { sub: `Hours in UTC. Dots mark the first appearance of each type, in time order. ${r.undated_ops ? fmt(r.undated_ops) + " undated operations are not drawn." : ""}` });
+       <svg class="fxb-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Board operations per hour, stacked by message type">${s}${marks}</svg><h4 class="fxb-h">First appearance of each type (${orderClock() ? "position in the file, not a time" : "UTC"})</h4><div class="fxb-fas">${firsts}</div>`,
+      { sub: `${orderClock() ? "An hour here is 60 records in file order (" + timesWord() + ")." : "Hours in UTC."} Dots mark the first appearance of each type, in time order. ${r.undated_ops ? fmt(r.undated_ops) + " undated operations are not drawn." : ""}` });
     host.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => { ST.mode = b.dataset.mode; timeline(host, r); }));
   }
 

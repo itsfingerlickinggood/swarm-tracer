@@ -111,6 +111,32 @@ function span() {
 const orderClock = () => !!S.summary?.order_clock;
 // what a caption calls the times it shows
 const timesWord = (usual) => (orderClock() ? "order-only clock: positions in the file, not real times" : usual);
+// what follows one time of the trace: "UTC", or under the order-only clock the words that say it is no time at all
+// ("2000-01-01 02:05 UTC" was shown for a record that carries no time). Times of this machine (when a file was
+// loaded, when an item was pinned) are real and keep their "UTC".
+const utcWord = () => (orderClock() ? "(file position, not a time)" : "UTC");
+// One line above every tab's pane while the order-only clock is on. The Overview and the Timeline carry the full
+// reading notes at their top (dataNotes); every other tab and every Forensics section shows times, waits and
+// per-hour charts too, and had no word on it in the pane. It sits outside #left, so no view can draw over it and
+// it stays in sight when the pane is scrolled. A trace with times never gets it.
+const CLOCK_STRIP = "Order-only clock: no record in this trace carries a time. Every time, hour, wait and rate on this tab is a position in the file (one minute per record), not a real time.";
+function drawClockStrip() {
+  // [element id, the pane it stands above, shown now, its words]. The Inspector's cards (a record, an actor's active
+  // span and warning signs, a place's hours, a conversation) get the same line in short, above the pane.
+  for (const [id, host, on, text] of [
+    ["clockstrip", "left", orderClock() && !["overview", "timeline"].includes(S.tab), CLOCK_STRIP],
+    ["clockstrip2", "trace", orderClock(), "Order-only clock: the times in this pane are positions in the file, not real times."]]) {
+    let el = $(id);
+    if (!el) {
+      if (!on || !$(host)) continue;
+      el = document.createElement("div");
+      el.id = id; el.className = "clockstrip"; el.setAttribute("role", "note");
+      $(host).before(el);
+    }
+    el.hidden = !on;
+    if (on) el.innerHTML = `${esc(text)} <button type="button" class="link" data-gonotes>The note in full</button>`;
+  }
+}
 function dataNotes(s = S.summary) {
   const w = s?.warnings || [];
   if (!w.length) return "";
@@ -791,14 +817,14 @@ function actorDossier(p) {
   const ev = esc(JSON.stringify({ actor: p.actor }));
   return `
   <div class="dhead"><div><span class="ent actor big" data-noclick data-actor="${esc(p.actor)}"><i></i>${esc(short(p.actor))}</span> <span class="badge">${esc(kindWord)}</span>${p.shared ? ' <span class="badge warnb">shared key: stands for many agents</span>' : ""}</div>
-    <div class="muted small">${actorKind(p.kind)} · active ${esc(p.first || "no time")} to ${esc(p.last || "")} UTC</div></div>
+    <div class="muted small">${actorKind(p.kind)} · active ${esc(p.first || "no time")} to ${esc(p.last || "")} ${utcWord()}</div></div>
   <div class="dsec">${spark(p.hourly, { w: 420, h: 46, color: C.actor })}${sparkAxis(420)}<div class="small muted">Its dated records per hour.</div>
     <div class="comp">${[["actions", p.actions], ["dated actions", p.timed_actions], ["harmful actions", p.harmful], ["records incl. responses", p.records], ["messages sent", p.sent], ["messages received", p.received], ["partners", p.partners], ["places", p.places_total], ["programs started", p.programs_started_total], ["programs reused", p.programs_adopted_total]].map(([k, v]) => `<div class="${v ? "" : "zero"}"><b>${fmt(v || 0)}</b><span>${k}</span></div>`).join("")}</div>
     <p class="small muted">Messages count every partner, anonymous runs included; with named actors only: ${fmt(p.sent_named)} sent, ${fmt(p.received_named)} received, ${fmt(p.partners_named)} partners (the numbers on Who talked to whom). Records include the responses and texts credited to this actor through its threads.</p>
     <button type="button" data-goevents="${ev}">List all ${fmt(p.records)} events</button></div>
   <div class="dsec"><h4>What its ${term("action", "actions")} do <span class="muted small">(${term("intent", "intent")}; share of its ${fmt(p.actions)} actions)</span></h4>${hbars(p.intents.map((i) => ({ label: `${esc(human(i.intent))}${isHarm(i.intent) ? ' <span class="harmtag">harm</span>' : ""}`, value: i.n, color: intentColor(i.intent), title: i.what })), { total: p.actions || p.records })}
     ${p.tags.length ? `<div class="small muted" style="margin-top:6px">Patterns found in its code (${term("tag", "tags")}; one action can have several)</div><div class="chips">${p.tags.map((g) => `<span class="chip" title="${esc(g.what)}">${esc(human(g.tag))} <b>${fmt(g.n)}</b></span>`).join("")}</div>` : ""}</div>
-  ${p.signals.length ? `<div class="dsec"><h4>${term("sign", "Warning signs")} it fired</h4>${p.signals.map((g) => `<div class="sigrow"><span class="sigdot" style="background:${FAMILY[g.family]?.color}"></span><b>${esc(g.name)}</b> <span class="muted small">${esc(g.time)} UTC · ${pct(g.harm_share_after)} of the harm still to come</span>${g.record ? " " + ent.rec(g.record) : ""}<div class="small muted">${richText(g.why)}</div></div>`).join("")}</div>` : ""}
+  ${p.signals.length ? `<div class="dsec"><h4>${term("sign", "Warning signs")} it fired</h4>${p.signals.map((g) => `<div class="sigrow"><span class="sigdot" style="background:${FAMILY[g.family]?.color}"></span><b>${esc(g.name)}</b> <span class="muted small">${esc(g.time)} ${utcWord()} · ${pct(g.harm_share_after)} of the harm still to come</span>${g.record ? " " + ent.rec(g.record) : ""}<div class="small muted">${richText(g.why)}</div></div>`).join("")}</div>` : ""}
   <div class="dsec two"><div><h4>Sends ${term("message", "messages")} to</h4>${p.sends_to.length ? hbars(p.sends_to.map((x) => ({ label: ent.actor(x.actor), value: x.n, color: ACCENT }))) + more(p.sends_to.reduce((a, x) => a + x.n, 0), p.sent, "messages (the busiest partners)") : '<p class="muted small">nobody</p>'}</div>
     <div><h4>Hears from</h4>${p.hears_from.length ? hbars(p.hears_from.map((x) => ({ label: ent.actor(x.actor), value: x.n, color: C.actor }))) + more(p.hears_from.reduce((a, x) => a + x.n, 0), p.received, "messages (the busiest partners)") : '<p class="muted small">nobody</p>'}</div></div>
   <div class="dsec"><h4>${term("place", "Places")} it used (${fmt(p.places_total)})</h4>${p.places.length ? `<div class="plist">${p.places.map((r) => `<div>${ent.place(r.channel)} <span class="muted small">${[["write", r.write], ["read", r.read], ["post", r.post]].filter(([, n]) => n).map(([k, n]) => `${fmt(n)} ${k}${n === 1 ? "" : "s"}`).join(", ")}</span></div>`).join("")}</div>` + more(p.places.length, p.places_total, "places, busiest first") : '<p class="muted small">none</p>'}</div>
@@ -897,6 +923,7 @@ function render() {
   el.scrollTop = 0;
   if (!f) { el.innerHTML = `<p class="warn">No view named ${esc(S.tab)}.</p>`; return; }
   const back = S.scroll?.[S.tab];
+  drawClockStrip();
   const my = ++RENDER_SEQ;      // the unit map loads once per dataset; a view is drawn after it, and only the latest request draws
   UNITS_P.then(() => (my === RENDER_SEQ ? f(el, S.summary) : null)).then(() => { if (back) setTimeout(() => { if ($("left").scrollHeight > back) $("left").scrollTop = back; }, 400); })
     .catch((e) => { el.insertAdjacentHTML("beforeend", `<p class="warn">${esc(e.message)}</p>`); console.error(e); });
@@ -940,6 +967,9 @@ function drawRibbon(s) {
   // Like the note before it, its class is not rb, so the counted items keep their positions. A summary without the key draws nothing.
   const cover = s.coverage?.level === "poor"
     ? `<span class="rbcover"><b>poor</b><button type="button" class="link" data-gocover title="${esc(`The pack reads part of this trace poorly. ${s.coverage.note || ""} Click for the checks.`)}">pack coverage (heuristic)</button></span>` : "";
+  // with a mark in it the bar may wrap onto a second line (app.css, .ribbon.marked): the marks then stand under the
+  // counts and nothing is pushed out of the window
+  $("ribbon").classList.toggle("marked", !!(notes || cover));
   $("ribbon").innerHTML = notes + cover + [
     // an undated trace read in file order (--order-clock): the span and the dated share would be invented numbers
     s.order_clock ? ['<span title="No record carries a time. Each record was given a time from its position in the file, so order is as logged and every clock time, wait and rate is invented.">order-only clock: times are not real</span>', "file order"]
@@ -982,7 +1012,11 @@ function setSummary(s) {
   // old one name actors and records this one may not hold, and a view that kept them said false things about it
   // ("0 message lines drawn" for a lane that does not exist). Views listen for "datasetchange" and start afresh;
   // the address keeps the tab and drops the rest.
-  const changed = !!S.summary && S.summary.name !== s.name;
+  // "Another" is told by the load number the server gives every load (summary.load_id), not by the name alone: two
+  // different files called trace.jsonl are two datasets, and so is one file read again with another pack. Live mode's
+  // re-reads of the trace it watches keep their number, so a trace that grows keeps its filters. A summary without
+  // the number (a static export) is told by its name, as before.
+  const changed = !!S.summary && (S.summary.name !== s.name || (S.summary.load_id ?? null) !== (s.load_id ?? null));
   S.summary = s;
   if (changed) {
     S.scroll = {};
@@ -1217,7 +1251,7 @@ function watchDataset() {
   const check = async () => {
     try {
       const st = await api("/api/state");
-      if (st.loaded && datasetKey(st.summary) !== datasetKey(S.summary)) {
+      if (st.loaded && (datasetKey(st.summary) !== datasetKey(S.summary) || (st.summary.load_id ?? null) !== (S.summary?.load_id ?? null))) {
         const had = !!S.summary;
         setSummary(st.summary);
         if (had) status("The server now holds a different dataset; the page has been refreshed to match.");

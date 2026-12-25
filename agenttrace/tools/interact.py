@@ -22,6 +22,13 @@ Input.dispatchMouseEvent / dispatchKeyEvent / insertText) and asserts something 
   marks with a hover handler    something visible changes on hover (a tooltip, a highlight) or the mark has a title
   every step                    no console error or exception, no "undefined" / "NaN" / "[object Object]" in visible text
 
+and, once per run, on a server of its own that takes real uploads (state_checks): two different files of one name loaded
+one after the other (the Forensics filters of the first are gone for the second; a refresh of the same load keeps
+them), the top bar at 1280x800 and 390x844 with the pack coverage mark and with both marks (the page no wider than the
+window, Load data inside it, the first counted item whole), and an undated trace under the order-only clock (every
+tab and Forensics section says so above its pane, none says UTC beside a time of the trace, the Events CSV does not
+head its column time_utc; a trace with times shows none of it);
+
 and, once per dataset: what the testers found and a later round fixed (tester_checks: Forensics filters and a late
 Inspector answer after another dataset is loaded, a resize followed by a tab change, a unit in the address, the note
 in the top bar, the pack coverage mark in the top bar); the tab bar sets #tab= and browser back / forward restore the tab; Forensics sections set
@@ -51,6 +58,7 @@ reports/integrity/interact.json. Exits 1 when any check fails. Needs Google Chro
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -1406,6 +1414,263 @@ def run_dataset(label, base, mode="sample", tabs=None, verbose=False, slow=1.0, 
         br.close()
 
 
+# ---------------------------------------------------------------------- loads, the top bar and the order-only clock
+
+RUN3_WORLD = os.path.join(ROOT, "reports", "harness", "incident-replica", "run-3", "worlds", "w-88cd", "trace.jsonl")
+EPOCH_RX = re.compile(r"\b1[5-9]\d{8}(\d{3})?\b")      # a Unix time in a record's text, in seconds or milliseconds
+# Under the order-only clock no pane may say UTC beside a time of the trace. In these Forensics sections the word
+# stands beside a real time of this machine (when the input file was changed or loaded, when a report was made) or in
+# advice on what to collect, and it stays.
+UTC_IS_REAL = {"custody", "validation", "reference", "collect"}
+WINDOWS = ((1280, 800), (390, 844))
+STATE_SECTIONS_QUICK = ("credentials", "drops", "story", "board", "ew_main", "custody")
+
+TOPBAR_JS = """(() => {
+  const inside = (el, box) => { if (!el) return null; const r = el.getBoundingClientRect(); if (!r.width || !r.height) return 0;
+    const w = Math.max(0, Math.min(r.right, box.right) - Math.max(r.left, box.left)), h = Math.max(0, Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top));
+    return Math.round(100 * w * h / (r.width * r.height)); };
+  const rb = document.getElementById('ribbon').getBoundingClientRect();
+  const box = { left: Math.max(rb.left, 0), right: Math.min(rb.right, innerWidth), top: Math.max(rb.top, 0), bottom: Math.min(rb.bottom, innerHeight) };
+  const lb = document.getElementById('loadbtn').getBoundingClientRect();
+  return { wider: document.documentElement.scrollWidth - innerWidth, load_right: Math.round(lb.right), width: innerWidth,
+    keys: [...document.querySelectorAll('#ribbon .rb.rbkey')].map((k) => inside(k, box)),
+    note: inside(document.querySelector('#ribbon .rbnote'), box), cover: inside(document.querySelector('#ribbon .rbcover'), box) };
+})()"""
+PANE_JS = """(() => {
+  const strip = document.getElementById('clockstrip'), left = document.getElementById('left');
+  const shown = !!strip && !strip.hidden && strip.getBoundingClientRect().height > 0;
+  const t = left.innerText || '';
+  return { strip: shown, words: shown && /order-only clock/i.test(strip.innerText) && /not a real time/i.test(strip.innerText),
+    notes: !!left.querySelector('.datanote'), utc: [...t.matchAll(/[^\\n]{0,60}\\bUTC\\b[^\\n]{0,30}/g)].map((m) => m[0].trim()).slice(0, 3) };
+})()"""
+
+
+def undated_copy(src, dst):
+    """Write the JSONL trace at src to dst with nothing in it to date a record by: no time field, and every Unix time
+    in a record's text set to 0. Returns the number of records. Read with --order-clock, such a trace gets the
+    order-only clock."""
+    n = 0
+    with open(src, encoding="utf-8") as f, open(dst, "w", encoding="utf-8") as out:
+        for line in f:
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            for k in ("time", "timestamp", "ts", "created_at", "date"):
+                r.pop(k, None)
+            if isinstance(r.get("text"), str):
+                r["text"] = EPOCH_RX.sub("0", r["text"])
+            out.write(json.dumps(r) + "\n")
+            n += 1
+    return n
+
+
+def state_checks(quick=False, verbose=False):
+    """Three things the first round of fixes left open, on a server of its own that this function starts and stops
+    (so the uploads below are real ones and reach no other server):
+
+      another dataset   two different files of the same name are loaded one after the other through the app's own
+                        Load panel: the Forensics filters typed for the first are gone for the second (the app told
+                        "another dataset" by the file name, and every world of a staged run is called trace.jsonl),
+                        while a refresh of the same load keeps them
+      the top bar       at 1280x800 and 390x844 the page is never wider than the window, Load data is inside it and
+                        the first counted item is whole, with the pack coverage mark (run-3 world w-88cd read with
+                        code_traces.json, when the repository holds it) and with both marks (the same trace, undated)
+      order-only clock  on an undated trace read with the order-only clock every tab and Forensics section says so
+                        above its pane and no pane says UTC beside a time of the trace; the Events CSV does not head
+                        its column time_utc; a trace with times shows none of this
+    """
+    import shutil
+    import tempfile
+    t0 = time.time()
+    checks = []
+
+    def check(name, ok, note=""):
+        checks.append({"name": name, "ok": bool(ok), "note": str(note)[:400]})
+        if verbose or not ok:
+            sys.stdout.write(f"    {'pass' if ok else 'FAIL'} [loads and layout] {name}: {str(note)[:200]}\n")
+            sys.stdout.flush()
+
+    tmp = tempfile.mkdtemp(prefix="st-interact-")
+    demo = os.path.join(PKG, "samples", "demo_swarm", "demo_swarm.jsonl")
+    for d in ("a", "b", "u", "home"):
+        os.makedirs(os.path.join(tmp, d))
+    first, second, undated = os.path.join(tmp, "a", "trace.jsonl"), os.path.join(tmp, "b", "trace.jsonl"), os.path.join(tmp, "u", "trace.jsonl")
+    with open(demo, encoding="utf-8") as f:
+        lines = f.readlines()
+    with open(first, "w", encoding="utf-8") as f:
+        f.writelines(lines[:len(lines) // 2])                # two different files, one name
+    shutil.copyfile(demo, second)
+    world = os.path.isfile(RUN3_WORLD)
+    undated_copy(RUN3_WORLD if world else demo, undated)
+    env = dict(os.environ, SWARM_TRACER_HOME=os.path.join(tmp, "home"), SWARM_TRACER_NO_CACHE="1", SWARM_TRACER_ORDER_CLOCK="1", TMPDIR=tmp)
+    srv = Server(free_port(), log_dir=tmp, env=env)
+    br = None
+    try:
+        if not srv.wait(120):
+            check("the server for the load checks started", False, srv.output(300))
+            return {"dataset": "loads, top bar, order-only clock", "base": srv.base, "mode": "state", "pages": [], "checks": checks, "seconds": round(time.time() - t0, 1)}
+        br = Browser(width=1440, height=900)
+        br.call("Emulation.setDeviceMetricsOverride", {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+        try:
+            br.call("Browser.setDownloadBehavior", {"behavior": "deny"})
+        except Exception:
+            pass
+        br.navigate(srv.base + "/")
+        br.wait_until("typeof S !== 'undefined' && !!document.getElementById('analyze') && !!document.querySelector('#pack option')", timeout=60)
+        js = br.eval
+
+        def settle():
+            br.settle(quiet=0.4, timeout=60, busy_expr=BUSY_JS)
+
+        def load(path, pack="auto"):
+            """Through the app's own Load panel: choose the file, press Analyze, wait for the new summary."""
+            before = js("S.summary ? [S.summary.load_id == null ? null : S.summary.load_id, S.summary.name, S.summary.records] : null")
+            js(f"document.getElementById('loadpanel').hidden = false; document.getElementById('pack').value = {json.dumps(pack)}; null")
+            root = br.call("DOM.getDocument", {"depth": 0})["root"]["nodeId"]
+            node = br.call("DOM.querySelector", {"nodeId": root, "selector": "#file"})["nodeId"]
+            br.call("DOM.setFileInputFiles", {"files": [path], "nodeId": node})
+            js("document.getElementById('analyze').click(); null")
+            br.pump(0.3)
+            # the Analyze button is disabled while the upload runs; the summary is the new one once it is enabled again
+            ok = br.wait_until("!document.getElementById('analyze').disabled && !!S.summary && document.getElementById('loadpanel').hidden", timeout=180)
+            settle()
+            return ok, before
+
+        def go(hash_):
+            js(f"location.hash = {json.dumps(hash_)}; null")
+            br.pump(0.2)
+            settle()
+
+        def size(w, h):
+            br.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False})
+            br.pump(0.5)
+
+        def topbar(label, want_note, want_cover):
+            for w, h in WINDOWS:
+                size(w, h)
+                m = js(TOPBAR_JS)
+                ok = (m["wider"] <= 0 and m["load_right"] <= m["width"] and bool(m["keys"]) and m["keys"][0] == 100
+                      and (not want_note or m["note"] == 100) and (not want_cover or m["cover"] == 100))
+                check(f"top bar at {w}x{h}, {label}: the page is no wider than the window and nothing asked for is cut", ok,
+                      f"page wider by {m['wider']} px; Load data ends at {m['load_right']} of {m['width']}; counted key items inside the bar {m['keys']} %; "
+                      f"note {m['note']} %, coverage mark {m['cover']} %")
+            size(1440, 900)
+
+        # ---- another dataset is told by the load, not by the file's name
+        ok, _ = load(first)
+        one = js("S.summary && { name: S.summary.name, records: S.summary.records, load: S.summary.load_id == null ? null : S.summary.load_id }") or {}
+        go("tab=forensics&fx=credentials")
+        has = br.wait_until("!!document.getElementById('crq') && !!document.getElementById('crn').textContent", timeout=30)
+        if ok and has:
+            js("document.getElementById('crq').focus(); null")
+            br.call("Input.insertText", {"text": "zzz-no-such-token"})
+            br.wait_until("/^0 of /.test(document.getElementById('crn').textContent)", timeout=5)
+            typed = js("({ q: document.getElementById('crq').value, n: document.getElementById('crn').textContent })")
+            js("setSummary(Object.assign({}, S.summary)); null")            # the same load again, as when a live trace grows
+            settle()
+            br.wait_until("!!document.getElementById('crq')", timeout=10)
+            same = js("({ q: document.getElementById('crq').value, n: document.getElementById('crn').textContent })")
+            ok2, _ = load(second)
+            br.wait_until("!!document.getElementById('crq') && !!document.getElementById('crn').textContent", timeout=30)
+            two = js("({ name: S.summary.name, records: S.summary.records, load: S.summary.load_id == null ? null : S.summary.load_id, q: document.getElementById('crq').value, n: document.getElementById('crn').textContent, hash: location.hash })")
+            check("another dataset of the same file name: the Credential-lifecycle filter starts empty",
+                  ok2 and typed["n"].startswith("0 of") and one.get("name") == two["name"] == "trace.jsonl" and one.get("records") != two["records"]
+                  and one.get("load") != two["load"] and two["q"] == "" and not two["n"].startswith("0 of"),
+                  f"first {one.get('name')} ({one.get('records')} records, load {one.get('load')}): typed {typed['q']!r} ({typed['n']}); "
+                  f"second {two['name']} ({two['records']} records, load {two['load']}): filter {two['q']!r} ({two['n']})")
+            check("the same load refreshed (a live trace that grows): the filter is kept", same["q"] == "zzz-no-such-token", f"filter after the refresh {same['q']!r} ({same['n']})")
+            go("tab=forensics&fx=drops")
+            if br.wait_until("!!document.querySelector('.fxst[data-st=\"never\"]')", timeout=15):
+                js("document.querySelector('.fxst[data-st=\"never\"]').click(); null")
+                br.pump(0.3)
+                picked = js("(document.querySelector('.fxst.on') || { dataset: {} }).dataset.st")
+                ok3, _ = load(first)
+                br.wait_until("!!document.querySelector('.fxst.on')", timeout=30)
+                after = js("(document.querySelector('.fxst.on') || { dataset: {} }).dataset.st")
+                check("another dataset of the same file name: the Dead-drop status filter starts at all", ok3 and picked == "never" and after == "",
+                      f"picked {picked!r}; after the second file of the same name {after!r}")
+            else:
+                sys.stdout.write("    note [loads and layout] no dead drop in the demo swarm: the Dead-drop status filter was not checked\n")
+        else:
+            check("another dataset of the same file name: the Credential-lifecycle filter starts empty", False,
+                  f"not checked as meant: first load ok {ok}, credential filter there {has}")
+        # ---- a trace with times: none of the order-clock marks, though the server allows the clock
+        load(second)
+        go("tab=early")
+        dated = js(f"Object.assign({PANE_JS}, {{ clock: !!S.summary.order_clock, strip2: !!(document.getElementById('clockstrip2') || {{ hidden: true }}).hidden === false }})")
+        check("a trace with times: no order-clock line above the panes, and the Early flag still says its times are UTC",
+              not dated["clock"] and not dated["strip"] and not dated["strip2"] and any("Times are UTC" in u for u in dated["utc"]),
+              f"order clock {dated['clock']}; strip shown {dated['strip']}; Inspector strip shown {dated['strip2']}; UTC sentences {dated['utc'][:1]}")
+        # ---- the top bar with the pack coverage mark (a staged world of run 3), then with both marks
+        if world:
+            okw, _ = load(RUN3_WORLD, "code_traces.json")
+            level = js("(S.summary.coverage || {}).level || ''")
+            go("tab=overview")
+            if okw and level == "poor":
+                topbar("run-3 world w-88cd with code_traces.json (coverage mark)", False, True)
+            else:
+                check("top bar: run-3 world w-88cd read with code_traces.json shows the pack coverage mark", False, f"loaded {okw}; coverage level {level!r}")
+        else:
+            sys.stdout.write("    note [loads and layout] reports/harness/incident-replica/run-3 is not in this copy: the top bar was checked on the demo swarm only\n")
+        oku, _ = load(undated, "code_traces.json" if world else "auto")
+        clock = js("!!S.summary.order_clock")
+        if not js("(S.summary.coverage || {}).level === 'poor'"):       # the demo swarm has no poor coverage: draw the mark as tester_checks does
+            js("S.summary = Object.assign({}, S.summary, { coverage: Object.assign({}, S.summary.coverage, { level: 'poor', note: 'A note for the interaction test.' }) }); drawRibbon(S.summary); null")
+        go("tab=overview")
+        check("an undated trace on a server started with the order-only clock is read with it", oku and clock, f"loaded {oku}; summary.order_clock {clock}")
+        topbar("an undated trace with the order-only clock (the note and the coverage mark)", True, True)
+        # ---- the order-only clock is said in every pane, and no pane says UTC beside a time of the trace
+        bad, seen = [], 0
+        for tab in TABS:
+            go(f"tab={tab}")
+            panes = [(tab, None)]
+            if tab == "forensics":
+                ids = js("[...new Set([...document.querySelectorAll('#left [data-fx]')].map((x) => x.dataset.fx))]") or []
+                panes += [(f"forensics:{i}", i) for i in ids if not quick or i in STATE_SECTIONS_QUICK]
+            for name, fx in panes:
+                if fx:
+                    js(f"document.querySelector('#left [data-fx=\"{fx}\"]').click(); null")
+                    br.pump(0.2)
+                    settle()
+                r = js(PANE_JS)
+                seen += 1
+                said = (r["strip"] and r["words"]) if tab not in ("overview", "timeline") else (r["notes"] and not r["strip"])
+                if not said:
+                    bad.append(f"{name}: the order-only clock is not said above the pane")
+                if r["utc"] and fx not in UTC_IS_REAL:
+                    bad.append(f"{name}: says UTC ({r['utc'][0][:80]!r})")
+        check("order-only clock: every tab and Forensics section says so, and none says UTC beside a time of the trace", seen >= len(TABS) and not bad,
+              f"{seen} panes looked at" + ("; " + "; ".join(bad[:4]) if bad else ""))
+        # the Inspector's line, on an actor card
+        go("tab=agents")
+        actor = js("(document.querySelector('#left .ent.actor') || { dataset: {} }).dataset.actor || ''")
+        if actor:
+            js(f"inspectActor({json.dumps(actor)}); null")
+            br.wait_until("/active /.test(document.getElementById('trace').innerText)", timeout=20)
+            ins = js("({ strip: !!document.getElementById('clockstrip2') && !document.getElementById('clockstrip2').hidden, utc: /\\bUTC\\b/.test(document.getElementById('trace').innerText) })")
+            check("order-only clock: the Inspector says so above an actor's card, and the card does not say UTC", ins["strip"] and not ins["utc"], f"line shown {ins['strip']}; UTC in the card {ins['utc']}")
+        # the Events CSV: its time column is not headed as a UTC time
+        go("tab=events")
+        js("window.__csv = []; (() => { const cu = URL.createObjectURL; URL.createObjectURL = function (b) { try { b.text().then((t) => window.__csv.push(t)); } catch (e) { /* not a blob */ } return cu.call(URL, b); }; })(); null")
+        if br.wait_until("!!document.getElementById('evCsv')", timeout=20):
+            js("document.getElementById('evCsv').click(); null")
+            got = br.wait_until("window.__csv.length > 0", timeout=60)
+            head = (js("(window.__csv[0] || '').split('\\n').slice(0, 2)") or ["", ""]) if got else ["", ""]
+            check("order-only clock: the Events CSV heads its time column as a position in the file and marks every line",
+                  got and "position_in_file_not_a_time" in head[0] and "time_utc" not in head[0] and head[0].endswith(",time_source") and head[1].endswith(",order_clock"),
+                  f"header {head[0][:120]!r}; first line ends {head[1][-40:]!r}")
+        errs = [f"{k}: {t}"[:160] for k, t in br.events if k != "netfail"]
+        check("the load, top-bar and order-clock checks raised no error in the page", not errs, " | ".join(errs[:2]))
+    except Exception as e:
+        check("the load, top-bar and order-clock checks ran", False, f"{type(e).__name__}: {e}")
+    finally:
+        if br:
+            br.close()
+        srv.stop()
+        shutil.rmtree(tmp, ignore_errors=True)
+    return {"dataset": "loads, top bar, order-only clock", "base": srv.base, "mode": "state", "pages": [], "checks": checks, "seconds": round(time.time() - t0, 1)}
+
+
 def totals(ds):
     kinds = {}
     for row in ds["pages"]:
@@ -1424,6 +1689,13 @@ def print_report(results, out=sys.stdout):
     fails = 0
     for ds in results:
         out.write(f"\n== {ds['dataset']} ({ds['base']}, {ds['mode']}, {ds['seconds']} s)\n")
+        if not ds["pages"]:                      # state_checks: checks only, no page was walked element by element
+            cf = [c for c in ds["checks"] if not c["ok"]]
+            out.write(f"scripted checks: {len(ds['checks']) - len(cf)}/{len(ds['checks'])} pass\n")
+            for c in cf:
+                out.write(f"FAIL check: {c['name']}: {c['note']}\n")
+            fails += len(cf)
+            continue
         out.write(f"{'page':30} {'found':>6} {'exercised':>9} {'passed':>6} {'failed':>6} {'skipped':>7}  kinds exercised\n")
         tf = te = tp = tx = tsk = 0
         for row in ds["pages"]:
@@ -1479,6 +1751,9 @@ def main(argv=None):
                     return 1
                 base = srv.base
             results.append(run_dataset("demo swarm", base, mode=mode, tabs=a.tabs, verbose=a.verbose, scripted=not a.no_scripted, keyboard_only=a.keyboard))
+            if not (a.keyboard or a.no_scripted or a.tabs):
+                # on a server of its own: these checks load files, which the run above keeps inside the page
+                results.append(state_checks(quick=a.quick, verbose=a.verbose))
         if not a.keyboard and (a.only == "big" or (not a.quick and a.only != "demo")):
             if reachable(a.big):
                 results.append(run_dataset("Swarm Traces release", a.big, mode=mode, tabs=a.tabs, verbose=a.verbose, slow=3.0, scripted=not a.no_scripted))

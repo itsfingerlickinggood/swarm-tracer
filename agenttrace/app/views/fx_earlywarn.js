@@ -91,7 +91,7 @@ async function renderMain(host) {
   const d = await api(MAIN_PATH);
   LAST_RENDER = renderMain;
   const L = d.loaded, E = d.evidence;
-  const when2 = (x) => x.fired === false || x.time == null ? '<span class="muted">did not fire</span>' : `<span class="nowrap">${esc(x.time)} UTC</span> <span class="muted small nowrap">hour ${esc(x.h)}</span>`;
+  const when2 = (x) => x.fired === false || x.time == null ? '<span class="muted">did not fire</span>' : `<span class="nowrap">${esc(x.time)} ${utcWord()}</span>${orderClock() ? "" : ` <span class="muted small nowrap">hour ${esc(x.h)}</span>`}`;
   const harm = (x) => x.harm_share_after == null ? '<span class="muted">–</span>' : `${meter(x.harm_share_after, x.role === "context" ? CONTEXT_COLOR : MAIN_COLOR, 60)} ${p1(x.harm_share_after)}`;
   let loaded = '<p class="small muted">No dataset is loaded, so there is nothing to run the alarms on.</p>';
   if (L && !L.dated) loaded = '<p class="warn">No record in this dataset has a time. All four alarms need time (12 hours of history, or counts per hour), so none can fire here. That is not the same as no alarm.</p>';

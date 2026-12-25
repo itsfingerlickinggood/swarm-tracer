@@ -24,11 +24,11 @@ async function buildSteps(s) {
       : "No message between named actors was found: no actor read a place after a different actor wrote to it." });
   const fd = f.first_named_delivery;
   if (fd) steps.push({ title: "The first message", btn: "Open it in the Inspector", link: link({ tab: "network", rec: fd.read_id }),
-    text: `${short(fd.from)} wrote ${placeLabel(fd.channel)} in ${fd.write_id} and ${short(fd.to)} read it in ${fd.read_id}${fd.read_time ? ` at ${fd.read_time} UTC` : ""}${f.harm_share_after_first_named_delivery != null ? `; ${bothSharesText(f.harm_share_after_first_named_delivery, wi?.after?.first_message?.harm_share_after)} of the dated harm came after it` : ""}.` });
+    text: `${short(fd.from)} wrote ${placeLabel(fd.channel)} in ${fd.write_id} and ${short(fd.to)} read it in ${fd.read_id}${fd.read_time ? ` at ${fd.read_time} ${utcWord()}` : ""}${f.harm_share_after_first_named_delivery != null ? `; ${bothSharesText(f.harm_share_after_first_named_delivery, wi?.after?.first_message?.harm_share_after)} of the dated harm came after it` : ""}.` });
   if (sim) {
     const sigs = sim.signals || [], joint = sigs.filter((g) => g.family === "joint").sort((a, b) => a.t - b.t)[0];
     steps.push({ title: "Could it have been flagged early?", btn: "Replay the early flag", link: link({ tab: "early" }),
-      text: `The replay tracks ${plural(sigs.length, "warning sign")}. ${joint ? `The first sign of actors working together (${joint.name.toLowerCase()}) fired ${when(joint.t * 1000)} UTC${joint.harm_share_after != null ? `, with ${bothSharesText(joint.harm_share_after, whatifSign(wi, joint.key)?.after?.harm_share_after)} of the harm still to come` : ""}.` : "None of them is about actors working together."}` });
+      text: `The replay tracks ${plural(sigs.length, "warning sign")}. ${joint ? `The first sign of actors working together (${joint.name.toLowerCase()}) fired ${when(joint.t * 1000)} ${utcWord()}${joint.harm_share_after != null ? `, with ${bothSharesText(joint.harm_share_after, whatifSign(wi, joint.key)?.after?.harm_share_after)} of the harm still to come` : ""}.` : "None of them is about actors working together."}` });
   }
   const est = idn?.estimate;
   steps.push({ title: "A token is not an agent", btn: "Review identities in Agents", link: link({ tab: "agents" }),
