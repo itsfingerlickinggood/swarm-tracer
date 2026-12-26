@@ -1,11 +1,11 @@
 {
- "generated": "2026-11-16 13:14 UTC",
+ "generated": "2026-12-26 00:19 UTC",
  "failures": 0,
  "skipped_datasets": [],
  "datasets": [
   {
    "dataset": "demo swarm",
-   "base": "http://127.0.0.1:65223",
+   "base": "http://127.0.0.1:57111",
    "mode": "quick",
    "pages": [
     {
@@ -26,7 +26,7 @@
      "failed": [],
      "skipped": [],
      "load": [],
-     "seconds": 3.3
+     "seconds": 3.4
     },
     {
      "page": "overview",
@@ -58,7 +58,7 @@
      "failed": [],
      "skipped": [],
      "load": [],
-     "seconds": 4.4
+     "seconds": 4.2
     },
     {
      "page": "network",
@@ -137,7 +137,7 @@
      "failed": [],
      "skipped": [],
      "load": [],
-     "seconds": 6.2
+     "seconds": 6.1
     },
     {
      "page": "channels",
@@ -172,7 +172,7 @@
      "failed": [],
      "skipped": [],
      "load": [],
-     "seconds": 6.4
+     "seconds": 6.3
     },
     {
      "page": "spread",
@@ -213,37 +213,37 @@
      "failed": [],
      "skipped": [],
      "load": [],
-     "seconds": 7.7
+     "seconds": 7.6
     },
     {
      "page": "early",
      "hash": "tab=early",
      "found": {
-      "button": 107,
+      "button": 125,
       "title-tip": 1,
+      "summary": 4,
       "select": 2,
       "range": 1,
-      "svg-title": 174,
-      "svg-mark": 63,
-      "pointer": 13
+      "svg-title": 178,
+      "svg-mark": 69
      },
      "exercised": {
       "button": 1,
       "title-tip": 1,
+      "summary": 1,
       "select": 1,
       "range": 1,
       "svg-title": 1,
-      "svg-mark": 1,
-      "pointer": 1
+      "svg-mark": 1
      },
      "passed": {
       "button": 1,
       "title-tip": 1,
+      "summary": 1,
       "select": 1,
       "range": 1,
       "svg-title": 1,
-      "svg-mark": 1,
-      "pointer": 1
+      "svg-mark": 1
      },
      "failed": [],
      "skipped": [],
@@ -292,7 +292,7 @@
      "found": {
       "title-tip": 6,
       "count-by": 1,
-      "button": 174,
+      "button": 201,
       "input": 3,
       "toggle": 1
      },
@@ -313,7 +313,7 @@
      "failed": [],
      "skipped": [],
      "load": [],
-     "seconds": 9.8
+     "seconds": 9.9
     },
     {
      "page": "forensics",
@@ -339,24 +339,27 @@
      "page": "compare",
      "hash": "tab=compare",
      "found": {
-      "button": 4,
+      "button": 2,
+      "link": 2,
       "input": 1,
       "select": 1
      },
      "exercised": {
       "button": 1,
+      "link": 1,
       "input": 1,
       "select": 1
      },
      "passed": {
       "button": 1,
+      "link": 1,
       "input": 1,
       "select": 1
      },
      "failed": [],
      "skipped": [],
      "load": [],
-     "seconds": 4.6
+     "seconds": 4.8
     },
     {
      "page": "gaps",
@@ -402,7 +405,7 @@
      "failed": [],
      "skipped": [],
      "load": [],
-     "seconds": 5.3
+     "seconds": 5.4
     },
     {
      "page": "inspector",
@@ -474,6 +477,66 @@
     },
     {
      "name": "no console errors during history navigation",
+     "ok": true,
+     "note": ""
+    },
+    {
+     "name": "another dataset: the Credential-lifecycle filter starts empty",
+     "ok": true,
+     "note": "typed 'zzz-no-such-token' (0 of 45 tokens); after the change '' (45 of 45 tokens)"
+    },
+    {
+     "name": "another dataset: the Dead-drop status filter starts at all",
+     "ok": true,
+     "note": "picked 'never' (72 of 128); after the change '' (128 of 128)"
+    },
+    {
+     "name": "another dataset: a late Inspector answer for the previous one is dropped",
+     "ok": true,
+     "note": "asked for R1000001, answer held 1.5 s; Inspector then: 'select a record, actor or place' / 'Hover any record id, actor or place anywhere in the app for a quick card. Click it to insp'"
+    },
+    {
+     "name": "resize on overview, then another tab before the delayed redraw: no error",
+     "ok": true,
+     "note": "width 833 to 569; the redraw ran after the tab was left"
+    },
+    {
+     "name": "resize on network, then another tab before the delayed redraw: no error",
+     "ok": true,
+     "note": "width 833 to 569; the redraw ran after the tab was left"
+    },
+    {
+     "name": "a unit in the address is applied once: Back keeps the unit chosen since",
+     "ok": true,
+     "note": "opened #tab=overview&unit=token: unit token, address '#tab=overview'; chose agent, changed tab, went back: unit agent, tab overview, address '#tab=overview', kept 'agent'"
+    },
+    {
+     "name": "top bar: the note on how the trace was read sits beside the counts, not among them, and opens the Overview",
+     "ok": true,
+     "note": "5 counted items before and 5 with a note; note buttons 1; click led to overview"
+    },
+    {
+     "name": "top bar: the pack coverage mark shows only when the level is poor, sits beside the counts and opens the checks on the Overview",
+     "ok": true,
+     "note": "level none_found: marks 0; made poor: marks 1, 5 counted items (before 5); click led to overview, checks open True, banner 1"
+    },
+    {
+     "name": "Behaviour changes: the history column keeps a width and no row is a column of single letters",
+     "ok": true,
+     "note": "window 1440 px: history column 162 px, tallest of the first rows 103 px"
+    },
+    {
+     "name": "Behaviour changes: the lead states the rule of the selected floor",
+     "ok": true,
+     "note": "picked '12 hours'; lead: '104 actions are the first of their kind for a named actor or a thread that already had a history. A heuristic, not an alarm. It lists the first action with an intent label that a named actor (a credential or a name), or a thread, '"
+    },
+    {
+     "name": "another dataset: the Behaviour-changes floor starts at the first one",
+     "ok": true,
+     "note": "picked '12 hours'; after the change the selected floor is '6' (first is '6')"
+    },
+    {
+     "name": "no console errors on Behaviour changes",
      "ok": true,
      "note": ""
     },
@@ -568,6 +631,191 @@
      "note": ""
     },
     {
+     "name": "the keyboard pass found every kind of target",
+     "ok": true,
+     "note": "a record chip: events; an actor chip: events; a glossary term: events; a place chip: network; a table row: network; none on any tab: an agent chip"
+    },
+    {
+     "name": "Tab reaches a record chip",
+     "ok": true,
+     "note": "'R1000001': tabindex=0 role='button'; focus is on record-chip"
+    },
+    {
+     "name": "a record chip shows its focus",
+     "ok": true,
+     "note": "outline or shadow=True :focus-visible=True"
+    },
+    {
+     "name": "a focused chip shows its hover card",
+     "ok": true,
+     "note": "R1000001\npayload \u00b7 2026-07-03 00:08\ncred 34\nother\nPatterns f"
+    },
+    {
+     "name": "Escape closes the hover card and the chip keeps the focus",
+     "ok": true,
+     "note": "card=False focus on record-chip"
+    },
+    {
+     "name": "Enter on a record chip opens it in the Inspector",
+     "ok": true,
+     "note": "RECORD\nR1000001"
+    },
+    {
+     "name": "after Enter on a record chip the focus is in the Inspector",
+     "ok": true,
+     "note": "focus on div#trace"
+    },
+    {
+     "name": "Tab goes on inside the Inspector",
+     "ok": true,
+     "note": "focus on record-chip# in the Inspector=True outline=True"
+    },
+    {
+     "name": "Tab reaches an actor chip",
+     "ok": true,
+     "note": "'cred 5 60': tabindex=0 role='button'; focus is on actor-chip"
+    },
+    {
+     "name": "an actor chip shows its focus",
+     "ok": true,
+     "note": "outline or shadow=True :focus-visible=True"
+    },
+    {
+     "name": "Space on an actor chip opens it in the Inspector",
+     "ok": true,
+     "note": "\u2190 back\nACTOR\ncred 5"
+    },
+    {
+     "name": "after Space on an actor chip the focus is in the Inspector",
+     "ok": true,
+     "note": "focus on div#trace"
+    },
+    {
+     "name": "Tab reaches a place chip",
+     "ok": true,
+     "note": "'hf dataset \u00b7 swarmhub/ds-juniper': tabindex=0 role='button'; focus is on place-chip"
+    },
+    {
+     "name": "a place chip shows its focus",
+     "ok": true,
+     "note": "outline or shadow=True :focus-visible=True"
+    },
+    {
+     "name": "Enter on a place chip opens it in the Inspector",
+     "ok": true,
+     "note": "\u2190 back\nPLACE\nhf dataset \u00b7 swarmhub/ds-juniper"
+    },
+    {
+     "name": "after Enter on a place chip the focus is in the Inspector",
+     "ok": true,
+     "note": "focus on div#trace"
+    },
+    {
+     "name": "Tab reaches a glossary term",
+     "ok": true,
+     "note": "'estimated': tabindex=0 role='button'; focus is on term"
+    },
+    {
+     "name": "a glossary term shows its focus",
+     "ok": true,
+     "note": "outline or shadow=True :focus-visible=True"
+    },
+    {
+     "name": "Enter on a glossary term opens the glossary; Escape closes it",
+     "ok": true,
+     "note": "opened=True still open=False"
+    },
+    {
+     "name": "the glossary takes the focus and gives it back to the term",
+     "ok": true,
+     "note": "focus went inside=True; after Escape on term#"
+    },
+    {
+     "name": "Tab reaches a table row",
+     "ok": true,
+     "note": "'cred 28 cred 14 3 0 1 Jul 3 22:36 Jul 4 08:05': tabindex=0 role=''; focus is on row"
+    },
+    {
+     "name": "a table row shows its focus",
+     "ok": true,
+     "note": "outline or shadow=True :focus-visible=True"
+    },
+    {
+     "name": "Enter on a table row does what a click does",
+     "ok": true,
+     "note": "changed: left,nums"
+    },
+    {
+     "name": "Shift+Tab moves back to the stop before",
+     "ok": true,
+     "note": "focus on record-chip"
+    },
+    {
+     "name": "Tab reaches the Inspector's back button",
+     "ok": true,
+     "note": "'\u2190 back': tabindex=None role=''; focus is on button"
+    },
+    {
+     "name": "the Inspector's back button shows its focus",
+     "ok": true,
+     "note": "outline or shadow=True :focus-visible=True"
+    },
+    {
+     "name": "Enter on the Inspector's back button returns to the item before",
+     "ok": true,
+     "note": "\u2190 back\nRECORD\nR1000001"
+    },
+    {
+     "name": "Tab reaches the search box",
+     "ok": true,
+     "note": "'Find an actor, place or record id': tabindex=None role='combobox'; focus is on input"
+    },
+    {
+     "name": "the search box shows its focus",
+     "ok": true,
+     "note": "outline or shadow=True :focus-visible=True"
+    },
+    {
+     "name": "ArrowDown reaches the search results",
+     "ok": true,
+     "note": "listed=True options=2 active=1 box keeps focus=True"
+    },
+    {
+     "name": "the active search result is marked and named to assistive technology",
+     "ok": true,
+     "note": "highlighted=True aria-activedescendant='omniopt0' aria-selected='true' role='option' aria-expanded='true'"
+    },
+    {
+     "name": "ArrowUp moves back to the result before",
+     "ok": true,
+     "note": "omniopt0 -> omniopt0"
+    },
+    {
+     "name": "Enter opens the active search result in the Inspector",
+     "ok": true,
+     "note": "'\u2190 back\\nRECORD\\nR1000001'; results still shown=False"
+    },
+    {
+     "name": "Escape closes the search results and the box keeps the focus",
+     "ok": true,
+     "note": "listed=True still shown=False aria-expanded='false' box focused=True"
+    },
+    {
+     "name": "Tab leaves the search box and closes its results",
+     "ok": true,
+     "note": "listed=True still shown=False aria-expanded='false' box focused=False"
+    },
+    {
+     "name": "40 Tab presses: every stop shows a focus outline",
+     "ok": true,
+     "note": "40 stops (18 actor-chip, 3 button, 16 record-chip, 1 span, 2 term)"
+    },
+    {
+     "name": "no console errors during the keyboard-access pass",
+     "ok": true,
+     "note": ""
+    },
+    {
      "name": "Count-by: units_summary agrees with units_map",
      "ok": true,
      "note": "summary 44/44 agents/tokens, 164 messages, 133 pairs; map 44/44, {'token': 164, 'agent': 164, 'inside_one_agent': 0, 'rejected': 0}, {'token': 133, 'agent': 133}"
@@ -603,7 +851,7 @@
      "note": "ribbon 44\u219244 units, 164\u2192164 messages; view numbers the same and come back"
     }
    ],
-   "seconds": 111.9,
+   "seconds": 154.6,
    "console_lines_ignored_from_blocked_writes": 0,
    "kinds": {
     "input": {
@@ -614,21 +862,21 @@
      "skipped": 0
     },
     "button": {
-     "found": 1725,
+     "found": 1768,
      "exercised": 14,
      "passed": 14,
      "failed": 0,
      "skipped": 0
     },
     "svg-mark": {
-     "found": 2269,
+     "found": 2275,
      "exercised": 7,
      "passed": 7,
      "failed": 0,
      "skipped": 0
     },
     "svg-title": {
-     "found": 501,
+     "found": 505,
      "exercised": 7,
      "passed": 7,
      "failed": 0,
@@ -642,16 +890,16 @@
      "skipped": 0
     },
     "pointer": {
-     "found": 303,
-     "exercised": 6,
-     "passed": 6,
+     "found": 290,
+     "exercised": 5,
+     "passed": 5,
      "failed": 0,
      "skipped": 0
     },
     "summary": {
-     "found": 2,
-     "exercised": 2,
-     "passed": 2,
+     "found": 6,
+     "exercised": 3,
+     "passed": 3,
      "failed": 0,
      "skipped": 0
     },
@@ -696,8 +944,130 @@
      "passed": 2,
      "failed": 0,
      "skipped": 0
+    },
+    "link": {
+     "found": 2,
+     "exercised": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
     }
    }
+  },
+  {
+   "dataset": "loads, top bar, order-only clock",
+   "base": "http://127.0.0.1:52989",
+   "mode": "state",
+   "pages": [],
+   "checks": [
+    {
+     "name": "another dataset of the same file name: the Credential-lifecycle filter starts empty",
+     "ok": true,
+     "note": "first trace.jsonl (731 records, load 1798244326897): typed 'zzz-no-such-token' (0 of 45 tokens); second trace.jsonl (1462 records, load 1798244326898): filter '' (45 of 45 tokens)"
+    },
+    {
+     "name": "the same load refreshed (a live trace that grows): the filter is kept",
+     "ok": true,
+     "note": "filter after the refresh 'zzz-no-such-token' (0 of 45 tokens)"
+    },
+    {
+     "name": "another dataset of the same file name: the Dead-drop status filter starts at all",
+     "ok": true,
+     "note": "picked 'never'; after the second file of the same name ''"
+    },
+    {
+     "name": "the same load refreshed (a live trace that grows): the Events filter, the open conversation and the Inspector are kept",
+     "ok": true,
+     "note": "filter 'fetch' (box 'fetch'); conversation '[CREDENTIAL 5]|[CREDENTIAL 50]'; selected 'R1000143'; Inspector 'record R1000143 trace grew: read again', its text 4712 then 4712 characters; offers to read again True"
+    },
+    {
+     "name": "another dataset: the Events filter, the conversation, the selected record, the Inspector and the search box start empty",
+     "ok": true,
+     "note": "filter ''; conversation None; selected None; Inspector 'select a record, actor or place'; search box ''"
+    },
+    {
+     "name": "another dataset: the Network window, the Early flag replay and the What-if rule start as on a fresh load",
+     "ok": true,
+     "note": "set on the first: window from 600 to 700, replay at ['1', '30'], rule 'accepted'; on the second: window from 0 to 1000, replay at ['35', '35'], rule 'estimate'"
+    },
+    {
+     "name": "top bar at 1280x800, the demo swarm (no mark): the page is no wider than the window and nothing asked for is cut",
+     "ok": true,
+     "note": "page wider by 0 px; Load data ends at 1266 of 1280; counted key items inside the bar [100, 95] %; note None %, coverage mark None %"
+    },
+    {
+     "name": "top bar at 390x844, the demo swarm (no mark): the page is no wider than the window and nothing asked for is cut",
+     "ok": true,
+     "note": "page wider by 0 px; Load data ends at 86 of 390; counted key items inside the bar [100, 100] %; note None %, coverage mark None %"
+    },
+    {
+     "name": "a trace with times: no order-clock line above the panes, and the Early flag still says its times are UTC",
+     "ok": true,
+     "note": "order clock False; strip shown False; Inspector strip shown False; UTC sentences ['ment, so a higher share means an earlier warning. Times are UTC and, for most records, estima']"
+    },
+    {
+     "name": "top bar at 1280x800, run-3 world w-88cd with code_traces.json (coverage mark): the page is no wider than the window and nothing asked for is cut",
+     "ok": true,
+     "note": "page wider by 0 px; Load data ends at 1266 of 1280; counted key items inside the bar [100, 100] %; note None %, coverage mark 100 %"
+    },
+    {
+     "name": "top bar at 390x844, run-3 world w-88cd with code_traces.json (coverage mark): the page is no wider than the window and nothing asked for is cut",
+     "ok": true,
+     "note": "page wider by 0 px; Load data ends at 86 of 390; counted key items inside the bar [100, 100] %; note None %, coverage mark 100 %"
+    },
+    {
+     "name": "an undated trace on a server started with the order-only clock is read with it",
+     "ok": true,
+     "note": "loaded True; summary.order_clock True"
+    },
+    {
+     "name": "top bar at 1280x800, an undated trace with the order-only clock (the note and the coverage mark): the page is no wider than the window and nothing asked for is cut",
+     "ok": true,
+     "note": "page wider by 0 px; Load data ends at 1266 of 1280; counted key items inside the bar [100, 100] %; note 100 %, coverage mark 100 %"
+    },
+    {
+     "name": "top bar at 390x844, an undated trace with the order-only clock (the note and the coverage mark): the page is no wider than the window and nothing asked for is cut",
+     "ok": true,
+     "note": "page wider by 0 px; Load data ends at 164 of 390; counted key items inside the bar [100, 100] %; note 100 %, coverage mark 100 %"
+    },
+    {
+     "name": "order-only clock: every tab and Forensics section says so, and none says UTC beside a time of the trace",
+     "ok": true,
+     "note": "18 panes looked at"
+    },
+    {
+     "name": "order-only clock: the top bar says so at 1000x800",
+     "ok": true,
+     "note": "the item: {'shown': True, 'inside': True, 'text': 'file order ORDER-ONLY CLOCK: TIMES ARE NOT REAL', 'wider': 0}"
+    },
+    {
+     "name": "order-only clock: the top bar says so at 390x844",
+     "ok": true,
+     "note": "the item: {'shown': True, 'inside': True, 'text': 'file order ORDER-ONLY CLOCK: TIMES ARE NOT REAL', 'wider': 0}"
+    },
+    {
+     "name": "order-only clock: a record's hover card says its time is a file position",
+     "ok": true,
+     "note": "card: 'R6100001payload \u00b7 2000-01-01 00:00 (file position, not a time) run R6100001 registry board Uses the registry mailbox: fo'"
+    },
+    {
+     "name": "order-only clock: the Inspector says so above an actor's card, and the card does not say UTC",
+     "ok": true,
+     "note": "line shown True; UTC in the card False"
+    },
+    {
+     "name": "order-only clock: the Events CSV heads its time column as a position in the file and marks every line",
+     "ok": true,
+     "note": "header 'id,position_in_file_not_a_time,actor,actor_kind,kind,intent,tags,messages_in,messages_out,places_touched,preview,time_so'; first line ends 'rer {TOKEN}\"\", \"\"Content-Ty\",order_clock'"
+    },
+    {
+     "name": "the load, top-bar and order-clock checks raised no error in the page",
+     "ok": true,
+     "note": ""
+    }
+   ],
+   "seconds": 32.5,
+   "kinds": {}
   }
  ]
 }

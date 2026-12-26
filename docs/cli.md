@@ -53,7 +53,7 @@ Environment: `SWARM_TRACER_HOME` (default `~/.swarm-tracer`: case files, labels,
 
 An upload sent while an analysis runs is refused with 409 "An analysis is already running." The server reads and drops its body before it answers, as it does for the cap, so the sender of a large file gets the sentence and not a broken connection; nothing of it is stored.
 
-**Stopping the server.** Ctrl-C and a plain `kill` (SIGTERM) both end the server in order: the folder it keeps uploads and staged batches in (`swarmtracer-*` in the temp directory) is removed, and after `kill` the exit status is 143. `kill -9` cannot be caught: that folder stays until a later start finds it a day old.
+**Stopping the server.** Ctrl-C and a plain `kill` (SIGTERM) both end the server in order: the folder it keeps uploads and staged batches in (`swarmtracer-*` in the temp directory) is removed, and after `kill` the exit status is 143, also when the signal arrives while the server is still analysing its `--input` file. A program that started the server and reads the raw status sees 143 (Python's `subprocess` gave -15 before the server caught the signal). `kill -9` cannot be caught: that folder stays until a later start finds it a day old.
 
 **The wide pack.** `--pack code_traces_wide` (or `code_traces_wide.json`) reads a code trace with the opt-in copy of `code_traces.json` described in [packs.md](packs.md#the-wide-pack-for-code-traces): more forms of a board write, a DELETE counted as a write, and a credential followed through a variable. `--pack auto` never picks it, and no published number was computed with it.
 

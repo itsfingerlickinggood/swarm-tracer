@@ -8,7 +8,7 @@ The app talks to its own server on `127.0.0.1` only. Requests must come from the
 
 **Paging.** Lists are cut without an error. `/api/events` and `/api/pairs` give at most 500 rows a call, `/api/list` 1,000 and `/api/x/units_events` 500, whatever `limit` says. Each answer carries `total` and `offset`: add the rows received to `offset` and ask again until you hold `total` rows. Other routes that take `limit` or `top` say their own cap in their row.
 
-**Parameters.** A parameter that is not listed is ignored without an error, and so is a misspelt one.
+**Parameters.** A parameter that is not listed is ignored without an error, and so is a misspelt one. A call that leaves out a parameter its route cannot answer without is refused, and not every refusal names the parameter: `GET /api/routes` (`notes.parameters`) lists which routes say what to give and which answer as for a value that was not found.
 
 **Reply fields.** Some rows end with "Reply fields": a choice of fields, not the whole reply, each with one line written by hand. `a.b` is key `b` of object `a`; `a[].b` is key `b` of the rows of list `a`. A unit test finds each name in the route's reply on the bundled demo swarm, except a field whose line says "only": that one is absent unless its condition holds. What a field means is not checked by a test.
 
